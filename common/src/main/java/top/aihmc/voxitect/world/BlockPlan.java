@@ -78,7 +78,7 @@ final class BlockPlan {
 
     void put(BlockVector3 p, BaseBlock block) {
         checkPosition(p);
-        proposed.put(p, block);
+        proposed.put(p, Edits.payload(block));
         Edits.checkLimit(-1, proposed.size());
     }
 

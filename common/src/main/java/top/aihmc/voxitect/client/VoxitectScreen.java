@@ -29,7 +29,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
         this.renderer = renderer;
         this.io = renderer.io();
         this.world = world;
-        this.editor = new EditorState(world);
+        this.editor = new EditorState(world, new WorkspaceFiles(world.workspace()));
     }
 
     @Override
@@ -39,12 +39,17 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public Layer layer() {
+        if (editor.tool == EditorState.Tool.FLUID) {
+            return null;
+        }
         return editor.file.active() ? editor.file.layer() : editor.candidates.layer(minecraft, editor);
     }
 
     @Override
     public void added() {
         editor.refresh();
+        editor.scene.load();
+        editor.shelf.load();
     }
 
     @Override
@@ -83,9 +88,11 @@ public final class VoxitectScreen extends Screen implements EditorView {
             panel.draw(editor, renderer);
             if (editor.tool == EditorState.Tool.LIBRARY) {
                 editor.library.endFrame(minecraft);
+                editor.file.resumePreview();
             }
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
             viewport.frame(minecraft, editor, io);
+            SceneOverlay.draw(editor, renderer);
             GizmoOverlay.draw(editor.gizmo);
         });
         boolean wantsText = focused && io.getWantTextInput();
@@ -144,6 +151,12 @@ public final class VoxitectScreen extends Screen implements EditorView {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (!textInput && !popup && !event.repeat()) {
+            if (event.key() == InputConstants.KEY_N && editor.tool == EditorState.Tool.NOTE
+                    && !editor.busy() && editor.hover != null) {
+                editor.scene.mode(SceneNotes.Kind.PIN);
+                editor.scene.point(editor.hover, true);
+                return true;
+            }
             if (event.key() == InputConstants.KEY_B) {
                 editor.overhead();
                 return true;

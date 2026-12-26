@@ -3,6 +3,7 @@ package top.aihmc.voxitect.client;
 import com.sk89q.worldedit.math.BlockVector3;
 import top.aihmc.voxitect.world.Cells;
 import top.aihmc.voxitect.world.ShapeOps;
+import top.aihmc.voxitect.world.Sightline;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -18,6 +19,11 @@ final class ShapeDraft {
     int limit = 4096;
     boolean exactState;
     boolean within;
+    boolean horizontalOnly;
+    boolean bySight = true;
+    boolean nonSolid;
+    int depth = 1;
+    Sightline.View view;
     String block = "";
     String mask = "";
     String neighbor = "";
@@ -38,6 +44,7 @@ final class ShapeDraft {
     }
 
     void clear() {
+        view = null;
         points.clear();
         changed();
     }
@@ -54,6 +61,10 @@ final class ShapeDraft {
             points.removeLast();
             changed();
         }
+    }
+
+    boolean sightLasso() {
+        return mode == ShapeOps.Mode.LASSO && bySight;
     }
 
     void point(BlockVector3 point, boolean start) {
@@ -95,6 +106,15 @@ final class ShapeDraft {
         }
     }
 
+    void filter(ShapeOps.Filter value) {
+        block = value.block();
+        mask = value.mask();
+        neighbor = value.neighbor();
+        invertNeighbor = value.invertNeighbor();
+        minY = value.minY();
+        maxY = value.maxY();
+    }
+
     ShapeOps.Filter filter() {
         return new ShapeOps.Filter(block, mask, neighbor, invertNeighbor, minY, maxY);
     }
@@ -106,7 +126,9 @@ final class ShapeDraft {
         changed();
         var selection = editor.selection;
         try {
-            var options = new ShapeOps.Request(mode, combine, points, below, above, exactState, gap, limit, within, filter());
+            var sight = sightLasso() ? new Sightline(view, depth, nonSolid) : null;
+            var options = new ShapeOps.Request(mode, combine, points, below, above, exactState, gap, limit,
+                    within, filter(), horizontalOnly, sight);
             editor.run(ctx -> ShapeOps.preview(ctx, selection, options), result -> {
                 request = options;
                 pending = result;
@@ -126,6 +148,7 @@ final class ShapeDraft {
             editor.sync(result);
             clear();
             editor.status = "已更新选区 · " + result.info().selectedVolume() + " 格，未改动方块";
+            editor.shelf.consumed();
         });
     }
 }

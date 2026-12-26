@@ -1,10 +1,13 @@
 package top.aihmc.voxitect.world;
 
+import java.nio.file.Path;
 import java.util.concurrent.CompletableFuture;
 
 /** Operations run on the integrated server. Return immutable values, never live world handles. */
 public interface WorldAccess {
     boolean isCurrent();
+
+    Path workspace();
 
     @FunctionalInterface
     interface Task<T> {

@@ -10,7 +10,6 @@ import imgui.flag.ImGuiWindowFlags;
 import imgui.type.ImInt;
 import java.util.Locale;
 import top.aihmc.voxitect.world.EditContext;
-import top.aihmc.voxitect.world.Edits;
 
 final class WorldPanel {
     private static final String TOOLBAR_ID = "##voxitect_toolbar";
@@ -70,6 +69,10 @@ final class WorldPanel {
     private final BrushPanel brushPanel = new BrushPanel();
     private final PathPanel pathPanel = new PathPanel();
     private final ScatterPanel scatterPanel = new ScatterPanel();
+    private final HistoryPanel historyPanel = new HistoryPanel();
+    private final AdvancedPanel advancedPanel = new AdvancedPanel();
+    private final ScenePanel scenePanel = new ScenePanel();
+    private final ShelfPanel shelfPanel = new ShelfPanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -185,11 +188,15 @@ final class WorldPanel {
                             editor.history(true);
                         }
                         ImGui.separator();
-                        String confirmTitle = editor.shape.pending != null
+                        String confirmTitle = editor.history.target >= 0
+                                ? "确认历史定位"
+                                : (editor.scene.pending()
+                                ? "确认本地标注"
+                                : (editor.shape.pending != null
                                 ? (editor.shape.pending.cells().members().isEmpty() ? "确认清除选区" : "确认复合选区")
                                 : (editor.preview != null
                                 ? "确认写入 (" + editor.preview.name() + ")"
-                                : (editor.frameDraft != null ? "确认选框" : "确认参考点"));
+                                : (editor.frameDraft != null ? "确认选框" : "确认参考点"))));
                         if (ImGui.menuItem(confirmTitle, "Enter", false, editor.canConfirm())) {
                             editor.confirm();
                         }
@@ -470,7 +477,10 @@ final class WorldPanel {
             case MATERIAL -> materialPanel.draw(editor, renderer, compact);
             case CLIPBOARD -> clipboardPanel.draw(editor, renderer, compact);
             case LIBRARY -> libraryPanel.drawInspector(editor, renderer, compact);
-            case HISTORY -> drawHistorySection(editor, compact);
+            case HISTORY -> historyPanel.draw(editor, compact);
+            case EXPRESSION, FLUID -> advancedPanel.draw(editor, renderer, compact);
+            case RULER, NOTE -> scenePanel.draw(editor, renderer, compact);
+            case DRAFTS -> shelfPanel.draw(editor, compact);
             default -> drawCoordinateSection(editor);
         }
     }
@@ -506,57 +516,14 @@ final class WorldPanel {
             case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
             case CLIPBOARD -> "剪贴板: 复制/剪切/移动/副本/粘贴，左键点击方块顶面定落点";
             case LIBRARY -> "蓝图库: 浏览、预览并保存/转换 WorldEdit 蓝图";
-            case HISTORY -> "历史: 撤销/重做 WorldEdit 历史并查看本次结果";
+            case HISTORY -> "历史: 撤销/重做、共享历史时间线、里程碑与独立恢复";
+            case EXPRESSION -> "表达式笔刷: 按公式对选区或落笔范围求值替换双材质";
+            case FLUID -> "流体模拟: 有限步数水/熔岩扩散预览";
+            case RULER -> "标尺测量: 多点测距、坐标差、欧氏/曼哈顿距离与选框范围";
+            case NOTE -> "场景标注: 本地文字、画笔、轮廓、图片标注与管理";
+            case DRAFTS -> "草稿箱: 切换工具时自动保存本地草稿，按当前世界恢复预览";
             default -> tool.label;
         };
-    }
-
-    private void drawHistorySection(EditorState editor, boolean compact) {
-        PanelWidgets.sectionHeader("历史与撤销");
-        PanelWidgets.textWrappedColored(
-                PanelWidgets.COL_TEXT_SECONDARY,
-                "撤销与重做共享 WorldEdit 历史栈；下方仅显示本次会话最近操作结果，非完整 WorldEdit 栈。");
-
-        boolean canHistory = !editor.busy() && !editor.hasDraft();
-        float availW = ImGui.getContentRegionAvailX();
-        float halfW = Math.max(60f, (availW - 8f) * 0.5f);
-        if (PanelWidgets.accentButton("撤销##hist_undo", halfW, canHistory)) {
-            editor.history(false);
-        }
-        ImGui.sameLine(0f, 8f);
-        if (PanelWidgets.toggleButton("重做##hist_redo", halfW, false, canHistory)) {
-            editor.history(true);
-        }
-
-        if (editor.hasDraft()) {
-            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "存在未确认的草稿或预览时不可撤销/重做");
-        }
-
-        PanelWidgets.sectionHeader("本次最近结果 (" + editor.recent.size() + ")");
-        if (editor.recent.isEmpty()) {
-            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "本次打开编辑器尚无写入或撤销记录");
-            return;
-        }
-
-        float listH = compact ? 130f : 200f;
-        try {
-            if (ImGui.beginChild("##hist_recent_list", 0f, listH, true)) {
-                int idx = 0;
-                for (Edits.Result item : editor.recent) {
-                    if (idx++ > 0) {
-                        ImGui.separator();
-                    }
-                    String header = item.partial() ? "[部分成功] " + item.name() : item.name();
-                    int color = item.partial() ? PanelWidgets.COL_WARNING : PanelWidgets.COL_ACCENT_TEXT;
-                    PanelWidgets.textWrappedColored(color, header);
-                    PanelWidgets.textWrappedColored(
-                            item.partial() ? PanelWidgets.COL_WARNING : PanelWidgets.COL_TEXT_PRIMARY,
-                            item.message());
-                }
-            }
-        } finally {
-            ImGui.endChild();
-        }
     }
 
     private void drawCoordinateSection(EditorState editor) {
@@ -685,7 +652,17 @@ final class WorldPanel {
                 String okTip;
                 String cancelTip;
                 int labelColor;
-                if (editor.shape.pending != null) {
+                if (editor.history.target >= 0) {
+                    suffix = compact ? "" : " · 将依次修改世界";
+                    okTip = "确认定位共享历史 (Enter)";
+                    cancelTip = "取消定位 (Esc)";
+                    labelColor = PanelWidgets.COL_WARNING;
+                } else if (editor.scene.pending()) {
+                    suffix = compact ? "" : " · 仅本地，不改世界";
+                    okTip = "确认本地标注 (Enter)";
+                    cancelTip = "取消标注草稿 (Esc)";
+                    labelColor = PanelWidgets.COL_SELECTION;
+                } else if (editor.shape.pending != null) {
                     boolean empty = editor.shape.pending.cells().members().isEmpty();
                     suffix = compact ? "" : (empty ? " · 确认将清除选区" : " · 仅更新选区，不改方块");
                     okTip = empty ? "确认清除当前选区 (Enter)" : "确认更新复合选区 (Enter)";

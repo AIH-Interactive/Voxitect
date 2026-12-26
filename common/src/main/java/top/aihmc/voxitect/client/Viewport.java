@@ -9,13 +9,13 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.CircleGizmo;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
-import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import top.aihmc.voxitect.world.Sightline;
 
 final class Viewport {
     private enum Drag { NONE, LOOK, PAN, TOOL }
@@ -100,6 +100,15 @@ final class Viewport {
                     drag = button == 1 ? Drag.LOOK : Drag.TOOL;
                 }
             }
+            if (drag == Drag.TOOL && editor.tool == EditorState.Tool.SHAPE && editor.shape.sightLasso()
+                    && !editor.busy()) {
+                if (previous == null && editor.hover != null) {
+                    var eye = client.gameRenderer.mainCamera().position();
+                    editor.shape.view = new Sightline.View(eye.x, eye.y, eye.z, editor.face);
+                } else if (previous != null && editor.shape.view != null && !editor.shape.points.isEmpty()) {
+                    editor.hover = editor.shape.view.project(editor.shape.points.getFirst(), ray);
+                }
+            }
             if (drag == Drag.PAN && !ImGui.isMouseClicked(button)) {
                 Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
                 Vec3 last = ray(client, io, x - io.getMouseDeltaX(), y - io.getMouseDeltaY());
@@ -112,6 +121,7 @@ final class Viewport {
             editor.point(editor.hover, previous == null);
             previous = editor.hover;
         }
+        editor.guides.frame(client.gameRenderer.mainCamera(), editor, io.getDisplaySizeX(), io.getDisplaySizeY());
         if (editor.showGuides) {
             drawGuides(client, editor);
         }
@@ -134,10 +144,6 @@ final class Viewport {
             }
             boolean active = i == path.active;
             Gizmos.point(point, active ? 0xFFFFFFFF : 0xFFFFD78A, active ? 9 : 6).setAlwaysOnTop();
-            if (active || path.nodes.size() <= 12) {
-                Gizmos.billboardText(Integer.toString(i + 1), point.add(0.2, 0.5, 0.2),
-                        TextGizmo.Style.whiteAndCentered().withScale(0.45f)).setAlwaysOnTop();
-            }
             previous = point;
         }
         if (path.guide.isEmpty()) {
@@ -164,13 +170,6 @@ final class Viewport {
             boolean active = i == draft.active;
             int color = active ? 0xFFFFD78A : 0xFF67E8F9;
             Gizmos.cuboid(bounds(box.min(), box.max()).inflate(0.008), GizmoStyle.stroke(color, active ? 2 : 1));
-            if (active || draft.stamps.size() <= 32) {
-                var anchor = stamp.placement().target();
-                var position = new Vec3(anchor.x() + 0.5, box.max().y() + 1.3, anchor.z() + 0.5);
-                String name = draft.pool.get(stamp.source()).file().entry().name();
-                Gizmos.billboardText("#" + (i + 1) + " " + name, position,
-                        TextGizmo.Style.whiteAndCentered().withScale(0.4f)).setAlwaysOnTop();
-            }
         }
     }
 
@@ -195,11 +194,12 @@ final class Viewport {
                         GizmoStyle.strokeAndFill(color, 1, color & 0x20FFFFFF)).setAlwaysOnTop();
             }
         }
-        if (editor.tool == EditorState.Tool.BRUSH && editor.hover != null) {
-            var plane = editor.brush.mode.terrain() || editor.face.y() != 0 ? CircleGizmo.Plane.XZ
+        if ((editor.tool == EditorState.Tool.BRUSH || editor.tool == EditorState.Tool.EXPRESSION) && editor.hover != null) {
+            boolean formula = editor.tool == EditorState.Tool.EXPRESSION;
+            var plane = !formula && editor.brush.mode.terrain() || editor.face.y() != 0 ? CircleGizmo.Plane.XZ
                     : editor.face.x() != 0 ? CircleGizmo.Plane.YZ : CircleGizmo.Plane.XY;
             Gizmos.circle(center(editor.hover).add(editor.face.x() * 0.51, editor.face.y() * 0.51,
-                    editor.face.z() * 0.51), editor.brush.radius + 0.5f, plane,
+                    editor.face.z() * 0.51), (formula ? editor.advanced.radius : editor.brush.radius) + 0.5f, plane,
                     GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
         }
         if (editor.tool == EditorState.Tool.PATH) {
@@ -212,6 +212,7 @@ final class Viewport {
             case BUILD -> editor.build.positions();
             case BRUSH -> editor.brush.points;
             case SCATTER -> editor.scatter.stroke;
+            case EXPRESSION, FLUID -> editor.advanced.points;
             default -> java.util.List.<BlockVector3>of();
         };
         if (editor.preview == null) {
@@ -254,6 +255,10 @@ final class Viewport {
             }
             boolean scatterModels = editor.tool == EditorState.Tool.SCATTER && editor.candidates.covers(editor.preview);
             for (var sample : editor.preview.samples()) {
+                if (editor.tool == EditorState.Tool.FLUID) {
+                    SceneGuides.liquid(sample);
+                    continue;
+                }
                 boolean clearing = sample.state().equals("minecraft:air");
                 if ((building != null || scatterModels) && !clearing) {
                     continue;

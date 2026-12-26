@@ -130,6 +130,43 @@ final class ScatterDraft {
         }
     }
 
+    record Saved(ScatterOps.Request request, int active, boolean useFilter) {}
+
+    Saved snapshot() {
+        var options = new ScatterOps.Options(seed, chance, gap, percent, turns, limit, ground, depth,
+                lift, fall, support, foundation);
+        var request = new ScatterOps.Request(pool, options, stamps, List.of(), false,
+                useFilter ? editor.shape.filter() : ShapeOps.Filter.ANY);
+        return new Saved(request, active, useFilter);
+    }
+
+    void restore(Saved saved) {
+        var request = saved.request;
+        var options = request.options();
+        pool.clear();
+        pool.addAll(request.pool());
+        stamps.clear();
+        stamps.addAll(request.fixed());
+        active = saved.active;
+        useFilter = saved.useFilter;
+        if (useFilter) {
+            editor.shape.filter(request.filter());
+        }
+        seed = options.seed();
+        chance = options.chance();
+        gap = options.gap();
+        percent = options.percent();
+        turns = options.turns();
+        limit = options.limit();
+        ground = options.ground();
+        depth = options.depth();
+        lift = options.lift();
+        fall = options.fall();
+        support = options.support();
+        foundation = options.foundation();
+        preview();
+    }
+
     private void calculate(boolean selection, List<BlockVector3> points) {
         if (editor.busy()) {
             return;

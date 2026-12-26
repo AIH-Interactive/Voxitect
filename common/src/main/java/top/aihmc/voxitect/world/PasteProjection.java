@@ -47,7 +47,7 @@ final class PasteProjection extends NullExtent {
 
     @Override
     public <B extends BlockStateHolder<B>> boolean setBlock(BlockVector3 p, B block) {
-        blocks.put(p, block.toBaseBlock());
+        blocks.put(p, Edits.payload(block.toBaseBlock()));
         return true;
     }
 

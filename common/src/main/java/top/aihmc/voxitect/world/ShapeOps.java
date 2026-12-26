@@ -64,7 +64,8 @@ public final class ShapeOps {
     }
 
     public record Request(Mode mode, Cells.Combine combine, List<BlockVector3> points, int below, int above,
-                          boolean exactState, int gap, int limit, boolean within, Filter filter) {
+                          boolean exactState, int gap, int limit, boolean within, Filter filter,
+                          boolean horizontalOnly, Sightline sight) {
         public Request {
             points = List.copyOf(points);
             int max = mode == Mode.CONVEX ? 128 : mode == Mode.DRAW ? 4096 : 1024;
@@ -124,7 +125,7 @@ public final class ShapeOps {
         if (request.mode == Mode.WAND) {
             var seed = request.points.getLast();
             var original = edit.getBlock(seed);
-            return Cells.connected(seed, request.gap, request.limit, p -> {
+            return Cells.connected(seed, request.gap, request.limit, request.horizontalOnly, p -> {
                 if (p.y() < ctx.world().getMinY() || p.y() > ctx.world().getMaxY()
                         || request.within && !previous.members().contains(p)) {
                     return false;
@@ -135,7 +136,15 @@ public final class ShapeOps {
             });
         }
         Iterable<BlockVector3> points;
-        if (request.mode == Mode.DRAW) {
+        if (request.mode == Mode.LASSO && request.sight != null) {
+            points = request.sight.collect(request.points, p -> {
+                if (p.y() < ctx.world().getMinY() || p.y() > ctx.world().getMaxY()) {
+                    return false;
+                }
+                var material = edit.getBlock(p).getBlockType().getMaterial();
+                return !material.isAir() && (request.sight.nonSolid() || material.isSolid());
+            });
+        } else if (request.mode == Mode.DRAW) {
             points = Cells.stroke(request.points).members();
         } else if (request.mode == Mode.FILTER) {
             points = previous.members();
@@ -147,7 +156,7 @@ public final class ShapeOps {
         }
         var matched = new LinkedHashSet<BlockVector3>();
         for (var p : points) {
-            if (filter.test(p)) {
+            if (p.y() >= ctx.world().getMinY() && p.y() <= ctx.world().getMaxY() && filter.test(p)) {
                 matched.add(p);
             }
         }

@@ -5,10 +5,13 @@ import com.sk89q.worldedit.session.request.Request;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
 import top.aihmc.voxitect.world.EditContext;
 import top.aihmc.voxitect.world.Edits;
 import top.aihmc.voxitect.world.WorldAccess;
 
+import java.nio.charset.StandardCharsets;
+import java.nio.file.Path;
 import java.util.UUID;
 import java.util.concurrent.CompletableFuture;
 
@@ -28,6 +31,14 @@ public final class IntegratedWorldAccess implements WorldAccess {
         }
         playerId = client.player.getUUID();
         dimension = client.player.level().dimension().identifier().toString();
+    }
+
+    @Override
+    public Path workspace() {
+        var level = server.getWorldPath(LevelResource.ROOT).toAbsolutePath().normalize();
+        String id = level + "\n" + dimension + "\n" + playerId;
+        var key = UUID.nameUUIDFromBytes(id.getBytes(StandardCharsets.UTF_8));
+        return client.gameDirectory.toPath().resolve("config/voxitect/workspaces").resolve(key.toString());
     }
 
     @Override

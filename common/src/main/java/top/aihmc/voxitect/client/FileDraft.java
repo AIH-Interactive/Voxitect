@@ -17,6 +17,7 @@ final class FileDraft {
     boolean ignoreAir = true;
     boolean entities;
     boolean biomes;
+    private boolean awaitingModel;
 
     FileDraft(EditorState editor) {
         this.editor = editor;
@@ -42,7 +43,33 @@ final class FileDraft {
         editor.status = "移动鼠标预放置，左键确定落点，Esc 返回图库";
     }
 
+    void restore(BlueprintLibrary.Model source, BlockVector3 pivot, Placement place, ClipboardOps.Options options) {
+        editor.library.choose(source.revision().entry());
+        model = source;
+        origin = pivot;
+        landing = place.target();
+        turns = place.turns();
+        mirrorX = place.mirrorX();
+        mirrorZ = place.mirrorZ();
+        ignoreAir = options.ignoreAir();
+        entities = options.entities();
+        biomes = options.biomes();
+        awaitingModel = true;
+    }
+
+    void resumePreview() {
+        if (!awaitingModel || editor.busy()) {
+            return;
+        }
+        var tile = editor.library.tile(model.revision().entry());
+        if (tile != null) {
+            awaitingModel = false;
+            preview();
+        }
+    }
+
     void clear() {
+        awaitingModel = false;
         model = null;
         landing = null;
         origin = null;

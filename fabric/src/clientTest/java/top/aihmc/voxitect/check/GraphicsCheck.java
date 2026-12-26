@@ -22,6 +22,7 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.sdl.SDLVideo;
+import top.aihmc.voxitect.client.AdvancedProbe;
 import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.RoadProbe;
@@ -34,6 +35,8 @@ import top.aihmc.voxitect.world.Selections;
 import top.aihmc.voxitect.world.LibraryCheck;
 import top.aihmc.voxitect.world.PlacementCheck;
 import top.aihmc.voxitect.world.ShapeCheck;
+import top.aihmc.voxitect.world.AdvancedCheck;
+import top.aihmc.voxitect.world.ComparisonCheck;
 import top.aihmc.voxitect.world.ScatterCheck;
 import top.aihmc.voxitect.world.RoadCheck;
 import top.aihmc.voxitect.world.BrushCheck;
@@ -56,13 +59,21 @@ public final class GraphicsCheck implements ClientModInitializer {
         PLACE_BUTTON, SET_TRANSFORM, LAND, ROTATE_FILE, MIRROR_FILE, GHOST, WRITE_FILE, BEFORE_UNDO, UNDONE,
         HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE,
         SHAPE, WAND, MEMBERS,
+        COMPARE, TRACE, TRACE_END, TRACE_READY, TRACE_DONE,
         BUILD, PEN_DOWN, PEN_DRAG, PEN_RELEASE, PEN_GHOST, PEN_APPLY, PEN_COMMIT,
         ROAD, ROAD_INPUT, ROAD_RELEASE, ROAD_ARM, ROAD_AIM, ROAD_HOLD, ROAD_MOVE, ROAD_DROP, ROAD_VERIFY,
         ROAD_CONFIRM, ROAD_APPLIED, ROAD_UNDO, ROAD_RESTORE, ROAD_RESTORED,
         BIOME, BRUSH,
         SCATTER, SCATTER_PAINT, SCATTER_END, SCATTER_PICK, SCATTER_GRAB, SCATTER_HOLD, SCATTER_DRAG,
         SCATTER_RELEASE, SCATTER_MOVED, SCATTER_REMOVE, SCATTER_READY, SCATTER_CONFIRM, SCATTER_APPLIED,
-        SCATTER_UNDO, SCATTER_UNDONE
+        SCATTER_UNDO, SCATTER_UNDONE,
+        ADVANCED, EXPR_DOWN, EXPR_MOVE, EXPR_UP, RULER_START, RULER_SECOND,
+        RULER_LAST, RULER_READY, RULER_BOX, IMAGE_CREATE, IMAGE_AIM, IMAGE_SAVE,
+        PIN_AIM, PIN_SAVE, PIN_MOVE, PIN_MOVED, NOTE_DRAW, NOTE_ERASE,
+        NOTE_REMOVE, NOTE_PATH, SAVE_TOOL, RELOAD_TOOL, RELOADED_TOOL, EXPR_CONFIRM,
+        EXPR_APPLIED, HISTORY_TAB, HISTORY_MARK, HISTORY_MOVE, SEEK, SOUGHT,
+        HISTORY_REDO, HISTORY_REDONE, INVERT, INVERTED, WATER_POINT, WATER_READY,
+        WATER_CANCEL
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -166,6 +177,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         }
                         case "selection" -> SelectionCheck.run(context);
                         case "shape" -> ShapeCheck.run(context);
+                        case "advanced" -> AdvancedCheck.run(context);
+                        case "compare" -> ComparisonCheck.run(context, server.overworld());
                         case "scatter" -> ScatterCheck.run(context);
                         case "road" -> RoadCheck.run(context);
                         case "brush" -> BrushCheck.run(context);
@@ -228,7 +241,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "material", "palette" -> 242;
                         case "clipboard" -> 318;
                         case "library", "placement" -> 356;
-                        case "shape" -> 394;
+                        case "shape", "compare" -> 394;
+                        case "advanced" -> 584;
                         case "scatter" -> 546;
                         case "road" -> 508;
                         case "brush" -> 470;
@@ -240,6 +254,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "library", "placement" -> Step.TILES;
                         case "gizmo" -> Step.HANDLES;
                         case "shape" -> Step.SHAPE;
+                        case "compare" -> Step.COMPARE;
+                        case "advanced" -> Step.ADVANCED;
                         case "scatter" -> Step.SCATTER;
                         case "road" -> Step.ROAD;
                         case "brush" -> Step.BIOME;
@@ -572,6 +588,398 @@ public final class GraphicsCheck implements ClientModInitializer {
                 ScatterProbe.committed(client, true);
                 operation = CompletableFuture.allOf(screenshot(client, "scatter-undone"), world.submit(ctx -> {
                     ScatterCheck.verify(ctx, pen, true);
+                    return null;
+                }));
+                step = Step.FINISH;
+            }
+            case COMPARE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.lasso(client);
+                gestureIndex = 0;
+                step = Step.TRACE;
+                waitTicks = 10;
+            }
+            case TRACE -> {
+                int x = gestureIndex == 0 || gestureIndex == 3 ? -4 : 4;
+                int z = gestureIndex < 2 ? -3 : 3;
+                gesture = AdvancedProbe.aim(client, x, z);
+                move(client, gesture.x(), gesture.y());
+                if (gestureIndex == 0) {
+                    client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                }
+                if (++gestureIndex == 4) {
+                    step = Step.TRACE_END;
+                }
+                waitTicks = 5;
+            }
+            case TRACE_END -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.TRACE_READY;
+                waitTicks = 8;
+            }
+            case TRACE_READY -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.outline(client, false);
+                operation = screenshot(client, "lasso");
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.TRACE_DONE;
+                waitTicks = 9;
+            }
+            case TRACE_DONE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.outline(client, true);
+                operation = screenshot(client, "selection");
+                step = Step.FINISH;
+            }
+            case ADVANCED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.start(client);
+                step = AdvancedProbe.notes() ? Step.RULER_START : Step.EXPR_DOWN;
+                waitTicks = 10;
+            }
+            case EXPR_DOWN -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, -7, -3);
+                move(client, gesture.x(), gesture.y());
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                step = Step.EXPR_MOVE;
+                waitTicks = 7;
+            }
+            case EXPR_MOVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, 7, -3);
+                move(client, gesture.x(), gesture.y());
+                step = Step.EXPR_UP;
+                waitTicks = 7;
+            }
+            case EXPR_UP -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.SAVE_TOOL;
+                waitTicks = 12;
+            }
+            case RULER_START -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, -8, -5);
+                click(client, gesture.x(), gesture.y());
+                step = Step.RULER_SECOND;
+                waitTicks = 7;
+            }
+            case RULER_SECOND -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, -8, 5);
+                click(client, gesture.x(), gesture.y());
+                step = Step.RULER_LAST;
+                waitTicks = 7;
+            }
+            case RULER_LAST -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, 6, 5);
+                click(client, gesture.x(), gesture.y());
+                step = Step.RULER_READY;
+                waitTicks = 7;
+            }
+            case RULER_READY -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.ruler(client);
+                operation = screenshot(client, "ruler");
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.RULER_BOX;
+                waitTicks = 7;
+            }
+            case RULER_BOX -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.box(client);
+                step = Step.IMAGE_CREATE;
+                waitTicks = 7;
+            }
+            case IMAGE_CREATE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "ruler-box");
+                key(client, InputConstants.KEY_ESCAPE, 27);
+                AdvancedProbe.image(client);
+                step = Step.IMAGE_AIM;
+                waitTicks = 7;
+            }
+            case IMAGE_AIM -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, -2, -4);
+                click(client, gesture.x(), gesture.y());
+                step = Step.IMAGE_SAVE;
+                waitTicks = 7;
+            }
+            case IMAGE_SAVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.PIN_AIM;
+                waitTicks = 7;
+            }
+            case PIN_AIM -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.pin(client);
+                gesture = AdvancedProbe.aim(client, 8, 6);
+                click(client, gesture.x(), gesture.y());
+                step = Step.PIN_SAVE;
+                waitTicks = 7;
+            }
+            case PIN_SAVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.PIN_MOVE;
+                waitTicks = 7;
+            }
+            case PIN_MOVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.moveNote(client);
+                gesture = AdvancedProbe.aim(client, 8, -4);
+                click(client, gesture.x(), gesture.y());
+                step = Step.PIN_MOVED;
+                waitTicks = 7;
+            }
+            case PIN_MOVED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.NOTE_DRAW;
+                waitTicks = 7;
+            }
+            case NOTE_DRAW -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.shapes(client);
+                step = Step.NOTE_ERASE;
+                waitTicks = 7;
+            }
+            case NOTE_ERASE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "annotations");
+                AdvancedProbe.erase(client);
+                step = Step.NOTE_REMOVE;
+                waitTicks = 7;
+            }
+            case NOTE_REMOVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.NOTE_PATH;
+                waitTicks = 7;
+            }
+            case NOTE_PATH -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.path(client);
+                step = Step.SAVE_TOOL;
+                waitTicks = 11;
+            }
+            case SAVE_TOOL -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, AdvancedProbe.notes() ? "path-draft" : "expression");
+                AdvancedProbe.save(client);
+                step = Step.RELOAD_TOOL;
+                waitTicks = 7;
+            }
+            case RELOAD_TOOL -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "shelf");
+                AdvancedProbe.restore(client);
+                step = Step.RELOADED_TOOL;
+                waitTicks = 12;
+            }
+            case RELOADED_TOOL -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                pen = AdvancedProbe.restored(client);
+                if (AdvancedProbe.notes()) {
+                    operation = screenshot(client, "path-recovered");
+                    step = Step.FINISH;
+                } else {
+                    operation = world.submit(ctx -> {
+                        AdvancedCheck.remember(ctx, pen);
+                        return null;
+                    });
+                    step = Step.EXPR_CONFIRM;
+                }
+            }
+            case EXPR_CONFIRM -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.EXPR_APPLIED;
+                waitTicks = 10;
+            }
+            case EXPR_APPLIED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.committed(client);
+                operation = CompletableFuture.allOf(screenshot(client, "expression-written"), world.submit(ctx -> {
+                    AdvancedCheck.verify(ctx, pen, false);
+                    return null;
+                }));
+                step = Step.HISTORY_TAB;
+                waitTicks = 7;
+            }
+            case HISTORY_TAB -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                click(client, 24, 280);
+                step = Step.HISTORY_MARK;
+                waitTicks = 7;
+            }
+            case HISTORY_MARK -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.mark(client);
+                step = Step.HISTORY_MOVE;
+                waitTicks = 7;
+            }
+            case HISTORY_MOVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "history");
+                AdvancedProbe.seek(client, false);
+                step = Step.SEEK;
+                waitTicks = 7;
+            }
+            case SEEK -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "history-pending");
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.SOUGHT;
+                waitTicks = 10;
+            }
+            case SOUGHT -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = CompletableFuture.allOf(screenshot(client, "history-undone"), world.submit(ctx -> {
+                    AdvancedCheck.verify(ctx, pen, true);
+                    return null;
+                }));
+                AdvancedProbe.seek(client, true);
+                step = Step.HISTORY_REDO;
+                waitTicks = 7;
+            }
+            case HISTORY_REDO -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.HISTORY_REDONE;
+                waitTicks = 10;
+            }
+            case HISTORY_REDONE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = CompletableFuture.allOf(screenshot(client, "history-redone"), world.submit(ctx -> {
+                    AdvancedCheck.verify(ctx, pen, false);
+                    return null;
+                }));
+                AdvancedProbe.inverse(client);
+                step = Step.INVERT;
+                waitTicks = 7;
+            }
+            case INVERT -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "inverse");
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.INVERTED;
+                waitTicks = 10;
+            }
+            case INVERTED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = CompletableFuture.allOf(screenshot(client, "inverse-result"), world.submit(ctx -> {
+                    AdvancedCheck.verify(ctx, pen, true);
+                    return null;
+                }));
+                AdvancedProbe.fluid(client);
+                step = Step.WATER_POINT;
+                waitTicks = 7;
+            }
+            case WATER_POINT -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = AdvancedProbe.aim(client, 0, 0);
+                click(client, gesture.x(), gesture.y());
+                step = Step.WATER_READY;
+                waitTicks = 10;
+            }
+            case WATER_READY -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.water(client, false);
+                operation = screenshot(client, "water");
+                key(client, InputConstants.KEY_ESCAPE, 27);
+                step = Step.WATER_CANCEL;
+                waitTicks = 7;
+            }
+            case WATER_CANCEL -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                AdvancedProbe.water(client, true);
+                operation = CompletableFuture.allOf(screenshot(client, "water-cancelled"), world.submit(ctx -> {
+                    AdvancedCheck.verify(ctx, pen, true);
                     return null;
                 }));
                 step = Step.FINISH;

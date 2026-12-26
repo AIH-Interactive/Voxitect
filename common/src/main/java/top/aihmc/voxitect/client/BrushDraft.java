@@ -78,6 +78,62 @@ final class BrushDraft {
         editor.error = null;
     }
 
+    record Saved(BrushOps.Request request, boolean useFilter, boolean lockY) {}
+
+    Saved snapshot() {
+        var stroke = new BrushOps.Stroke(points, radius, strength, softness, spacing, seed, scale, within,
+                useFilter ? editor.shape.filter() : ShapeOps.Filter.ANY);
+        var palette = new BrushOps.Palette(primary, secondary, biome, surface, preserve,
+                radial, interpolation, vertical, exact);
+        var axes = BlockVector3.at(axisX ? 1 : 0, axisY ? 1 : 0, axisZ ? 1 : 0);
+        var shape = new BrushOps.Shape(height, threshold, limit, protect, subtract,
+                mode == BrushOps.Mode.SCULPT && lockY ? BlockVector3.at(0, 1, 0) : normal, axes, cone);
+        var options = new BrushOps.Request(mode, stroke, palette, shape);
+        return new Saved(options, useFilter, lockY);
+    }
+
+    void restore(Saved saved) {
+        var request = saved.request;
+        mode = request.mode();
+        var stroke = request.stroke();
+        points.clear();
+        points.addAll(stroke.points());
+        radius = stroke.radius();
+        strength = stroke.strength();
+        softness = stroke.softness();
+        spacing = stroke.spacing();
+        seed = stroke.seed();
+        scale = stroke.scale();
+        within = stroke.within();
+        useFilter = saved.useFilter;
+        if (useFilter) {
+            editor.shape.filter(stroke.filter());
+        }
+        var palette = request.palette();
+        primary = palette.primary();
+        secondary = palette.secondary();
+        biome = palette.biome();
+        surface = palette.surface();
+        preserve = palette.preserve();
+        radial = palette.radial();
+        interpolation = palette.interpolation();
+        vertical = palette.vertical();
+        exact = palette.exact();
+        var shape = request.shape();
+        height = shape.height();
+        threshold = shape.threshold();
+        limit = shape.limit();
+        protect = shape.protect();
+        subtract = shape.subtract();
+        normal = shape.direction();
+        axisX = shape.axes().x() == 1;
+        axisY = shape.axes().y() == 1;
+        axisZ = shape.axes().z() == 1;
+        cone = shape.cone();
+        lockY = saved.lockY;
+        preview();
+    }
+
     void preview() {
         if (editor.busy() || points.isEmpty()) {
             return;
@@ -85,14 +141,7 @@ final class BrushDraft {
         changed();
         var selection = editor.selection;
         try {
-            var stroke = new BrushOps.Stroke(points, radius, strength, softness, spacing, seed, scale, within,
-                    useFilter ? editor.shape.filter() : ShapeOps.Filter.ANY);
-            var palette = new BrushOps.Palette(primary, secondary, biome, surface, preserve,
-                    radial, interpolation, vertical, exact);
-            var axes = BlockVector3.at(axisX ? 1 : 0, axisY ? 1 : 0, axisZ ? 1 : 0);
-            var shape = new BrushOps.Shape(height, threshold, limit, protect, subtract,
-                    mode == BrushOps.Mode.SCULPT && lockY ? BlockVector3.at(0, 1, 0) : normal, axes, cone);
-            var options = new BrushOps.Request(mode, stroke, palette, shape);
+            var options = snapshot().request;
             editor.preview(ctx -> BrushOps.preview(ctx, selection, options));
         } catch (IllegalArgumentException invalid) {
             editor.error = invalid.getMessage();

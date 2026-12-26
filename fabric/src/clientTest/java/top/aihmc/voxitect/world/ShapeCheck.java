@@ -19,7 +19,7 @@ public final class ShapeCheck {
     }
 
     private static ShapeOps.Request request(Mode mode, Combine combine, List<BlockVector3> points) {
-        return new ShapeOps.Request(mode, combine, points, 0, 0, false, 0, 100, true, ShapeOps.Filter.ANY);
+        return new ShapeOps.Request(mode, combine, points, 0, 0, false, 0, 100, true, ShapeOps.Filter.ANY, false, null);
     }
 
     private static void paste(EditContext ctx, Edits.Preview preview, BlockVector3 destination, Cells cells,
@@ -67,7 +67,7 @@ public final class ShapeCheck {
                 new Selections.Row("minecraft:stone", 17))), stats);
         var filter = new ShapeOps.Filter("stone", "!air", "gold_block", false, a.y(), a.y());
         var filtered = ShapeOps.preview(ctx, selected,
-                new ShapeOps.Request(Mode.FILTER, Combine.REPLACE, List.of(), 0, 0, false, 0, 16, false, filter));
+                new ShapeOps.Request(Mode.FILTER, Combine.REPLACE, List.of(), 0, 0, false, 0, 16, false, filter, false, null));
         check(filtered.cells().members().equals(Set.of(hole.add(1, 0, 0), hole.add(-1, 0, 0),
                 hole.add(0, 0, -1))), filtered);
         var wand = ShapeOps.preview(ctx, selected, request(Mode.WAND, Combine.REPLACE, List.of(a)));

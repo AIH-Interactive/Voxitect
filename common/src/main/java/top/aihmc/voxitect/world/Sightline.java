@@ -1,0 +1,125 @@
+package top.aihmc.voxitect.world;
+
+import com.sk89q.worldedit.math.BlockVector2;
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.regions.Polygonal2DRegion;
+import net.minecraft.world.level.BlockGetter;
+import net.minecraft.world.phys.Vec3;
+
+import java.util.ArrayDeque;
+import java.util.LinkedHashSet;
+import java.util.List;
+import java.util.Set;
+import java.util.function.Predicate;
+
+/** Rasterize the outline on the starting face, then stop each camera ray at its own visible surface. */
+public record Sightline(View view, int depth, boolean nonSolid) {
+    private static final int RANGE = 256;
+    private static final int RAY_BUDGET = 2_000_000;
+
+    public Sightline {
+        if (view == null || depth == 0 || depth < -64 || depth > 64) {
+            throw new IllegalArgumentException("请在视口拖画轮廓，视线深度为 -64 至 64 格且不能为 0");
+        }
+    }
+
+    public record View(double x, double y, double z, BlockVector3 face) {
+        public View {
+            if (!Cells.SIDES.contains(face) || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
+                throw new IllegalArgumentException("套索需要有效的视角和起始面");
+            }
+        }
+
+        Vec3 eye() {
+            return new Vec3(x, y, z);
+        }
+
+        public BlockVector3 project(BlockVector3 anchor, Vec3 ray) {
+            var normal = new Vec3(face.x(), face.y(), face.z());
+            double rate = normal.dot(ray);
+            if (Math.abs(rate) < 1e-8) {
+                return null;
+            }
+            double distance = center(anchor).subtract(eye()).dot(normal) / rate;
+            if (distance <= 0 || distance > RANGE) {
+                return null;
+            }
+            var point = eye().add(ray.scale(distance));
+            return BlockVector3.at(point.x, point.y, point.z);
+        }
+
+        BlockVector2 flatten(BlockVector3 p) {
+            return BlockVector2.at(face.x() == 0 ? p.x() : p.z(), face.y() == 0 ? p.y() : p.z());
+        }
+
+        BlockVector3 expand(BlockVector3 anchor, BlockVector3 uv) {
+            if (face.x() != 0) {
+                return BlockVector3.at(anchor.x(), uv.z(), uv.x());
+            }
+            if (face.y() != 0) {
+                return BlockVector3.at(uv.x(), anchor.y(), uv.z());
+            }
+            return BlockVector3.at(uv.x(), uv.z(), anchor.z());
+        }
+    }
+
+    private static Vec3 center(BlockVector3 point) {
+        return new Vec3(point.x() + 0.5, point.y() + 0.5, point.z() + 0.5);
+    }
+
+    Set<BlockVector3> collect(List<BlockVector3> points, Predicate<BlockVector3> surface) {
+        var outline = points.stream().map(view::flatten).toList();
+        if (outline.stream().distinct().count() < 3) {
+            throw new IllegalArgumentException("套索至少需要 3 个不同的投影点");
+        }
+        var polygon = new Polygonal2DRegion(null, outline, 0, 0);
+        Cells.checkBounds(polygon.getMinimumPoint(), polygon.getMaximumPoint());
+        var trace = new Trace(surface);
+        var eye = view.eye();
+        for (var uv : polygon) {
+            var direction = center(view.expand(points.getFirst(), uv)).subtract(eye).normalize();
+            trace.remaining = 0;
+            trace.front.clear();
+            BlockGetter.traverseBlocks(eye, eye.add(direction.scale(RANGE)), trace,
+                    (ray, pos) -> ray.visit(BlockVector3.at(pos.getX(), pos.getY(), pos.getZ())), ray -> false);
+        }
+        return trace.result;
+    }
+
+    private final class Trace {
+        private final Predicate<BlockVector3> surface;
+        private final ArrayDeque<BlockVector3> front = new ArrayDeque<>();
+        private final Set<BlockVector3> result = new LinkedHashSet<>();
+        private int budget = RAY_BUDGET;
+        private int remaining;
+
+        Trace(Predicate<BlockVector3> surface) {
+            this.surface = surface;
+        }
+
+        // Minecraft continues traversal on null. A negative depth includes only cells in front of the hit.
+        Boolean visit(BlockVector3 p) {
+            if (--budget < 0 || result.size() > Selections.MAX_CELLS) {
+                throw new IllegalArgumentException("套索投影过大，请缩小轮廓或靠近目标");
+            }
+            if (remaining == 0) {
+                if (!surface.test(p)) {
+                    if (depth < 0) {
+                        front.addLast(p);
+                        if (front.size() > -depth) {
+                            front.removeFirst();
+                        }
+                    }
+                    return null;
+                }
+                if (depth < 0) {
+                    result.addAll(front);
+                    return true;
+                }
+                remaining = depth;
+            }
+            result.add(p);
+            return --remaining == 0 ? Boolean.TRUE : null;
+        }
+    }
+}

@@ -29,6 +29,7 @@ final class ShapePanel {
     private final ImInt ptZ = new ImInt(0);
     private final ImInt below = new ImInt(0);
     private final ImInt above = new ImInt(0);
+    private final ImInt depth = new ImInt(1);
     private final ImInt gap = new ImInt(0);
     private final ImInt limit = new ImInt(4096);
     private final ImInt minY = new ImInt(-2048);
@@ -62,6 +63,7 @@ final class ShapePanel {
     private void syncInputs(ShapeDraft shape) {
         below.set(shape.below);
         above.set(shape.above);
+        depth.set(shape.depth);
         gap.set(shape.gap);
         limit.set(shape.limit);
         minY.set(shape.minY);
@@ -138,6 +140,10 @@ final class ShapePanel {
                         shape.within = !shape.within;
                         shape.changed();
                     }
+                    if (ImGui.checkbox("仅水平传播##sw_horiz", shape.horizontalOnly)) {
+                        shape.horizontalOnly = !shape.horizontalOnly;
+                        shape.changed();
+                    }
                     ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
                     try {
                         float availW = ImGui.getContentRegionAvailX();
@@ -158,37 +164,60 @@ final class ShapePanel {
                     } finally {
                         ImGui.popStyleVar();
                     }
+                    PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "间隔 0 相邻、1 可跨一格");
                 } finally {
                     if (busy) {
                         ImGui.endDisabled();
                     }
                 }
             }
-            case POLYGON, LASSO, CYLINDER -> {
+            case LASSO -> {
+                PanelWidgets.sectionHeader("套索参数");
+                if (busy) {
+                    ImGui.beginDisabled(true);
+                }
+                try {
+                    if (ImGui.checkbox("沿视线取深度##sl_sight", shape.bySight)) {
+                        shape.bySight = !shape.bySight;
+                        shape.clear();
+                    }
+                    if (shape.sightLasso()) {
+                        if (ImGui.checkbox("命中非固体##sl_nonsolid", shape.nonSolid)) {
+                            shape.nonSolid = !shape.nonSolid;
+                            shape.changed();
+                        }
+                        ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+                        try {
+                            PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "沿视线深度 (-64..64，0 不提交)");
+                            ImGui.setNextItemWidth(ImGui.getContentRegionAvailX());
+                            if (ImGui.inputInt("##sl_depth", depth, 1, 8)) {
+                                shape.depth = clamp(depth.get(), -64, 64);
+                                shape.changed();
+                            }
+                        } finally {
+                            ImGui.popStyleVar();
+                        }
+                        PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED,
+                                "左键拖画，1 取可见表面，正值向内，负值向视角一侧取格");
+                    } else {
+                        drawVerticalDepthInputs(shape, false);
+                        PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "按首点 Y 上下深度");
+                    }
+                } finally {
+                    if (busy) {
+                        ImGui.endDisabled();
+                    }
+                }
+            }
+            case POLYGON, CYLINDER -> {
                 boolean isCyl = shape.mode == ShapeOps.Mode.CYLINDER;
                 PanelWidgets.sectionHeader(isCyl ? "圆柱上下加深" : "按首点 Y 上下深度");
                 if (busy) {
                     ImGui.beginDisabled(true);
                 }
-                ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
                 try {
-                    float availW = ImGui.getContentRegionAvailX();
-                    float halfW = Math.max(60f, (availW - 4f) * 0.5f);
-                    PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY,
-                            isCyl ? "下加深 / 上加深 (0..4095)" : "下深 / 上深 (0..4095)");
-                    ImGui.setNextItemWidth(halfW);
-                    if (ImGui.inputInt("##sd_below", below, 1, 8)) {
-                        shape.below = clamp(below.get(), 0, 4095);
-                        shape.changed();
-                    }
-                    ImGui.sameLine(0f, 4f);
-                    ImGui.setNextItemWidth(halfW);
-                    if (ImGui.inputInt("##sd_above", above, 1, 8)) {
-                        shape.above = clamp(above.get(), 0, 4095);
-                        shape.changed();
-                    }
+                    drawVerticalDepthInputs(shape, isCyl);
                 } finally {
-                    ImGui.popStyleVar();
                     if (busy) {
                         ImGui.endDisabled();
                     }
@@ -200,21 +229,58 @@ final class ShapePanel {
         }
     }
 
+    private void drawVerticalDepthInputs(ShapeDraft shape, boolean isCyl) {
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        try {
+            float availW = ImGui.getContentRegionAvailX();
+            float halfW = Math.max(60f, (availW - 4f) * 0.5f);
+            PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY,
+                    isCyl ? "下加深 / 上加深 (0..4095)" : "下深 / 上深 (0..4095)");
+            ImGui.setNextItemWidth(halfW);
+            if (ImGui.inputInt("##sd_below", below, 1, 8)) {
+                shape.below = clamp(below.get(), 0, 4095);
+                shape.changed();
+            }
+            ImGui.sameLine(0f, 4f);
+            ImGui.setNextItemWidth(halfW);
+            if (ImGui.inputInt("##sd_above", above, 1, 8)) {
+                shape.above = clamp(above.get(), 0, 4095);
+                shape.changed();
+            }
+        } finally {
+            ImGui.popStyleVar();
+        }
+    }
+
     private void drawPointsSection(EditorState editor, ShapeDraft shape, boolean busy) {
-        PanelWidgets.sectionHeader("取点与坐标");
+        boolean sightLasso = shape.sightLasso();
+        PanelWidgets.sectionHeader(sightLasso ? "轮廓与操作" : "取点与坐标");
         int count = shape.points.size();
         int min = shape.mode.minimum;
         int countCol = count >= min ? PanelWidgets.COL_SUCCESS : PanelWidgets.COL_WARNING;
-        PanelWidgets.keyValueRow("已选点", count + " 个 (至少 " + min + ")", countCol);
-        if (!shape.points.isEmpty()) {
+        PanelWidgets.keyValueRow(sightLasso ? "轮廓点数" : "已选点", count + " 个 (至少 " + min + ")", countCol);
+        if (!sightLasso && !shape.points.isEmpty()) {
             PanelWidgets.keyValueRow("末点", PanelWidgets.formatPoint(shape.points.getLast()),
                     PanelWidgets.COL_TEXT_PRIMARY);
+        }
+
+        float availW = ImGui.getContentRegionAvailX();
+        boolean hasDraft = !shape.points.isEmpty() || shape.pending != null;
+        if (sightLasso) {
+            float halfW = Math.max(60f, (availW - 4f) * 0.5f);
+            if (PanelWidgets.toggleButton("删末点##sp_pop", halfW, false, !busy && !shape.points.isEmpty())) {
+                shape.remove();
+            }
+            ImGui.sameLine(0f, 4f);
+            if (PanelWidgets.toggleButton("清空##sp_clear", halfW, false, !busy && hasDraft)) {
+                shape.clear();
+            }
+            return;
         }
 
         PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "精确坐标 XYZ (可含空中点)");
         PanelWidgets.vec3Row("sp_pt", ptX, ptY, ptZ, !busy, null);
 
-        float availW = ImGui.getContentRegionAvailX();
         float thirdW = Math.max(54f, (availW - 8f) / 3f);
         if (PanelWidgets.toggleButton("添加点##sp_add", thirdW, false, !busy)) {
             shape.point(BlockVector3.at(ptX.get(), ptY.get(), ptZ.get()), true);
@@ -224,7 +290,6 @@ final class ShapePanel {
             shape.remove();
         }
         ImGui.sameLine(0f, 4f);
-        boolean hasDraft = !shape.points.isEmpty() || shape.pending != null;
         if (PanelWidgets.toggleButton("清空##sp_clear", thirdW, false, !busy && hasDraft)) {
             shape.clear();
         }
@@ -299,9 +364,13 @@ final class ShapePanel {
     private void drawPreviewSection(EditorState editor, ShapeDraft shape, boolean busy, boolean compact) {
         PanelWidgets.sectionHeader("预览与确认");
         float availW = ImGui.getContentRegionAvailX();
-        boolean canPreview = !busy && shape.points.size() >= shape.mode.minimum;
+        boolean zeroDepth = shape.sightLasso() && shape.depth == 0;
+        boolean canPreview = !busy && !zeroDepth && shape.points.size() >= shape.mode.minimum;
         if (PanelWidgets.accentButton("计算预览##sp_preview", availW, canPreview)) {
             shape.preview();
+        }
+        if (zeroDepth) {
+            PanelWidgets.textWrappedColored(PanelWidgets.COL_WARNING, "沿视线深度为 0 时不提交，请改为非零值");
         }
 
         ShapeOps.Preview pending = shape.pending;
@@ -360,7 +429,7 @@ final class ShapePanel {
             case ELLIPSOID -> "左键两点定中心与三轴半径";
             case CONVEX -> "左键逐点添加至少 4 个不共面顶点";
             case DRAW -> "左键连续拖动绘制笔迹";
-            case LASSO -> "左键连续拖动圈定套索轮廓，按首点 Y 上下深度";
+            case LASSO -> "左键拖画闭合轮廓，松开预览";
             case FILTER -> "按下方筛选条件过滤当前已有选区";
         };
     }

@@ -27,7 +27,9 @@ final class EditorState {
         MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
         CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library"),
         SHAPE("复合选区", "magic"), BUILD("建造", "build"), BRUSH("笔刷与地形", "brush"),
-        PATH("路径与建模", "path"), SCATTER("蓝图散布", "stamp");
+        PATH("路径与建模", "path"), SCATTER("蓝图散布", "stamp"),
+        EXPRESSION("表达式笔刷", "paint"), FLUID("流体模拟", "terrain"),
+        RULER("标尺测量", "ruler"), NOTE("场景标注", "note"), DRAFTS("草稿箱", "save");
 
         final String label;
         final String icon;
@@ -58,6 +60,13 @@ final class EditorState {
     final PathDraft path = new PathDraft(this);
     final ScatterDraft scatter = new ScatterDraft(this);
     final CandidateGhost candidates = new CandidateGhost();
+    final HistoryDraft history = new HistoryDraft(this);
+    final AdvancedDraft advanced = new AdvancedDraft(this);
+    final SceneNotes scene;
+    final SceneGuides guides = new SceneGuides();
+    final ToolShelf shelf;
+    Materials.Request material;
+    Materials.Request restoredMaterial;
     private long started;
     Box frameDraft;
     private Box dragStart;
@@ -74,9 +83,11 @@ final class EditorState {
     boolean showGuides = true;
     boolean exitRequested;
 
-    EditorState(WorldAccess world) {
+    EditorState(WorldAccess world, WorkspaceFiles files) {
         this.world = world;
         library = new LibraryState(this, world);
+        scene = new SceneNotes(this, files);
+        shelf = new ToolShelf(this, files);
     }
 
     boolean busy() {
@@ -111,6 +122,9 @@ final class EditorState {
             run(Selections::read, snapshot -> {
                 sync(snapshot);
                 status = "世界与选区已更新";
+                if (tool == Tool.HISTORY) {
+                    history.refresh();
+                }
             });
         }
     }
@@ -192,6 +206,10 @@ final class EditorState {
             path.point(point, start);
         } else if (tool == Tool.SCATTER) {
             scatter.point(point, start);
+        } else if (tool == Tool.EXPRESSION || tool == Tool.FLUID) {
+            advanced.point(point, start);
+        } else if (tool == Tool.RULER || tool == Tool.NOTE) {
+            scene.point(point, start);
         } else if (tool == Tool.LIBRARY && file.active()) {
             file.drag(point.add(0, 1, 0));
         } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
@@ -238,6 +256,8 @@ final class EditorState {
             path.preview();
         } else if (!busy() && tool == Tool.SCATTER) {
             scatter.release();
+        } else if (!busy() && (tool == Tool.EXPRESSION || tool == Tool.FLUID) && !advanced.points.isEmpty()) {
+            advanced.preview();
         } else if (!busy() && file.active() && file.landing != null) {
             file.preview();
         } else if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
@@ -265,6 +285,9 @@ final class EditorState {
 
     void select(Tool next) {
         if (!busy() && next != tool) {
+            if (!shelf.capture()) {
+                return;
+            }
             cancel();
             tool = next;
             status = next.label;
@@ -272,6 +295,8 @@ final class EditorState {
                 clip.read();
             } else if (tool == Tool.LIBRARY) {
                 library.refresh();
+            } else if (tool == Tool.HISTORY) {
+                history.refresh();
             }
         }
     }
@@ -301,6 +326,7 @@ final class EditorState {
         var expected = selection;
         try {
             var options = new Materials.Request(mode, source, target, mask, preserve);
+            material = options;
             preview(ctx -> Materials.preview(ctx, expected, options));
         } catch (IllegalArgumentException invalid) {
             error = invalid.getMessage();
@@ -342,7 +368,7 @@ final class EditorState {
         }
     }
 
-    private void applied(Edits.Result result) {
+    void applied(Edits.Result result) {
         recent.addFirst(result);
         if (recent.size() > 50) {
             recent.removeLast();
@@ -355,15 +381,27 @@ final class EditorState {
         if (!busy() && !hasDraft()) {
             stats = null;
             status = redo ? "正在重做" : "正在撤销";
-            run(ctx -> ctx.edits().history(ctx, redo), this::applied);
+            run(ctx -> ctx.edits().history(ctx, redo), result -> {
+                applied(result);
+                if (tool == Tool.HISTORY) {
+                    history.refresh(true);
+                }
+            });
         }
     }
 
     boolean hasDraft() {
-        return draft != null || frameDraft != null || preview != null || shape.pending != null;
+        return draft != null || frameDraft != null || preview != null || shape.pending != null
+                || history.target >= 0 || scene.pending();
     }
 
     String draftLabel() {
+        if (history.target >= 0) {
+            return history.label();
+        }
+        if (scene.pending()) {
+            return scene.action();
+        }
         if (shape.pending != null) {
             int count = shape.pending.cells().members().size();
             return count == 0 ? "清除选区" : "复合选区 · " + count + " 格";
@@ -376,14 +414,21 @@ final class EditorState {
 
     boolean canConfirm() {
         return !busy() && !gizmo.dragging() && hasDraft() && error == null
-                && (preview == null || preview.changes() > 0);
+                && (!scene.pending() || scene.ready()) && (preview == null || preview.changes() > 0);
     }
 
     void confirm() {
         if (!canConfirm()) {
             return;
         }
-        if (shape.pending != null) {
+        if (history.target >= 0) {
+            history.confirm();
+        } else if (scene.pending()) {
+            scene.confirm();
+            if (error == null) {
+                shelf.consumed();
+            }
+        } else if (shape.pending != null) {
             shape.confirm();
         } else if (preview != null) {
             long id = preview.id();
@@ -392,7 +437,14 @@ final class EditorState {
             stats = null;
             run(ctx -> ctx.edits().confirm(ctx, id), result -> {
                 applied(result);
-                if (tool == Tool.BUILD && !result.partial()) {
+                if (!result.partial()) {
+                    shelf.consumed();
+                }
+                if (tool == Tool.HISTORY) {
+                    history.refresh(true);
+                } else if ((tool == Tool.EXPRESSION || tool == Tool.FLUID) && !result.partial()) {
+                    advanced.points.clear();
+                } else if (tool == Tool.BUILD && !result.partial()) {
                     build.points.clear();
                 } else if (tool == Tool.BRUSH && !result.partial()) {
                     brush.points.clear();
@@ -415,11 +467,13 @@ final class EditorState {
                 sync(snapshot);
                 cancel();
                 status = "WorldEdit 选区已更新，未移动方块";
+                shelf.consumed();
             });
         } else {
             anchor = draft;
             draft = null;
             status = "参考点已更新";
+            shelf.consumed();
         }
     }
 
@@ -429,7 +483,7 @@ final class EditorState {
         }
         if (busy() || !hasDraft() && !file.active() && shape.points.isEmpty() && build.points.isEmpty()
                 && brush.points.isEmpty() && path.nodes.isEmpty() && scatter.stamps.isEmpty() && scatter.stroke.isEmpty()
-                && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
+                && advanced.points.isEmpty() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
         }
         if (tool == Tool.CLIPBOARD) {
@@ -441,6 +495,9 @@ final class EditorState {
         brush.points.clear();
         path.clear();
         scatter.clear();
+        scene.clear();
+        advanced.clear();
+        history.target = -1;
         invalidateEdit();
         error = null;
         draft = null;
@@ -452,6 +509,7 @@ final class EditorState {
     }
 
     void close() {
+        shelf.capture();
         library.close();
         if (pending != null) {
             pending.cancel(false);

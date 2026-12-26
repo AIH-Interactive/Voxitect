@@ -53,6 +53,8 @@ public final class ImGuiRenderer implements AutoCloseable {
     final BlockCatalog blocks = new BlockCatalog();
     private final List<TextureResources> textures = new ArrayList<>();
     private final Map<String, Long> icons = new HashMap<>();
+    record Picture(long id, int width, int height, String error) {}
+    private final Map<String, Picture> pictures = new HashMap<>();
     private long lastFrame;
     private boolean closed;
 
@@ -118,6 +120,28 @@ public final class ImGuiRenderer implements AutoCloseable {
                 throw new UncheckedIOException("Cannot read " + id, error);
             }
         });
+    }
+
+    Picture picture(AnnotationImages images, String name) {
+        var existing = pictures.get(name);
+        if (existing != null) {
+            return existing;
+        }
+        if (pictures.size() >= 16) {
+            return new Picture(0, 0, 0, "标注图片缓存已满（16 张）");
+        }
+        Picture result;
+        try (var image = NativeImage.read(images.read(name))) {
+            result = new Picture(upload("note/" + pictures.size(), image), image.getWidth(), image.getHeight(), "");
+        } catch (IOException invalid) {
+            result = new Picture(0, 0, 0, invalid.getMessage());
+        }
+        pictures.put(name, result);
+        return result;
+    }
+
+    void retryPictures() {
+        pictures.values().removeIf(p -> p.id() == 0);
     }
 
     private long upload(String name, NativeImage image) {

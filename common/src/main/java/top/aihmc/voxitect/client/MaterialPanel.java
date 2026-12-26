@@ -17,6 +17,15 @@ final class MaterialPanel {
     MaterialPanel() {}
 
     void draw(EditorState editor, ImGuiRenderer renderer, boolean compact) {
+        if (editor.restoredMaterial != null) {
+            Materials.Request restored = editor.restoredMaterial;
+            editor.restoredMaterial = null;
+            mode = restored.mode();
+            sourceInput.set(restored.source() == null ? "" : restored.source());
+            targetInput.set(restored.target() == null ? "" : restored.target());
+            maskInput.set(restored.mask() == null ? "" : restored.mask());
+            preserve = restored.preserve();
+        }
         if (editor.pickedSource != null) {
             sourceInput.set(editor.pickedSource);
             editor.pickedSource = null;

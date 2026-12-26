@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-26 · F12
+
+- `main` 本地 F11 af0052c 后已完成 F12。包括高级画笔、流体、标尺标注、草稿、共享历史定位与有冲突保护的独立恢复，增加视线套索和水平魔棒，修正蓝图方块实体位置元数据误报。实现分布于 common 的 client 和 world、Fabric 单机桥接与独立测试模组。
+- PASS　63 项测试、包结构和 100 个图标。build.log、build/clientTest/advanced 两后端和 compare/Vulkan。127 格笔画恢复与读回，冲突跳过 2，模拟 25 水/13 岩浆同刻撤销。24 格折线、5 种标注、恢复 213 格路径。Sponge v2 测物品、文字、实体开关与朝向。视线套索 63 格。WE 优化历史需配对双向迭代器，枚举依赖 7.4.7 的只读字段。手动输入法和资源包组合 MANUAL/PENDING。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 接续原生库手动构建与分平台交付、最终来源核对和主 README。服务器分类与三种保存位置仅记入下期 Bridge 需求。计划和进度仅本地。用户确认阶段本地提交，整理后直接发布到 main。远端基线 bcbfed2，无推送。未跟踪用户文件和附件不暂存。
+
 ## IN_PROGRESS · 2026-12-26 · F11
 
 - main F10 73ddc62，F11 增加 ScatterLayout、ScatterOps、ScatterDraft、ScatterPanel、ScatterLayoutTest 和实机 ScatterCheck/ScatterProbe，修改 BlockPlan、图库、视口、Gizmo 与检查器。用户指定分阶段本地提交，未推送，保留未跟踪 .codex/、Axiom授权机制分析.md。进度见 docs/开发进程.md。

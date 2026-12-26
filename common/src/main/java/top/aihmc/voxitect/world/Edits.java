@@ -6,7 +6,9 @@ import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.pattern.AbstractPattern;
 import com.sk89q.worldedit.history.change.BiomeChange3D;
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.util.concurrency.LazyReference;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import org.enginehub.linbus.tree.LinIntTag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -40,8 +42,13 @@ public final class Edits {
     private record Pending(Preview preview, LocalSession session, Mask mask, Map<BlockVector3, Change> changes,
                            Operation action) {}
 
+    private final HistoryBook book = new HistoryBook();
     private long sequence;
     private Pending pending;
+
+    public HistoryBook book() {
+        return book;
+    }
 
     static void checkLimit(int limit, long count) {
         int effective = limit < 0 ? Selections.MAX_CELLS : Math.min(limit, Selections.MAX_CELLS);
@@ -58,6 +65,22 @@ public final class Edits {
         if (!valid) {
             throw new IllegalStateException("预览已失效，请检查选区、世界与限制后重新预览");
         }
+    }
+
+    // Sponge readers add absolute source coordinates. Minecraft saveWithId omits those metadata fields.
+    // A change is already keyed by position. All other NBT, including nested coordinates, must match.
+    static BaseBlock payload(BaseBlock block) {
+        if (block.getNbtReference() == null) {
+            return block;
+        }
+        var tag = block.getNbt();
+        var data = tag.value();
+        if (data.get("x") instanceof LinIntTag && data.get("y") instanceof LinIntTag
+                && data.get("z") instanceof LinIntTag) {
+            var content = tag.toBuilder().remove("x").remove("y").remove("z").build();
+            return block.toBaseBlock(LazyReference.computed(content));
+        }
+        return block;
     }
 
     static AbstractPattern fixed(Map<BlockVector3, Change> changes) {
@@ -107,8 +130,10 @@ public final class Edits {
         EditSession edit = ctx.open();
         Exception failure = null;
         try (edit) {
-            for (var item : plan.changes.entrySet()) {
-                check(edit.getFullBlock(item.getKey()).equals(item.getValue().before()));
+            if (!(plan.action instanceof HistoryBook.Reversal)) {
+                for (var item : plan.changes.entrySet()) {
+                    check(edit.getFullBlock(item.getKey()).equals(item.getValue().before()));
+                }
             }
             plan.action.perform(ctx, edit);
         } catch (Exception error) {
@@ -121,6 +146,7 @@ public final class Edits {
         } finally {
             if (edit.size() > 0) {
                 session.remember(edit);
+                book.label(edit, name);
             }
             if (edit.getBlockBag() != null) {
                 edit.getBlockBag().flushChanges();
@@ -137,7 +163,7 @@ public final class Edits {
                 matched++;
             }
         }
-        boolean extra = plan.preview.changes() != plan.changes.size();
+        boolean extra = !(plan.action instanceof HistoryBook.Reversal) && plan.preview.changes() != plan.changes.size();
         int biomeChanges = 0;
         int biomeMismatches = 0;
         if (extra) {
@@ -157,6 +183,9 @@ public final class Edits {
         int mismatches = plan.changes.size() - matched + biomeMismatches;
         boolean partial = failure != null || mismatches > 0 || extra && edit.size() < plan.preview.changes();
         String message = name + " · 已修改 " + changed + " 格方块";
+        if (plan.action instanceof HistoryBook.Reversal reversal) {
+            message += " · " + reversal.report();
+        }
         if (biomeChanges > 0) {
             message += "，群系 " + biomeChanges + " 格";
         }
@@ -173,13 +202,17 @@ public final class Edits {
         return new Result(name, changed + biomeChanges, partial, message);
     }
 
-    public Result history(EditContext ctx, boolean redo) {
-        pending = null;
-        String name = redo ? "重做" : "撤销";
+    static void historyPermission(EditContext ctx, boolean redo) {
         String permission = "history." + (redo ? "redo" : "undo");
         if (!ctx.actor().hasPermission("worldedit." + permission + ".self")) {
             Selections.permission(ctx, permission);
         }
+    }
+
+    public Result history(EditContext ctx, boolean redo) {
+        pending = null;
+        String name = redo ? "重做" : "撤销";
+        historyPermission(ctx, redo);
         var session = ctx.session();
         var bag = session.getBlockBag(ctx.actor());
         var original = redo ? session.redo(bag, ctx.actor()) : session.undo(bag, ctx.actor());

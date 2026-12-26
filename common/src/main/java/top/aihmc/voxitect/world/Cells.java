@@ -58,6 +58,10 @@ public record Cells(Set<BlockVector3> members, Box bounds) {
     }
 
     public static Cells connected(BlockVector3 seed, int gap, int limit, Predicate<BlockVector3> matches) {
+        return connected(seed, gap, limit, false, matches);
+    }
+
+    static Cells connected(BlockVector3 seed, int gap, int limit, boolean horizontalOnly, Predicate<BlockVector3> matches) {
         if (gap < 0 || gap > 3 || limit < 1 || limit > MAX_CONNECTED) {
             throw new IllegalArgumentException("间隔为 0 至 3 格，连通上限为 1 至 " + MAX_CONNECTED);
         }
@@ -73,6 +77,9 @@ public record Cells(Set<BlockVector3> members, Box bounds) {
         while (!queue.isEmpty()) {
             var point = queue.removeFirst();
             for (var step : SIDES) {
+                if (horizontalOnly && step.y() != 0) {
+                    continue;
+                }
                 var next = point;
                 for (int i = 0; i <= gap; i++) {
                     next = next.add(step);

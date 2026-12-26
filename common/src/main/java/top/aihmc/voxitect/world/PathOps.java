@@ -56,7 +56,7 @@ public final class PathOps {
                           ShapeOps.Filter filter) {
         public Request {
             nodes = List.copyOf(nodes);
-            if (nodes.size() < mode.minimum || nodes.size() > 1024) {
+            if (nodes.isEmpty() || nodes.size() > 1024) {
                 throw new IllegalArgumentException(mode.label + "需要 " + mode.minimum + "–1024 个点");
             }
             if (profile != null && mode != Mode.ROAD) {
@@ -70,6 +70,9 @@ public final class PathOps {
     public static Edits.Preview preview(EditContext ctx, Selections.Snapshot selection, Request request)
             throws Exception {
         var mode = request.mode;
+        if (request.nodes.size() < mode.minimum) {
+            throw new IllegalArgumentException(mode.label + "至少需要 " + mode.minimum + " 个点");
+        }
         try (var edit = ctx.open()) {
             var plan = new BlockPlan(ctx, edit, selection, request.filter);
             if (mode.transform()) {
