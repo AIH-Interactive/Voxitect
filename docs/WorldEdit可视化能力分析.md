@@ -89,7 +89,7 @@ WorldEdit 返回方块数据。`ImGui.image` 接收纹理标识。两者之间�
 4. 写入前检查对应权限、操作参数、范围和上限。直接调用 API 不会自动执行命令上的 `@CommandPermissions`。例如填充和替换分别对应 `worldedit.region.set` 和 `worldedit.region.replace`。优先使用 `LocalSession.createEditSession(actor)` 继承限额、会话遮罩和玩家上下文。
 5. 一次确认对应一次编辑会话。参考 `extension/platform/PlatformCommandManager.java:537–538` 的 `remember` 与 `close`，保证异常路径也能关闭并处理已产生的变更。超限可能已部分写入，不可宣称自动回滚。返回执行状态后再更新面板。撤销走同一玩家会话，避免另建与 WorldEdit 命令冲突的历史栈。
 
-## 5. 专业 3D 编辑器交互与自研边界
+## 5. 专业 3D 编辑器交互与组合实现
 
 以游戏世界为主视口。左侧工具栏选择模式，右侧检查器编辑精确数值，底部停靠蓝图库和统计表，视口叠加选框、轴向手柄和落点。当前工具决定控件作用对象，如选区、已有方块或蓝图副本。Esc 取消草稿，确认才写入。文本框输入和预览拖拽应阻止对应游戏快捷键与破坏方块动作。
 
@@ -100,6 +100,27 @@ WorldEdit 返回方块数据。`ImGui.image` 接收纹理标识。两者之间�
 | `ImGuiImplGlfw.init(window, installCallbacks)` | 接入 GLFW 窗口及回调选项 | 协调 Minecraft 已有回调，核验目标游戏渲染后端与 imgui-java 绑定兼容性 |
 
 **C 类能力**包括图库模型渲染、视口拾取与深度遮挡、自由相机、任意缩放重采样、逐格差异预览、可跳转历史和非破坏性图层。图库模型渲染属于首期必要工作，其余不因框架提供通用控件而自动纳入。尤其不能用“先修改再撤销”模拟实时预览。
+
+### 扩展工具优先组合 WorldEdit 与模组逻辑
+
+项目采用以下实现顺序。先找能直接完成操作的 WorldEdit API，再组合已有函数与模组逻辑。只有缺失的计算、交互和绘制由模组补齐。C 类表示存在这些缺口，仍可复用 WorldEdit 的方块读取、条件筛选、写入和撤销。以下为设计分析，未新增实现阶段。
+
+| 操作 | 模组内部计算与交互 | WorldEdit 组合方式 |
+| --- | --- | --- |
+| 套索、魔棒与复合选区 | 套索按投影与深度取得候选位置。魔棒从命中格扩展。两者都保留实际成员，允许加、减、交 | 魔棒先校验种子，再用有范围限制的 Mask 和 RecursiveVisitor 收集位置。把最终成员封装成 Mask，在覆盖全体成员的 Region 内用 countBlocks 和 replaceBlocks。稀疏远距选区可遍历成员调用 setBlock，避免扫描巨大空隙 |
+| 对称绘制与连续笔刷 | 按笔触间距采样，生成镜像中心，去除对称面上的重复落点。若重叠会重复增强效果，先合并受影响的格子 | 普通单点效果用 Brush.build。需要逐格控制时用 Pattern 配合 EditSession.setBlock。以一次确认的笔触为一个撤销单元 |
+| 贝塞尔路径、悬链线与变径管道 | 计算曲线采样点、半径与截面朝向，在视口调整控制点 | 恒定半径圆截面可把采样折线交给 drawLine 的列表重载。变径或异形截面由模组求实际占用格，再经 Mask、Pattern 与 EditSession 写入 |
+| 自由雕刻与保边平滑 | 对局部快照计算强度衰减、受保护边界和新增或移除的位置，避免本轮写入污染邻域采样 | 标准效果复用 SmoothBrush 或 MorphBrush。特殊效果从 Extent 读取邻域，按已计算的差异用 EditSession.setBlock 写回 |
+| 多蓝图散布与接地 | 决定候选点、权重、最小间距、每份蓝图的朝向与支撑面。预览后保留落点列表，确认时不重新抽样 | 用 getHighestTerrainBlock 辅助查找地面。每个落点单独设置 ClipboardHolder 的变换，通过 createPaste 和 Operations.complete 写入同一个 EditSession |
+| 精确局部预览 | 对受限区域分离原始数据与候选结果，比较变化并绘制。确认前复核源数据是否变化 | 可用 ForwardExtentCopy 复制到 BlockArrayClipboard，在副本上执行接受 Extent 的操作。仅接受 EditSession 的算法不能直接传入 Clipboard，未验证等价性时只显示范围 |
+
+**组合示例：沿弯路布置两种路灯。** 模组根据曲线弧长每隔 8 格生成候选点，根据切线确定朝向。WorldEdit 按地面遮罩查询高度。模组排除悬空和重叠位置，固定每个位置的蓝图、旋转和锚点，显示预放置模型。玩家移动某一盏灯只需调整对应落点。确认后按这份列表粘贴并统一记录历史。这样曲线、散布和单份蓝图放置能共用同一套粘贴流程。
+
+源码中有三处会直接影响组合行为。
+
+- `function/visitor/BreadthFirstSearch.java:127–132,169–183` 的初始 visit 直接入队，回调返回 false 仅影响计数，不能阻止邻居扩展。应在进入搜索前校验起点，在访问条件中限制扩展范围。
+- `EditSession.java:774–784` 的高度查询在没有命中时也返回 minY。若得到下界，需要再检查该位置是否符合地面条件，以免悬空落点被贴在世界底部。
+- `function/operation/ForwardExtentCopy.java` 默认复制实体。纯方块快照要显式关闭实体复制，并说明预览是否包含生物群系与方块实体。
 
 ## 6. 与 Axiom 对照，如何判断编辑自由度
 
@@ -113,7 +134,7 @@ WorldEdit 返回方块数据。`ImGui.image` 接收纹理标识。两者之间�
 | 形状、曲面、路径 `tool.shape.* / path.*` | 基础几何直接可做。`drawSpline` 使用 Kochanek–Bartels 插值，`makeShape` 支持表达式 | 贝塞尔、悬链线、截面滚转、沿程变径和曲面控制网需补采样与体素化。不能用一条默认样条覆盖全部路径模式 |
 | 分析、换材、噪声与渐变 `editorui.window.analyze.* / tool.noise_painter / gradient_painter` | 分布、计数、遮罩、`RandomPattern`、`TypeApplyingPattern` 和 `StateApplyingPattern` 可组合 | 梯度映射、可重复采样、调色板和取样交互。随机分布与空间连续噪声效果不同 |
 | 平滑、雕刻、塑形 `tool.smooth.* / sculpt_draw / melt / elevation` | 平滑、形态侵蚀与膨胀、高度图有现成刷子 | 自由三维雕刻、强度衰减、连续采样和保边效果要分别对照。不可把高度图平滑等同于洞穴内壁雕刻 |
-| 蓝图浏览与散布 `editorui.window.blueprint_browser.* / tool.stamp.*` | 两种文件读取、剪贴板粘贴、`ClipboardBrush` 可完成单蓝图盖印 | 图库渲染、按权重混选、最小间距、随机姿态、接地与地基延伸均需自研 |
+| 蓝图浏览与散布 `editorui.window.blueprint_browser.* / tool.stamp.*` | 复用两种文件读取、单蓝图盖印、地面查询与变换粘贴 | 模组补充图库渲染、权重、间距、姿态与地基规则，按第 5 节组合执行 |
 | 视角、手柄与展示实体 `keybind.orbit_camera / keybinds.pan_camera / edit_display_entity.gizmo_mode` | WorldEdit 能复制部分实体数据，imgui-java 提供通用手柄 | 轨道相机、正交观察、实体拾取及变换属性编辑需游戏侧实现 |
 | 标注、标尺、脚本刷 `tool.annotation / ruler / script_brush` | 坐标、表达式和 Brush 接口提供基础 | 标注持久化、测量吸附和脚本执行环境没有直接等价接口 |
 
