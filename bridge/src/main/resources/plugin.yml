@@ -1,0 +1,14 @@
+name: VoxitectBridge
+version: '${version}'
+main: top.aihmc.voxitect.bridge.VoxitectBridge
+api-version: '1.20'
+softdepend: [FastAsyncWorldEdit, WorldEdit]
+authors: [AI Hobbyist MC]
+commands:
+  voxitect:
+    description: Show the current player’s Voxitect platform and WorldEdit selection
+    permission: voxitect.use
+permissions:
+  voxitect.use:
+    description: Access the Voxitect editor with the player's existing WorldEdit permissions
+    default: true

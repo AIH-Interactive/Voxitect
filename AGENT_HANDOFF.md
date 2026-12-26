@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M0
+
+- PASS 1.20.1 同一 Bridge 在 Spigot 3871、Paper 196 分别读取 WE 7.2.20（Java 17）、FAWE 2.11.0（Java 21）本人 Actor 和 24 格选区，2 项单测通过。
+- 变更范围为 .gitignore build.gradle settings.gradle bridge/build.gradle bridge/src tools/multiplayer/bridge_check.py。日志在 build.log、bridge/build.log 和 build/multiplayer/。M0 包 SHA256 8119d40143df559da8d069d270c844c7ba0adf4a2a85e9f8a3bae01aff48fe44。首轮 Spigot+WE 保存较慢，线程栈定位 RegionFile.pwrite，仍在跟踪。Paper+FAWE Java 17 因 Linbus class 65 失败，原包切到 21 通过。1.21.11、26.3、26.4.1 已比对官方候选包和公开签名，实服另验。下一步 M1 双端隔离。
+- Git 分支 main。本条随 M0 提交，按阶段正常推送并校验 origin/main，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## MANUAL/PENDING · 2026-12-27 · 取消选择、逐笔预览与玩家显隐
 
 - main 基线 bc48381。本条随功能合并提交并直接推送 origin/main，推送结果以远端同名提交为准。范围含 README、common 的选择与笔迹逻辑、面板和输入、Fabric 可见性 Mixin、单测及客户端探针。保留未跟踪的 .codex、.codex-attachments、Axiom授权机制分析.md。

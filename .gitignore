@@ -26,6 +26,8 @@ replay_pid*.log
 /common/logs/
 /crash-reports/
 /build.log
+/bridge/build.log
+/tools/multiplayer/__pycache__/
 
 # Local IDE metadata
 .idea/

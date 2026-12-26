@@ -1,0 +1,25 @@
+base.archivesName = 'voxitect-bridge'
+
+repositories {
+    mavenCentral()
+    exclusiveContent {
+        forRepository {
+            maven { url = 'https://hub.spigotmc.org/nexus/repository/snapshots/' }
+        }
+        filter { includeGroup 'org.spigotmc' }
+    }
+}
+
+dependencies {
+    compileOnly('org.spigotmc:spigot-api:1.20.1-R0.1-SNAPSHOT') { transitive = false }
+    compileOnly('maven.modrinth:worldedit:DfjpjdP5') { transitive = false }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('plugin.yml') { expand(version: project.version) }
+}
+
+jar {
+    from rootProject.file('LICENSE')
+}
