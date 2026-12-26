@@ -45,6 +45,11 @@ public final class Edits {
     private final HistoryBook book = new HistoryBook();
     private long sequence;
     private Pending pending;
+    private final StrokeHistory strokes = new StrokeHistory();
+
+    public StrokeHistory strokes() {
+        return strokes;
+    }
 
     public HistoryBook book() {
         return book;
@@ -122,6 +127,7 @@ public final class Edits {
     public Result confirm(EditContext ctx, long id) throws Exception {
         Pending plan = pending;
         check(plan != null && plan.preview.id() == id);
+        strokes.clear();
         pending = null;
         LocalSession session = ctx.session();
         check(plan.session == session && plan.mask == session.getMask());

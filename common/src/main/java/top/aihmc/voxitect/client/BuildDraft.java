@@ -42,6 +42,9 @@ final class BuildDraft {
         if (editor.busy() || mode == next) {
             return;
         }
+        if (!next.stroke()) {
+            editor.discardStrokes();
+        }
         changed();
         points.clear();
         mode = next;
@@ -140,7 +143,11 @@ final class BuildDraft {
             var options = new BuildOps.Request(mode, positions(), direction, radius, count, step, grow, material,
                     hollow, skipAir, entities, within && !mode.region(), moveFace, replaceable, symmetry,
                     useFilter ? editor.shape.filter() : ShapeOps.Filter.ANY);
-            editor.preview(ctx -> BuildOps.preview(ctx, selection, options));
+            if (mode.stroke()) {
+                editor.stroke(ctx -> BuildOps.preview(ctx, selection, options));
+            } else {
+                editor.preview(ctx -> BuildOps.preview(ctx, selection, options));
+            }
         } catch (IllegalArgumentException invalid) {
             editor.error = invalid.getMessage();
         }

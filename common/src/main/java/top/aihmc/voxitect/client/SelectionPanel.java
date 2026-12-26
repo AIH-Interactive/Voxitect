@@ -64,6 +64,7 @@ final class SelectionPanel {
                 && hasDraft == syncedDraft) {
             return;
         }
+        boolean hadSelection = syncedBox != null || syncedPartial != null;
         syncedBox = box;
         syncedPartial = partial;
         syncedDraft = hasDraft;
@@ -74,6 +75,13 @@ final class SelectionPanel {
         } else if (partial != null) {
             setVec(partial, p1x, p1y, p1z);
             setVec(partial, p2x, p2y, p2z);
+            sizeX.set(1);
+            sizeY.set(1);
+            sizeZ.set(1);
+        } else if (hadSelection) {
+            BlockVector3 origin = BlockVector3.at(0, 64, 0);
+            setVec(origin, p1x, p1y, p1z);
+            setVec(origin, p2x, p2y, p2z);
             sizeX.set(1);
             sizeY.set(1);
             sizeZ.set(1);
@@ -120,6 +128,11 @@ final class SelectionPanel {
 
         PanelWidgets.keyValueRow("悬停方块", PanelWidgets.formatPoint(editor.hover),
                 editor.hover != null ? PanelWidgets.COL_TEXT_PRIMARY : PanelWidgets.COL_TEXT_MUTED);
+
+        float availW = ImGui.getContentRegionAvailX();
+        if (PanelWidgets.toggleButton("取消选择 (Ctrl+D)##sel_deselect", availW, false, editor.canDeselect())) {
+            editor.deselect();
+        }
     }
 
     private void drawEditSection(EditorState editor, Box box, boolean nonCuboid) {

@@ -23,6 +23,7 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.sdl.SDLVideo;
 import top.aihmc.voxitect.client.AdvancedProbe;
+import top.aihmc.voxitect.client.DeselectProbe;
 import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.RoadProbe;
@@ -58,6 +59,8 @@ public final class GraphicsCheck implements ClientModInitializer {
         TILES, DETAIL, ORBIT, MAGNIFY, DETAIL_END, FOLDERS, HOUSES, LOFT, NESTED, HOTBAR, HUD_RETURN,
         PLACE_BUTTON, SET_TRANSFORM, LAND, ROTATE_FILE, MIRROR_FILE, GHOST, WRITE_FILE, BEFORE_UNDO, UNDONE,
         HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE,
+        DESELECT_START, DESELECT_READY, DESELECT_MENU, DESELECT_DONE, PAINT, OVERPAINT, UNDO_PAINT,
+        REDO_PAINT, APPLY_PAINT, VERIFY_PAINT,
         SHAPE, WAND, MEMBERS,
         COMPARE, TRACE, TRACE_END, TRACE_READY, TRACE_DONE,
         BUILD, PEN_DOWN, PEN_DRAG, PEN_RELEASE, PEN_GHOST, PEN_APPLY, PEN_COMMIT,
@@ -176,6 +179,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                             player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_BLOCK));
                             player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GOLD_BLOCK));
                         }
+                        case "deselect" -> DeselectProbe.prepare(context);
                         case "selection" -> SelectionCheck.run(context);
                         case "shape" -> ShapeCheck.run(context);
                         case "advanced" -> AdvancedCheck.run(context);
@@ -253,6 +257,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                     click(client, 24, toolY);
                     step = switch (STORY) {
                         case "library", "placement" -> Step.TILES;
+                        case "deselect" -> Step.DESELECT_START;
                         case "gizmo" -> Step.HANDLES;
                         case "shape" -> Step.SHAPE;
                         case "compare" -> Step.COMPARE;
@@ -1013,6 +1018,86 @@ public final class GraphicsCheck implements ClientModInitializer {
                 step = Step.CAPTURE;
                 waitTicks = 10;
             }
+            case DESELECT_START -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.analyze(client);
+                step = Step.DESELECT_READY;
+                waitTicks = 8;
+            }
+            case DESELECT_READY -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.selected(client);
+                operation = screenshot(client, "deselect-before");
+                if (DeselectProbe.menu()) {
+                    click(client, 104, 14);
+                    step = Step.DESELECT_MENU;
+                } else {
+                    control(client, InputConstants.KEY_D, 'd');
+                    step = Step.DESELECT_DONE;
+                }
+                waitTicks = 8;
+            }
+            case DESELECT_MENU -> {
+                DeselectProbe.selected(client);
+                operation = screenshot(client, "menu");
+                click(client, 130, 42);
+                step = Step.DESELECT_DONE;
+                waitTicks = 12;
+            }
+            case DESELECT_DONE -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.cleared(client);
+                operation = world.submit(ctx -> {
+                    DeselectProbe.verify(ctx);
+                    return null;
+                });
+                step = Step.PAINT;
+                waitTicks = 10;
+            }
+            case PAINT -> {
+                operation = screenshot(client, "hidden");
+                DeselectProbe.paint(client, false);
+                step = Step.OVERPAINT;
+                waitTicks = 10;
+            }
+            case OVERPAINT -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.checkPreview(client, false);
+                operation = screenshot(client, "visible");
+                DeselectProbe.paint(client, true);
+                step = Step.UNDO_PAINT;
+                waitTicks = 10;
+            }
+            case UNDO_PAINT -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.checkPreview(client, true);
+                control(client, InputConstants.KEY_Z, 'z');
+                step = Step.REDO_PAINT;
+                waitTicks = 8;
+            }
+            case REDO_PAINT -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.checkPreview(client, false);
+                control(client, InputConstants.KEY_Y, 'y');
+                step = Step.APPLY_PAINT;
+                waitTicks = 8;
+            }
+            case APPLY_PAINT -> {
+                if (!EditorProbe.ready(client)) return;
+                DeselectProbe.checkPreview(client, true);
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.VERIFY_PAINT;
+                waitTicks = 12;
+            }
+            case VERIFY_PAINT -> {
+                if (!EditorProbe.ready(client)) return;
+                operation = world.submit(ctx -> {
+                    DeselectProbe.verifyPaint(ctx);
+                    return null;
+                });
+                waitTicks = 40;
+                step = Step.FINISH;
+            }
             case HANDLES -> {
                 GizmoProbe.start(client, "OpenGL".equals(System.getProperty("voxitect.test.backend")));
                 step = Step.AIM;
@@ -1454,6 +1539,12 @@ public final class GraphicsCheck implements ClientModInitializer {
     private static boolean handsHidden(Minecraft client) {
         return client.gameRenderer.gameRenderState().levelRenderState.playerRenderState
                 .firstPersonHandsAndItems.handRenderSelection == null;
+    }
+
+    private static void control(Minecraft client, int key, int code) {
+        long window = client.getWindow().handle();
+        client.keyboardHandler.keyPress(window, 1, new KeyEvent(key, code, InputConstants.MOD_CONTROL, false));
+        client.keyboardHandler.keyPress(window, 0, new KeyEvent(key, code, 0, false));
     }
 
     private static void key(Minecraft client, int scanCode, int code) {

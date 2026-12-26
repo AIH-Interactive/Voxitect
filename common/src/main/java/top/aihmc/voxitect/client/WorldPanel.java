@@ -180,11 +180,13 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("编辑")) {
                     try {
-                        boolean canHistory = !busy && !editor.hasDraft();
-                        if (ImGui.menuItem("撤销 (WorldEdit)", "", false, canHistory)) {
+                        boolean previewHistory = editor.previewHistory();
+                        if (ImGui.menuItem(previewHistory ? "预览撤销" : "撤销 (WorldEdit)",
+                                "Ctrl+Z", false, editor.canHistory(false))) {
                             editor.history(false);
                         }
-                        if (ImGui.menuItem("重做 (WorldEdit)", "", false, canHistory)) {
+                        if (ImGui.menuItem(previewHistory ? "预览重做" : "重做 (WorldEdit)",
+                                "Ctrl+Y", false, editor.canHistory(true))) {
                             editor.history(true);
                         }
                         ImGui.separator();
@@ -212,6 +214,10 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("选择")) {
                     try {
+                        if (ImGui.menuItem("取消选择", "Ctrl+D", false, editor.canDeselect())) {
+                            editor.deselect();
+                        }
+                        ImGui.separator();
                         boolean canAnalyze = canAnalyzeSelection(editor);
                         if (ImGui.menuItem("框选工具", "", editor.tool == EditorState.Tool.SELECT, !busy)) {
                             editor.select(EditorState.Tool.SELECT);
@@ -250,6 +256,9 @@ final class WorldPanel {
                         ImGui.separator();
                         if (ImGui.menuItem("显示方块辅助线", "", editor.showGuides, true)) {
                             editor.showGuides = !editor.showGuides;
+                        }
+                        if (ImGui.menuItem("隐藏自己", "", editor.hideSelf, true)) {
+                            editor.hideSelf = !editor.hideSelf;
                         }
                         ImGui.separator();
                         if (ImGui.menuItem("紧凑检查器宽度", "", compactInspector, true)) {
@@ -320,15 +329,21 @@ final class WorldPanel {
                     PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "当前工具: " + editor.tool.label);
                 }
 
-                boolean canHistory = !busy && !editor.hasDraft();
+                boolean previewHistory = editor.previewHistory();
+                boolean canUndo = editor.canHistory(false);
+                boolean canRedo = editor.canHistory(true);
                 ImGui.sameLine(0f, compact ? 8f : 16f);
-                if (widgets.iconButton("##tb_undo", renderer.icon("undo"), false, canHistory,
-                        canHistory ? "撤销一笔 (共享 WorldEdit 历史栈)" : "忙碌或存在草稿/预览时不可撤销")) {
+                if (widgets.iconButton("##tb_undo", renderer.icon("undo"), false, canUndo,
+                        previewHistory
+                                ? (canUndo ? "预览撤销 (Ctrl+Z)" : "暂无可撤销预览")
+                                : (canUndo ? "撤销一笔 (WorldEdit, Ctrl+Z)" : "忙碌或存在草稿/预览时不可撤销"))) {
                     editor.history(false);
                 }
                 ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_redo", renderer.icon("redo"), false, canHistory,
-                        canHistory ? "重做一笔 (共享 WorldEdit 历史栈)" : "忙碌或存在草稿/预览时不可重做")) {
+                if (widgets.iconButton("##tb_redo", renderer.icon("redo"), false, canRedo,
+                        previewHistory
+                                ? (canRedo ? "预览重做 (Ctrl+Y)" : "暂无可重做预览")
+                                : (canRedo ? "重做一笔 (WorldEdit, Ctrl+Y)" : "忙碌或存在草稿/预览时不可重做"))) {
                     editor.history(true);
                 }
                 ImGui.sameLine(0f, 4f);
@@ -748,6 +763,8 @@ final class WorldPanel {
                 PanelWidgets.keyValueRow("滚轮", "指向位置缩放视角", PanelWidgets.COL_TEXT_PRIMARY);
                 PanelWidgets.keyValueRow("B / Home", "俯视 / 复位视角", PanelWidgets.COL_TEXT_PRIMARY);
                 PanelWidgets.keyValueRow("Enter", "确认参考点 / 选框 / 写入预览", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("Ctrl+Z / Ctrl+Y", "撤销 / 重做（预览或 WorldEdit）", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("Ctrl+D", "清除选区，不改动方块", PanelWidgets.COL_TEXT_PRIMARY);
                 PanelWidgets.keyValueRow("Esc", "取消草稿或预览，或返回游戏", PanelWidgets.COL_TEXT_PRIMARY);
                 ImGui.separator();
                 if (ImGui.button("关闭##close_help", 80f, 0f)) {

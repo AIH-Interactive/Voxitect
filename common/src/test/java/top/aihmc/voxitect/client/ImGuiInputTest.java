@@ -2,9 +2,12 @@ package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import imgui.flag.ImGuiKey;
+import net.minecraft.client.input.KeyEvent;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertFalse;
+import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImGuiInputTest {
     @Test
@@ -14,6 +17,18 @@ class ImGuiInputTest {
         assertEquals(1, ImGuiInput.button(3));
         assertEquals(4, ImGuiInput.button(5));
         assertEquals(-1, ImGuiInput.button(6));
+    }
+
+    @Test
+    void onlyControlDSelectsTheDeselectAction() {
+        int ctrl = InputConstants.MOD_CONTROL;
+        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl, false)));
+        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl | InputConstants.MOD_CAPS_LOCK, false)));
+        assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_A, 'a', ctrl, false)));
+        for (int modifiers : new int[]{0, ctrl | InputConstants.MOD_SHIFT, ctrl | InputConstants.MOD_ALT,
+                ctrl | InputConstants.MOD_SUPER}) {
+            assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', modifiers, false)));
+        }
     }
 
     @Test

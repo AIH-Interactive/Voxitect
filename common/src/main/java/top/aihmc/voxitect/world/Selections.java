@@ -20,8 +20,12 @@ public final class Selections {
             this(info, bounds, partial, cuboid, null);
         }
 
+        public boolean hasSelection() {
+            return bounds != null || partial != null;
+        }
+
         boolean sameSelection(Snapshot other) {
-            return equals(other) || bounds == null && partial == null && other.bounds == null && other.partial == null
+            return equals(other) || !hasSelection() && !other.hasSelection()
                     && info.dimension().equals(other.info.dimension());
         }
     }
@@ -103,6 +107,21 @@ public final class Selections {
         }
         var session = ctx.session();
         session.setRegionSelector(ctx.world(), selector);
+        session.dispatchCUISelection(ctx.actor());
+        return read(ctx);
+    }
+
+    public static Snapshot deselect(EditContext ctx, Snapshot expected) throws IncompleteRegionException {
+        var current = read(ctx);
+        if (!expected.sameSelection(current)) {
+            throw new IllegalStateException("选区已改变，请刷新后再取消选择");
+        }
+        if (!current.hasSelection()) {
+            return current;
+        }
+        // Match WorldEdit's //desel without switching the selector type or opening an edit session.
+        var session = ctx.session();
+        session.getRegionSelector(ctx.world()).clear();
         session.dispatchCUISelection(ctx.actor());
         return read(ctx);
     }

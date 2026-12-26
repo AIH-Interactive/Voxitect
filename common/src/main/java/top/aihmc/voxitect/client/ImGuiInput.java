@@ -4,6 +4,7 @@ import com.mojang.blaze3d.platform.InputConstants;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiKey;
 import net.minecraft.client.input.InputWithModifiers;
+import net.minecraft.client.input.KeyEvent;
 
 final class ImGuiInput {
     private ImGuiInput() {}
@@ -12,6 +13,11 @@ final class ImGuiInput {
         io.addKeyEvent(ImGuiKey.ImGuiMod_Ctrl, event.hasControlDown());
         io.addKeyEvent(ImGuiKey.ImGuiMod_Shift, event.hasShiftDown());
         io.addKeyEvent(ImGuiKey.ImGuiMod_Alt, event.hasAltDown());
+    }
+
+    static boolean isDeselect(KeyEvent event) {
+        return event.key() == InputConstants.KEY_D && event.hasControlDown()
+                && !event.hasShiftDown() && !event.hasAltDown() && (event.modifiers() & InputConstants.MOD_SUPER) == 0;
     }
 
     static int button(int sdlButton) {

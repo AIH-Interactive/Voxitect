@@ -11,6 +11,8 @@ public interface EditorView {
         void submit(PoseStack poses, SubmitNodeCollector output, Vec3 camera);
     }
 
+    boolean hideSelf();
+
     EditorCamera camera();
 
     Layer layer();

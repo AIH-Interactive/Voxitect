@@ -18,6 +18,39 @@ final class PathDraft {
     private final EditorState editor;
     final List<PathCurve.Node> nodes = new ArrayList<>();
     private Saved pending;
+    private record Frame(List<PathCurve.Node> nodes, int active) {}
+    private final List<Frame> steps = new ArrayList<>();
+    private int cursor;
+
+    boolean hasSteps() {
+        return !steps.isEmpty();
+    }
+
+    boolean canStep(boolean redo) {
+        return redo ? cursor < steps.size() : cursor > 0;
+    }
+
+    void step(boolean redo) {
+        cursor += redo ? 1 : -1;
+        nodes.clear();
+        active = -1;
+        if (cursor > 0) {
+            var frame = steps.get(cursor - 1);
+            nodes.addAll(frame.nodes);
+            active = frame.active;
+        }
+        changed();
+        preview();
+    }
+
+    private void remember() {
+        if (cursor == 0 ? nodes.isEmpty() : steps.get(cursor - 1).nodes.equals(nodes)) {
+            return;
+        }
+        steps.subList(cursor, steps.size()).clear();
+        steps.add(new Frame(List.copyOf(nodes), active));
+        cursor++;
+    }
     Saved saved;
     PathOps.Mode mode = PathOps.Mode.ROAD;
     PathCurve.Kind kind = PathCurve.Kind.BEZIER;
@@ -103,6 +136,8 @@ final class PathDraft {
     }
 
     void clear() {
+        steps.clear();
+        cursor = 0;
         nodes.clear();
         active = -1;
         restoredFilter = null;
@@ -223,7 +258,11 @@ final class PathDraft {
     }
 
     void preview() {
-        if (editor.busy() || !ready()) {
+        if (editor.busy()) {
+            return;
+        }
+        remember();
+        if (!ready()) {
             return;
         }
         changed();

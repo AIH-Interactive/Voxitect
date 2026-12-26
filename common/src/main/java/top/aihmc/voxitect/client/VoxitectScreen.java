@@ -33,6 +33,11 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
+    public boolean hideSelf() {
+        return editor.hideSelf;
+    }
+
+    @Override
     public EditorCamera camera() {
         return editor.camera;
     }
@@ -151,6 +156,15 @@ public final class VoxitectScreen extends Screen implements EditorView {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (!textInput && !popup && !event.repeat()) {
+            if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
+                    && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
+                editor.history(event.key() == InputConstants.KEY_Y);
+                return true;
+            }
+            if (ImGuiInput.isDeselect(event)) {
+                editor.deselect();
+                return true;
+            }
             if (event.key() == InputConstants.KEY_N && editor.tool == EditorState.Tool.NOTE
                     && !editor.busy() && editor.hover != null) {
                 editor.scene.mode(SceneNotes.Kind.PIN);

@@ -101,7 +101,7 @@ final class AdvancedDraft {
             if (editor.tool == EditorState.Tool.FLUID) {
                 editor.preview(ctx -> AdvancedOps.fluid(ctx, selection, draft.fluid, draft.points, draft.filter));
             } else {
-                editor.preview(ctx -> AdvancedOps.expression(ctx, selection, draft.formula, draft.points, draft.filter));
+                editor.stroke(ctx -> AdvancedOps.expression(ctx, selection, draft.formula, draft.points, draft.filter));
             }
         } catch (IllegalArgumentException invalid) {
             editor.error = invalid.getMessage();

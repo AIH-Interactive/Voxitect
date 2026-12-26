@@ -1,5 +1,13 @@
 # Voxitect 交接记录
 
+## MANUAL/PENDING · 2026-12-27 · 取消选择、逐笔预览与玩家显隐
+
+- main 基线 bc48381。本条随功能合并提交并直接推送 origin/main，推送结果以远端同名提交为准。范围含 README、common 的选择与笔迹逻辑、面板和输入、Fabric 可见性 Mixin、单测及客户端探针。保留未跟踪的 .codex、.codex-attachments、Axiom授权机制分析.md。
+- 原先每次松手都替换唯一预览。现在手绘、方块笔刷和表达式按笔累计，路径按控制点快照回退。Ctrl+Z/Y 优先操作当前预览，Enter 合并提交，Ctrl+D 清除选择。切换工具前请确认笔迹，逐笔历史不跨工具或会话。视图默认隐藏自身。
+- PASS　Windows 71 项单测、verifyPackage、clientTestJar。fabric/build/libs/voxitect-0.1.0-universal.jar 的 SHA-256 为 89371cf11469bdfed125fe8f38185b5383c776d36cd152d94c6420056193e362。复用 native，未触发 CI。
+- PASS　RTX 5060 Laptop 上 OpenGL Ctrl+D 和 Vulkan 菜单分别清除长方体及复合选区。两端均验证单点、过期保护、历史不变、玩家隐藏和恢复、重叠绘制、逐笔撤销重做及合并写入后一次 WorldEdit 撤销。日志及截图见 build/clientTest/deselect/{OpenGL,Vulkan} 和 build.log。
+- FAIL　两个图形任务在 GPU_CHECK PASS 后均停在临时世界保存，线程栈为 ChunkMap.saveAllChunks:439 等待 CompletableFuture，已停止两个独立测试进程。普通存档影响未知，下一步根据区块保存依赖与测试写入坐标排查，勿用重要存档验证。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## COMPLETED · 2026-12-27 · 单机编辑器与本地通用包
 
 - 已完成 D0–D3、F0–F12 及用户增补。使用方法和依赖见 README.md，构建步骤见 native/README.md。单机编辑需要 WorldEdit，未安装时聊天提示并拒绝打开。服务器分类、服务器或两端保存、Bridge 联机接入只在本地计划中登记，下期另做。

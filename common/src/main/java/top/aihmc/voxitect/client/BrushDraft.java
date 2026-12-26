@@ -48,6 +48,9 @@ final class BrushDraft {
         if (editor.busy() || next == mode) {
             return;
         }
+        if (next == BrushOps.Mode.BIOME) {
+            editor.discardStrokes();
+        }
         changed();
         points.clear();
         mode = next;
@@ -142,7 +145,11 @@ final class BrushDraft {
         var selection = editor.selection;
         try {
             var options = snapshot().request;
-            editor.preview(ctx -> BrushOps.preview(ctx, selection, options));
+            if (mode == BrushOps.Mode.BIOME) {
+                editor.preview(ctx -> BrushOps.preview(ctx, selection, options));
+            } else {
+                editor.stroke(ctx -> BrushOps.preview(ctx, selection, options));
+            }
         } catch (IllegalArgumentException invalid) {
             editor.error = invalid.getMessage();
         }

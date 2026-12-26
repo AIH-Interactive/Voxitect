@@ -62,7 +62,7 @@ final class BlockPlan {
         if (observed.size() > 2 * Selections.MAX_CELLS) {
             throw new IllegalArgumentException("采样区域过大，请缩小范围");
         }
-        return block;
+        return context.edits().strokes().read(p, block);
     }
 
     boolean inHeight(BlockVector3 p) {
@@ -124,7 +124,7 @@ final class BlockPlan {
         if (!spawns.isEmpty()) {
             note += " · 新增实体 " + spawns.size();
         }
-        return context.edits().offer(context, name, matched, changes, spawns.size(), note, (current, writer) -> {
+        Edits.Operation verify = (current, writer) -> {
             for (var permission : permissions) {
                 Selections.permission(current, permission);
             }
@@ -143,6 +143,14 @@ final class BlockPlan {
                 ClipboardOps.checkPoint(current, writer, entity.position().toBlockPoint());
             }
             validate.perform(current, writer);
+        };
+        var strokes = context.edits().strokes();
+        if (strokes.drawing()) {
+            Edits.check(spawns.isEmpty());
+            return strokes.append(context, name, note, changes, verify);
+        }
+        return context.edits().offer(context, name, matched, changes, spawns.size(), note, (current, writer) -> {
+            verify.perform(current, writer);
             for (var e : changes.entrySet()) {
                 writer.setBlock(e.getKey(), e.getValue().after());
             }

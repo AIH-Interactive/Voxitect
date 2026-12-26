@@ -10,6 +10,7 @@ import top.aihmc.voxitect.world.EditContext;
 import top.aihmc.voxitect.world.Edits;
 import top.aihmc.voxitect.world.Materials;
 import top.aihmc.voxitect.world.Selections;
+import top.aihmc.voxitect.world.StrokeHistory;
 import top.aihmc.voxitect.world.WorldAccess;
 
 import java.util.ArrayDeque;
@@ -81,6 +82,9 @@ final class EditorState {
     BlockVector3 draft;
     BlockVector3 anchor;
     boolean showGuides = true;
+    boolean hideSelf = true;
+    private int strokeCursor;
+    private int strokeCount;
     boolean exitRequested;
 
     EditorState(WorldAccess world, WorkspaceFiles files) {
@@ -137,6 +141,40 @@ final class EditorState {
 
     Box frame() {
         return frameDraft != null ? frameDraft : selection == null ? null : selection.bounds();
+    }
+
+    boolean canDeselect() {
+        return !busy() && !gizmo.dragging() && preview == null && strokeCount == 0
+                && (selection != null && selection.hasSelection() || frameDraft != null
+                || shape.pending != null || !shape.points.isEmpty());
+    }
+
+    void deselect() {
+        if (!canDeselect()) {
+            if (preview != null && !busy()) {
+                status = "请先确认写入或按 Esc 取消预览，再取消选择";
+            }
+            return;
+        }
+        var expected = selection;
+        if (expected == null || !expected.hasSelection()) {
+            clearSelectionDraft();
+            status = "已取消选择";
+            return;
+        }
+        run(ctx -> Selections.deselect(ctx, expected), snapshot -> {
+            sync(snapshot);
+            clearSelectionDraft();
+            status = "已取消选择，未改动方块";
+        });
+    }
+
+    private void clearSelectionDraft() {
+        frameDraft = null;
+        waitingForSecond = false;
+        dragStart = null;
+        dragOrigin = null;
+        shape.clear();
     }
 
     void analyze() {
@@ -353,7 +391,36 @@ final class EditorState {
         return (System.nanoTime() - started) / 1_000_000;
     }
 
+    void stroke(WorldAccess.Task<Edits.Preview> prepare) {
+        run(ctx -> ctx.edits().strokes().draw(ctx, prepare), this::showStrokes);
+    }
+
+    private void showStrokes(StrokeHistory.State state) {
+        strokeCursor = state.cursor();
+        strokeCount = state.size();
+        if (strokeCursor == 0 && strokeCount > 0) {
+            preview = null;
+        } else {
+            acceptPreview(state.preview());
+        }
+        status = "预览 · " + strokeCursor + "/" + strokeCount + " 笔 · " + state.preview().changes() + " 格";
+    }
+
+    void discardStrokes() {
+        if (strokeCount > 0) {
+            strokeCount = strokeCursor = 0;
+            world.submit(ctx -> {
+                ctx.edits().strokes().clear();
+                return null;
+            });
+        }
+        invalidateEdit();
+    }
+
     void invalidateEdit() {
+        if (strokeCount > 0) {
+            return;
+        }
         if (preview != null && !busy()) {
             long id = preview.id();
             preview = null;
@@ -377,8 +444,29 @@ final class EditorState {
         error = result.partial() ? result.message() : null;
     }
 
+    boolean previewHistory() {
+        return strokeCount > 0 || tool == Tool.PATH && path.hasSteps();
+    }
+
+    boolean canHistory(boolean redo) {
+        if (busy() || gizmo.dragging()) {
+            return false;
+        }
+        if (strokeCount > 0) {
+            return redo ? strokeCursor < strokeCount : strokeCursor > 0;
+        }
+        return tool == Tool.PATH && path.hasSteps() ? path.canStep(redo) : !hasDraft();
+    }
+
     void history(boolean redo) {
-        if (!busy() && !hasDraft()) {
+        if (!canHistory(redo)) {
+            return;
+        }
+        if (strokeCount > 0) {
+            run(ctx -> ctx.edits().strokes().move(ctx, redo), this::showStrokes);
+        } else if (tool == Tool.PATH && path.hasSteps()) {
+            path.step(redo);
+        } else {
             stats = null;
             status = redo ? "正在重做" : "正在撤销";
             run(ctx -> ctx.edits().history(ctx, redo), result -> {
@@ -432,6 +520,7 @@ final class EditorState {
             shape.confirm();
         } else if (preview != null) {
             long id = preview.id();
+            strokeCount = strokeCursor = 0;
             status = "正在提交 " + preview.name();
             preview = null;
             stats = null;
@@ -481,7 +570,7 @@ final class EditorState {
         if (gizmo.cancel()) {
             return true;
         }
-        if (busy() || !hasDraft() && !file.active() && shape.points.isEmpty() && build.points.isEmpty()
+        if (busy() || !previewHistory() && !hasDraft() && !file.active() && shape.points.isEmpty() && build.points.isEmpty()
                 && brush.points.isEmpty() && path.nodes.isEmpty() && scatter.stamps.isEmpty() && scatter.stroke.isEmpty()
                 && advanced.points.isEmpty() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
@@ -489,8 +578,9 @@ final class EditorState {
         if (tool == Tool.CLIPBOARD) {
             clip.landing = null;
         }
+        discardStrokes();
         file.clear();
-        shape.clear();
+        clearSelectionDraft();
         build.points.clear();
         brush.points.clear();
         path.clear();
@@ -501,9 +591,6 @@ final class EditorState {
         invalidateEdit();
         error = null;
         draft = null;
-        frameDraft = null;
-        waitingForSecond = false;
-        dragStart = null;
         status = "已取消草稿";
         return true;
     }
