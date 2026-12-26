@@ -125,7 +125,7 @@ final class RemoteLink {
                 show.accept(client, editor);
                 if (editor != null) editor.start();
             } else if (editor != null && client.gui.screen() instanceof RemoteScreen) {
-                deadline = 0;
+                deadline = message.op() == Op.QUEUED ? System.nanoTime() + 60_000_000_000L : 0;
                 editor.receive(message);
             }
         }

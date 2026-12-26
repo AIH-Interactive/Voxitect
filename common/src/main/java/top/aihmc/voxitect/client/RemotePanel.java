@@ -48,16 +48,17 @@ final class RemotePanel {
     private static final int COL_DIVIDER = rgba(0x2A, 0x2F, 0x3A, 0xFF);
     private static final int COL_POPUP_BG = rgba(0x18, 0x1A, 0x1F, 0xF8);
 
-    private static final int COL_TEXT_PRIMARY = rgba(0xE6, 0xE9, 0xEF, 0xFF);
-    private static final int COL_TEXT_SECONDARY = rgba(0x9B, 0xA3, 0xB4, 0xFF);
-    private static final int COL_TEXT_MUTED = rgba(0x6B, 0x72, 0x80, 0xFF);
+    static final int COL_TEXT_PRIMARY = rgba(0xE6, 0xE9, 0xEF, 0xFF);
+    static final int COL_TEXT_SECONDARY = rgba(0x9B, 0xA3, 0xB4, 0xFF);
+    static final int COL_TEXT_MUTED = rgba(0x6B, 0x72, 0x80, 0xFF);
 
     private static final int COL_ACCENT = rgba(0x3B, 0x82, 0xF6, 0xFF);
     private static final int COL_ACCENT_SOFT = rgba(0x3B, 0x82, 0xF6, 0x38);
     private static final int COL_ACCENT_TEXT = rgba(0x93, 0xC5, 0xFD, 0xFF);
-    private static final int COL_SUCCESS = rgba(0x22, 0xC5, 0x5E, 0xFF);
+    static final int COL_SUCCESS = rgba(0x22, 0xC5, 0x5E, 0xFF);
     private static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
 
+    private final RemoteToolPanel toolPanel = new RemoteToolPanel();
     private final BlockPicker blockPicker = new BlockPicker();
     private final BlockPicker fromPicker = new BlockPicker();
     private final ImString blockBuf = new ImString(160);
@@ -215,30 +216,63 @@ final class RemotePanel {
         ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, compact ? 8f : 10f, compact ? 6f : 8f);
         try {
             if (ImGui.begin(TOOLS_ID, SIDE_PANEL_FLAGS)) {
-                boolean canSet = editor.allowed("region.set");
-                boolean canReplace = editor.allowed("region.replace");
-                boolean canUndo = editor.allowed("undo");
-                boolean canRedo = editor.allowed("redo");
+                boolean hasSection = false;
+                boolean hasTools = toolPanel.drawSelector(editor, compact);
+                if (hasTools) {
+                    hasSection = true;
+                }
 
-                if (canSet || canReplace) {
-                    drawEditSection(editor, renderer, canSet, canReplace, compact);
+                if (editor.busy) {
+                    if (hasSection) {
+                        ImGui.separator();
+                    }
+                    textWrappedColored(COL_WARNING, statusText(editor));
+                    hasSection = true;
                 }
 
                 if (editor.hasDraft()) {
-                    if (canSet || canReplace) {
+                    if (hasSection) {
                         ImGui.separator();
                     }
                     drawPreviewSection(editor, compact);
+                    hasSection = true;
                 }
 
-                if (canUndo || canRedo) {
-                    if (canSet || canReplace || editor.hasDraft()) {
+                boolean localHistory = editor.steps > 0
+                        || !editor.tools.points.isEmpty()
+                        || editor.tools.canStep(true);
+                boolean showUndo = localHistory || editor.allowed("undo");
+                boolean showRedo = localHistory || editor.allowed("redo");
+                if (showUndo || showRedo) {
+                    if (hasSection) {
                         ImGui.separator();
                     }
-                    drawHistorySection(editor, canUndo, canRedo, compact);
+                    drawHistorySection(editor, compact, showUndo, showRedo);
+                    hasSection = true;
                 }
 
-                if (canSet || canReplace || editor.hasDraft() || canUndo || canRedo) {
+                boolean activeTool = hasTools && editor.tools.allowed(editor.tools.tool);
+                boolean needPrimary = activeTool && toolPanel.needsPrimaryBlock(editor);
+                boolean needSecondary = activeTool && toolPanel.needsSecondaryBlock(editor);
+                if (needPrimary || needSecondary) {
+                    if (hasSection) {
+                        ImGui.separator();
+                    }
+                    drawEditSection(editor, renderer, needPrimary, needSecondary, compact);
+                    hasSection = true;
+                }
+
+                if (activeTool) {
+                    if (hasSection) {
+                        ImGui.separator();
+                    }
+                    toolPanel.drawParams(editor, compact);
+                    toolPanel.drawActions(editor, compact);
+                    toolPanel.drawGuide(editor);
+                    hasSection = true;
+                }
+
+                if (hasSection) {
                     ImGui.separator();
                 }
                 drawViewSection(editor, compact, onOverhead, onResetCamera);
@@ -252,13 +286,13 @@ final class RemotePanel {
     private void drawEditSection(
             RemoteEditor editor,
             ImGuiRenderer renderer,
-            boolean canSet,
-            boolean canReplace,
+            boolean needPrimary,
+            boolean needSecondary,
             boolean compact) {
-        textColored(COL_TEXT_SECONDARY, "区域编辑");
-        boolean inputsEnabled = !editor.busy && !editor.hasDraft();
-        if (blockPicker.field(
-                "目标方块 (Alt 取样)",
+        textColored(COL_TEXT_SECONDARY, editor.tools.standardBox() ? "区域编辑" : "材质");
+        boolean inputsEnabled = !editor.busy && (!editor.hasDraft() || editor.steps > 0 && editor.tools.tool.stroke());
+        if (needPrimary && blockPicker.field(
+                toolPanel.primaryBlockLabel(editor.tools.tool),
                 "rm_block",
                 "minecraft:stone",
                 blockBuf,
@@ -270,25 +304,29 @@ final class RemotePanel {
             lastSyncedBlock = editor.block;
         }
 
-        if (canReplace) {
-            if (fromPicker.field(
-                    "替换源方块 (Shift+Alt 取样)",
-                    "rm_from",
-                    "minecraft:air",
-                    fromBuf,
-                    renderer,
-                    inputsEnabled,
-                    compact,
-                    editor.materialsReady ? editor.materials : null)) {
-                editor.from = fromBuf.get();
-                lastSyncedFrom = editor.from;
-            }
+        if (needSecondary && fromPicker.field(
+                toolPanel.secondaryBlockLabel(editor.tools.tool),
+                "rm_from",
+                "minecraft:air",
+                fromBuf,
+                renderer,
+                inputsEnabled,
+                compact,
+                editor.materialsReady ? editor.materials : null)) {
+            editor.from = fromBuf.get();
+            lastSyncedFrom = editor.from;
         }
 
         if (!editor.materialsReady) {
             textColored(COL_WARNING, "正在同步服务端材质目录...");
         }
 
+        if (!editor.tools.standardBox()) {
+            return;
+        }
+
+        boolean canSet = editor.allowed("region.set");
+        boolean canReplace = editor.allowed("region.replace");
         boolean canRun = !editor.busy && editor.box != null && editor.materialsReady && !editor.hasDraft();
         float availW = ImGui.getContentRegionAvailX();
         if (canSet && canReplace) {
@@ -312,15 +350,17 @@ final class RemotePanel {
     }
 
     private void drawPreviewSection(RemoteEditor editor, boolean compact) {
-        String toolName = "region.replace".equals(editor.preview) ? "替换预览" : "填充预览";
-        textColored(COL_WARNING, toolName);
+        String label = editor.previewLabel();
+        textColored(COL_WARNING, (label.isEmpty() ? "修改" : label) + " 预览");
         keyValueRow("预计修改", formatCount(editor.changes) + " 格", editor.changes > 0 ? COL_WARNING : COL_TEXT_MUTED);
         keyValueRow("抽样高亮", formatCount(editor.samples.size()) + " 格", COL_TEXT_SECONDARY);
+        if (editor.steps > 0) {
+            keyValueRow("笔迹步数", editor.cursor + " / " + editor.steps, COL_ACCENT_TEXT);
+        }
 
         float availW = ImGui.getContentRegionAvailX();
         float halfW = Math.max(60f, (availW - 4f) * 0.5f);
-        boolean canConfirm = !editor.busy && editor.allowed(editor.preview);
-        if (accentButton(compact ? "确认##rm_ok" : "确认 (Enter)##rm_ok", halfW, canConfirm)) {
+        if (accentButton(compact ? "确认##rm_ok" : "确认 (Enter)##rm_ok", halfW, editor.canConfirm())) {
             editor.confirm();
         }
         ImGui.sameLine(0f, 4f);
@@ -329,25 +369,27 @@ final class RemotePanel {
         }
     }
 
-    private void drawHistorySection(RemoteEditor editor, boolean canUndo, boolean canRedo, boolean compact) {
-        textColored(COL_TEXT_SECONDARY, "历史记录");
-        boolean enabled = !editor.busy && !editor.hasDraft();
+    private void drawHistorySection(RemoteEditor editor, boolean compact, boolean showUndo, boolean showRedo) {
+        String title = editor.steps > 0
+                ? "笔迹历史"
+                : (!editor.tools.points.isEmpty() || editor.tools.canStep(true)) ? "控制点历史" : "历史记录";
+        textColored(COL_TEXT_SECONDARY, title);
         float availW = ImGui.getContentRegionAvailX();
-        if (canUndo && canRedo) {
+        if (showUndo && showRedo) {
             float halfW = Math.max(60f, (availW - 4f) * 0.5f);
-            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (Ctrl+Z)##rm_undo", halfW, enabled)) {
+            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (Ctrl+Z)##rm_undo", halfW, editor.canHistory(false))) {
                 editor.history(false);
             }
             ImGui.sameLine(0f, 4f);
-            if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", halfW, enabled)) {
+            if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", halfW, editor.canHistory(true))) {
                 editor.history(true);
             }
-        } else if (canUndo) {
-            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (Ctrl+Z)##rm_undo", availW, enabled)) {
+        } else if (showUndo) {
+            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (Ctrl+Z)##rm_undo", availW, editor.canHistory(false))) {
                 editor.history(false);
             }
-        } else if (canRedo) {
-            if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", availW, enabled)) {
+        } else if (showRedo) {
+            if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", availW, editor.canHistory(true))) {
                 editor.history(true);
             }
         }
@@ -390,7 +432,7 @@ final class RemotePanel {
                 keyValueRow("服务端", safe(editor.server), COL_TEXT_PRIMARY);
                 keyValueRow("维度", safe(editor.dimension), COL_TEXT_PRIMARY);
                 keyValueRow("引擎", safe(editor.engine), COL_TEXT_PRIMARY);
-                String statusText = editor.busy ? "处理中..." : statusText(editor);
+                String statusText = statusText(editor);
                 keyValueRow("状态", statusText, editor.busy ? COL_WARNING : COL_SUCCESS);
             }
         } finally {
@@ -451,6 +493,12 @@ final class RemotePanel {
         if (actionButton(compact ? "清空##rm_clear" : "清空 (Ctrl+D)##rm_clear", halfW, canClear)) {
             editor.clear();
         }
+        if (editor.allowed("clipboard.copy")) {
+            boolean canCopy = !editor.busy && editor.box != null && !editor.hasDraft();
+            if (actionButton("复制当前选区##rm_sel_copy", availW, canCopy)) {
+                editor.copy();
+            }
+        }
     }
 
     private void drawAnalysisSection(RemoteEditor editor) {
@@ -482,11 +530,7 @@ final class RemotePanel {
         ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 10f, 3f);
         try {
             if (ImGui.begin(STATUS_ID, CHROME_FLAGS)) {
-                if (editor.busy) {
-                    textColored(COL_WARNING, "处理中...");
-                } else {
-                    textColored(COL_TEXT_PRIMARY, statusText(editor));
-                }
+                textColored(editor.busy ? COL_WARNING : COL_TEXT_PRIMARY, statusText(editor));
                 ImGui.sameLine(0f, 10f);
                 textColored(COL_TEXT_SECONDARY, "维度: " + safe(editor.dimension));
 
@@ -507,7 +551,7 @@ final class RemotePanel {
         }
     }
 
-    private static boolean accentButton(String label, float width, boolean enabled) {
+    static boolean accentButton(String label, float width, boolean enabled) {
         if (!enabled) {
             ImGui.beginDisabled(true);
         }
@@ -522,7 +566,7 @@ final class RemotePanel {
         }
     }
 
-    private static boolean actionButton(String label, float width, boolean enabled) {
+    static boolean actionButton(String label, float width, boolean enabled) {
         if (!enabled) {
             ImGui.beginDisabled(true);
         }
@@ -576,7 +620,7 @@ final class RemotePanel {
         activeOut[0] |= active;
     }
 
-    private static void keyValueRow(String label, String value, int valueColor) {
+    static void keyValueRow(String label, String value, int valueColor) {
         float startX = ImGui.getCursorPosX();
         float availW = ImGui.getContentRegionAvailX();
         float labelW = ImGui.calcTextSizeX(label);
@@ -591,7 +635,7 @@ final class RemotePanel {
         }
     }
 
-    private static void textColored(int color, String text) {
+    static void textColored(int color, String text) {
         ImGui.pushStyleColor(ImGuiCol.Text, color);
         try {
             ImGui.textUnformatted(text == null ? "" : text);
@@ -600,7 +644,7 @@ final class RemotePanel {
         }
     }
 
-    private static void textWrappedColored(int color, String text) {
+    static void textWrappedColored(int color, String text) {
         ImGui.pushStyleColor(ImGuiCol.Text, color);
         ImGui.pushTextWrapPos(0f);
         try {

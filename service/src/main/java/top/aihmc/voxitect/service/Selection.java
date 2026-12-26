@@ -7,6 +7,7 @@ import com.sk89q.worldedit.regions.selector.CuboidRegionSelector;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message;
 
+import java.util.Collections;
 import java.util.LinkedHashSet;
 import java.util.Map;
 import java.util.Set;
@@ -15,6 +16,36 @@ import java.util.function.Consumer;
 /** A cuboid stays compact. A non-cuboid is tracked by exact membership, never by its AABB alone. */
 record Selection(Cell.Bounds box, Set<Cell> members) {
     static final int MAX_CELLS = 262_144;
+
+    static Selection exact(Set<Cell> points) {
+        if (points.isEmpty()) throw new IllegalArgumentException("选区不包含方块");
+        var first = points.iterator().next();
+        int x0 = first.x(), y0 = first.y(), z0 = first.z();
+        int x1 = x0, y1 = y0, z1 = z0;
+        for (var point : points) {
+            x0 = Math.min(x0, point.x());
+            y0 = Math.min(y0, point.y());
+            z0 = Math.min(z0, point.z());
+            x1 = Math.max(x1, point.x());
+            y1 = Math.max(y1, point.y());
+            z1 = Math.max(z1, point.z());
+        }
+        var bounds = new Cell(x0, y0, z0).to(new Cell(x1, y1, z1));
+        checkVolume(bounds);
+        return new Selection(bounds, Collections.unmodifiableSet(new LinkedHashSet<>(points)));
+    }
+
+    Selection combine(Set<Cell> incoming, String mode) {
+        var points = new LinkedHashSet<Cell>();
+        visit(points::add);
+        switch (mode) {
+            case "add" -> points.addAll(incoming);
+            case "subtract" -> points.removeAll(incoming);
+            case "intersect" -> points.retainAll(incoming);
+            default -> throw new IllegalArgumentException("未知的选区组合方式");
+        }
+        return exact(points);
+    }
 
     static Selection read(Engine engine) {
         var world = engine.peer.actor().getWorld();
@@ -25,6 +56,7 @@ record Selection(Cell.Bounds box, Set<Cell> members) {
         } catch (IncompleteRegionException incomplete) {
             return null;
         }
+        if (region instanceof ExactRegion exact) return exact.selection();
         var bounds = Engine.cell(region.getMinimumPoint()).to(Engine.cell(region.getMaximumPoint()));
         if (region instanceof CuboidRegion) return new Selection(bounds, null);
         checkVolume(bounds);

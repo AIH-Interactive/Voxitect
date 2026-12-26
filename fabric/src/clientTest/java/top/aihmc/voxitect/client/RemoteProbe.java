@@ -27,6 +27,7 @@ public class RemoteProbe {
     public static RemoteProbe scenario(String story) {
         return switch (story) {
             case "remoteedit" -> new RemoteProbe();
+            case "remoteroad" -> new RemoteRoadProbe();
             default -> null;
         };
     }

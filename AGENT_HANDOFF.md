@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M4
+
+- PASS 87 项单测和双包检查。26.4.1 专用服零 native，无 WE 客户端 OpenGL / Vulkan 铺设 9×16 贝塞尔和 9×3 手绘道路、逐笔预览、地形。1.20.1 插件服四组合验证高级编辑，Spigot + WE 另验圆柱、椭球、凸体、多边形和套索。Paper + FAWE 与 Spigot + WE 均拒绝预览后撤权的写入。
+- 变更范围为 bridge/build.gradle bridge/src common/src fabric/src protocol/src service/src tools/multiplayer。日志在 build.log、bridge/build.log 和 build/multiplayer/。首次 OpenGL 道路两端有圆角，增加端部逐格测试，裁掉曲线端外投影，Vulkan 复核写入 301 / 246 格。截图 build/clientTest/remoteroad/Vulkan/{bezier,freehand}.png。双玩家同时冲突留至 M7。下一步 M5 接入个人、公共和本地蓝图。
+- Git 分支 main。本条随 M4 提交，按更新后的用户要求先本地提交，全部完成后整理再统一推送，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M3
 
 - PASS 82 项单测、两种 JAR 检查，26.4.1 Fabric 真实 OpenGL 和 Vulkan 客户端未装 WE，拖动 X 轴，统计及预览 63 格、确认、撤销重做与 Ctrl+D。1.20.1 Spigot + WE、Paper + FAWE 24 格实写，命令互撤、重复确认、访客越权及外部方块变更拒绝通过。

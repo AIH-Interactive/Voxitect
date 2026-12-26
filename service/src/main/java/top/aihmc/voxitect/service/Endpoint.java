@@ -1,29 +1,39 @@
 package top.aihmc.voxitect.service;
 
+import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 
+import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Set;
 import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.Executor;
+import java.util.function.BiFunction;
+import java.util.function.Supplier;
 
 /** Confined to the platform's server thread. No player identity comes from the wire. */
 public final class Endpoint {
     private final String instance = UUID.randomUUID().toString();
     private final Map<UUID, Session> sessions = new HashMap<>();
+    private record Pending(String world, Set<Cell> cells) {}
+
+    private final Map<UUID, Pending> pending = new HashMap<>();
     private final Map<UUID, Budget> budgets = new HashMap<>();
 
     private static final class Budget {
         private long second;
         private int count;
 
-        boolean take() {
+        int take() {
             long now = System.nanoTime() / 1_000_000_000L;
             if (now != second) {
                 second = now;
                 count = 0;
             }
-            return ++count <= 64;
+            return ++count;
         }
     }
 
@@ -41,8 +51,18 @@ public final class Endpoint {
     }
 
     public Message request(Peer peer, Message message) {
-        if (!budgets.computeIfAbsent(peer.id(), ignored -> new Budget()).take()) return null;
+        int received = budgets.computeIfAbsent(peer.id(), ignored -> new Budget()).take();
         var session = sessions.get(peer.id());
+        if (received > 64) {
+            if (received > 66) return null;
+            return Message.of(Op.ERROR, message.request(), message.session(), session == null ? 0 : session.revision,
+                    Map.of("status", "请求过于频繁，请稍后重试"));
+        }
+        if (pending.containsKey(peer.id()) && message.op() != Op.CLOSE) {
+            if (session != null && session.current(peer) && message.session() == session.id
+                    && message.request() == session.sequence) return session.last;
+            return error(message, "上次操作仍在执行，请稍后查询");
+        }
         if (message.op() == Op.HELLO && message.session() == 0) {
             if (message.request() == 0 || !message.get("frame", String.valueOf(Message.LIMIT))
                     .equals(String.valueOf(Message.LIMIT))) {
@@ -53,7 +73,7 @@ public final class Endpoint {
                 sessions.remove(peer.id());
                 return error(message, "没有 voxitect.use 权限");
             }
-            session = new Session(peer, instance, grants);
+            session = new Session(this, peer, instance, grants);
             session.sequence = message.request();
             sessions.put(peer.id(), session);
             return session.info(peer, Op.WELCOME, "已连接");
@@ -79,6 +99,48 @@ public final class Endpoint {
             session.last = session.state(Op.ERROR, reason);
         }
         return session.last;
+    }
+
+    void checkIdle(String dimension, Set<Cell> cells) {
+        for (var task : pending.values()) {
+            if (task.world().equals(dimension) && !task.cells().isEmpty()
+                    && (cells == null || !Collections.disjoint(cells, task.cells()))) {
+                throw new IllegalStateException("区域有提交正在执行，请稍后重试");
+            }
+        }
+    }
+
+    void checkCapacity() {
+        if (pending.size() >= 16) throw new IllegalStateException("服务端队列已满");
+    }
+
+    <T> Message submit(Peer peer, Session session, Set<Cell> cells, Executor executor, Supplier<T> work,
+                       BiFunction<T, Throwable, Message> finish, String label) {
+        checkCapacity();
+        var owner = peer.id();
+        pending.put(owner, new Pending(peer.dimension(), cells));
+        try {
+            CompletableFuture.supplyAsync(work, executor).whenCompleteAsync((value, error) -> {
+                pending.remove(owner);
+                Message result;
+                try {
+                    result = finish.apply(value, error);
+                } catch (IllegalArgumentException | IllegalStateException rejected) {
+                    String reason = rejected.getMessage();
+                    result = session.state(Op.ERROR, reason == null ? "操作已被拒绝" : reason);
+                } catch (RuntimeException failure) {
+                    System.getLogger("Voxitect").log(System.Logger.Level.ERROR, "Task completion failed", failure);
+                    result = session.reply(Op.ERROR, "服务端任务结算失败，请检查世界与历史");
+                }
+                if (sessions.get(owner) != session) return;
+                session.last = result;
+                peer.jobs().deliver().accept(result);
+            }, peer.jobs().main());
+        } catch (java.util.concurrent.RejectedExecutionException rejected) {
+            pending.remove(owner);
+            throw new IllegalStateException("服务端暂时无法安排任务", rejected);
+        }
+        return session.reply(Op.QUEUED, label);
     }
 
     public Message refresh(Peer peer) {

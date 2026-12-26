@@ -45,6 +45,14 @@ final class BridgeChannel implements Listener, PluginMessageListener {
     }
 
     private Peer peer(Player player) {
+        boolean paper = backend.platform().equals("Paper");
+        var jobs = new Peer.Jobs(
+                paper ? work -> PaperDispatch.main(plugin, work)
+                        : work -> plugin.getServer().getScheduler().runTask(plugin, work),
+                paper ? work -> PaperDispatch.async(plugin, work)
+                        : work -> plugin.getServer().getScheduler().runTaskAsynchronously(plugin, work),
+                backend.engine().equals("FastAsyncWorldEdit") ? FastDispatch::edit : null,
+                result -> send(player, result));
         var position = player.getLocation();
         var world = player.getWorld();
         var border = world.getWorldBorder();
@@ -53,7 +61,7 @@ final class BridgeChannel implements Listener, PluginMessageListener {
                 node -> player.hasPermission("voxitect." + node),
                 p -> Math.abs(position.getBlockX() - p.x()) <= 256 && Math.abs(position.getBlockZ() - p.z()) <= 256
                         && world.isChunkLoaded(p.x() >> 4, p.z() >> 4)
-                        && border.isInside(new Location(world, p.x() + 0.5, p.y(), p.z() + 0.5)));
+                        && border.isInside(new Location(world, p.x() + 0.5, p.y(), p.z() + 0.5)), jobs);
     }
 
     private void send(Player player, Message msg) {

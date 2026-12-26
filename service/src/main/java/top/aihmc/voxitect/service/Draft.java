@@ -1,13 +1,16 @@
 package top.aihmc.voxitect.service;
 
+import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.MaxChangedBlocksException;
 import com.sk89q.worldedit.extension.platform.Actor;
 import com.sk89q.worldedit.function.mask.Mask;
+import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockState;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message;
+import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.Samples;
 
 import java.util.LinkedHashMap;
@@ -21,10 +24,13 @@ final class Draft {
     final Set<String> permissions;
     final Map<Cell, BaseBlock> before = new LinkedHashMap<>();
     final Map<Cell, BaseBlock> after = new LinkedHashMap<>();
+    Runnable validateSource;
+    ClipboardHolder copyAfterWrite;
     private final Mask mask;
     private final long created = System.nanoTime();
     private final int limit;
     private byte[] samples;
+    private Map<Cell, BaseBlock> underlay = Map.of();
 
     Draft(Engine engine, String tool, Set<String> permissions) {
         this.tool = tool;
@@ -74,10 +80,27 @@ final class Draft {
         return draft;
     }
 
+    void underlay(Map<Cell, BaseBlock> previous) {
+        underlay = previous;
+    }
+
+    void merge(Draft step) {
+        if (mask != step.mask) throw new IllegalArgumentException("遮罩已变化，请重新绘制");
+        step.before.forEach(before::putIfAbsent);
+        if (before.size() > Selection.MAX_CELLS) throw new IllegalArgumentException("累计读取范围过大");
+        step.after.forEach((p, block) -> {
+            if (before.get(p).equals(block)) after.remove(p);
+            else after.put(p, block);
+        });
+        if (after.size() > limit) throw new IllegalArgumentException("累计笔迹超过引擎上限");
+    }
+
     BaseBlock read(Engine engine, Cell point) {
         return before.computeIfAbsent(point, p -> {
             if (before.size() >= Selection.MAX_CELLS) throw new IllegalArgumentException("操作读取范围过大");
             engine.peer.check(p);
+            var layer = underlay.get(p);
+            if (layer != null) return layer;
             return engine.peer.actor().getWorld().getFullBlock(Engine.vector(p));
         });
     }
@@ -109,6 +132,7 @@ final class Draft {
 
     private void validate(Engine engine, Session session) {
         permissions.forEach(session::require);
+        if (validateSource != null) validateSource.run();
         if (System.nanoTime() - created > LIFETIME) throw new IllegalStateException("预览已过期，请重新预览");
         if (after.size() > checkLimits(engine)) throw new IllegalStateException("修改上限已变更");
         if (engine.local.getMask() != mask) throw new IllegalStateException("WorldEdit 遮罩已变更");
@@ -125,28 +149,68 @@ final class Draft {
         }
     }
 
-    String confirm(Engine engine, Session session) {
+    Message confirm(Engine engine, Session session) {
         validate(engine, session);
-        if (after.isEmpty()) return "没有需要修改的方块";
+        if (after.isEmpty()) return session.state(Op.RESULT, "没有需要修改的方块");
+        var queue = engine.peer.jobs().fastEdit();
+        if (queue != null) session.host.checkCapacity();
         var edit = engine.local.createEditSession(engine.peer.actor());
-        var bag = edit.getBlockBag();
+        if (edit.getChangeSet() == null) {
+            edit.close();
+            throw new IllegalStateException("当前引擎无法登记撤销记录");
+        }
+        if (queue == null) {
+            WriteResult result;
+            try {
+                result = write(edit);
+            } finally {
+                remember(engine, edit);
+            }
+            return complete(engine, session, result);
+        }
+        try {
+            return session.host.submit(engine.peer, session, before.keySet(), queue, () -> write(edit), (result, error) -> {
+                remember(engine, edit);
+                if (error != null) {
+                    System.getLogger("Voxitect").log(System.Logger.Level.ERROR, "FAWE edit failed", error);
+                    return session.state(Op.ERROR, "FAWE 写入中断，请检查世界与历史");
+                }
+                return complete(engine, session, result);
+            }, "FAWE 正在执行 · " + after.size() + " 格");
+        } catch (IllegalStateException rejected) {
+            edit.close();
+            throw rejected;
+        }
+    }
+
+    private record WriteResult(int written, String reason) {}
+
+    private WriteResult write(EditSession edit) {
         int written = 0;
         String reason = "";
         try (edit) {
-            if (edit.getChangeSet() == null) throw new IllegalStateException("当前引擎无法登记撤销记录");
             for (var entry : after.entrySet()) {
                 if (edit.setBlock(Engine.vector(entry.getKey()), entry.getValue())) written++;
             }
         } catch (MaxChangedBlocksException reached) {
             reason = " · 已达到引擎上限";
-        } finally {
-            try {
-                if (edit.size() > 0) engine.local.remember(edit);
-            } finally {
-                if (bag != null) bag.flushChanges();
-            }
         }
+        return new WriteResult(written, reason);
+    }
+
+    private static void remember(Engine engine, EditSession edit) {
+        try {
+            if (edit.size() > 0) engine.local.remember(edit);
+        } finally {
+            if (edit.getBlockBag() != null) edit.getBlockBag().flushChanges();
+        }
+    }
+
+    private Message complete(Engine engine, Session session, WriteResult result) {
+        int written = result.written();
+        if (copyAfterWrite != null && written > 0) engine.local.setClipboard(copyAfterWrite);
+        String reason = result.reason();
         if (written != after.size() && reason.isEmpty()) reason = " · 其余方块未通过引擎检查";
-        return "已写入 " + written + " / " + after.size() + " 格" + reason;
+        return session.state(Op.RESULT, "已写入 " + written + " / " + after.size() + " 格" + reason);
     }
 }

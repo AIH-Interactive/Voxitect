@@ -3,6 +3,7 @@ package top.aihmc.voxitect.client;
 import imgui.ImGui;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiHoveredFlags;
+import imgui.flag.ImGuiPopupFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
@@ -24,6 +25,7 @@ final class RemoteViewport {
     private double panDepth;
     private Cell pressCell;
     private Cell lastCell;
+    private Cell hoverFace;
     private boolean dragged;
 
     private static Vec3 direction(Matrix4f viewProjection, float x, float y, float width, float height) {
@@ -48,16 +50,23 @@ final class RemoteViewport {
                 x, y, io.getDisplaySizeX(), io.getDisplaySizeY());
     }
 
-    private static Vec3 pick(Minecraft client, RemoteEditor editor, Vec3 ray) {
+    private static Vec3 center(Cell cell) {
+        return new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
+    }
+
+    private Vec3 pick(Minecraft client, RemoteEditor editor, Vec3 ray) {
         Vec3 origin = client.gameRenderer.mainCamera().position();
         var hit = client.level.clip(new ClipContext(
                 origin, origin.add(ray.scale(256)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
         if (hit.getType() == HitResult.Type.BLOCK) {
             BlockPos p = hit.getBlockPos();
+            var dir = hit.getDirection();
             editor.hover = new Cell(p.getX(), p.getY(), p.getZ());
+            hoverFace = new Cell(dir.getStepX(), dir.getStepY(), dir.getStepZ());
             return hit.getLocation();
         }
+        hoverFace = null;
         return origin.add(ray.scale(12));
     }
 
@@ -68,23 +77,35 @@ final class RemoteViewport {
     void frame(Minecraft client, RemoteEditor editor, ImGuiIO io) {
         boolean overUi = ImGui.isWindowHovered(ImGuiHoveredFlags.AnyWindow)
                 || ImGui.isAnyItemActive()
+                || ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup)
                 || io.getWantCaptureMouse();
         boolean active = client.isWindowActive() && client.player != null && client.level != null;
         float x = io.getMousePosX();
         float y = io.getMousePosY();
         boolean inside = x >= 0 && y >= 0 && x < io.getDisplaySizeX() && y < io.getDisplaySizeY();
         editor.hover = null;
+        hoverFace = null;
 
         if (!active || (drag != Drag.NONE && !ImGui.isMouseDown(button))) {
             if (active && drag == Drag.TOOL) {
-                onToolRelease(editor);
+                if (editor.tools.standardBox()) {
+                    onToolRelease(editor);
+                } else {
+                    editor.tools.release();
+                }
             } else if (drag == Drag.TOOL) {
                 resetToolDrag(editor);
+                if (editor.tools.collecting()) {
+                    editor.tools.reset();
+                }
             }
             drag = Drag.NONE;
         }
         if (!active) {
             editor.gizmo.cancel();
+            if (editor.tools.collecting()) {
+                editor.tools.reset();
+            }
         }
 
         boolean captured = active && editor.gizmo.update(
@@ -115,7 +136,9 @@ final class RemoteViewport {
                     drag = Drag.LOOK;
                 } else if (io.getKeyAlt()) {
                     editor.sample(editor.hover, io.getKeyShift());
-                } else if (onToolPress(editor, editor.hover)) {
+                } else if (editor.tools.standardBox()
+                        ? onToolPress(editor, editor.hover)
+                        : editor.tools.press(editor.hover, hoverFace)) {
                     drag = Drag.TOOL;
                 }
             }
@@ -130,7 +153,11 @@ final class RemoteViewport {
         if (drag == Drag.LOOK && active && !ImGui.isMouseClicked(button)) {
             editor.camera.look(io.getMouseDeltaX(), io.getMouseDeltaY());
         } else if (drag == Drag.TOOL && active && editor.hover != null) {
-            onToolMove(editor, editor.hover);
+            if (editor.tools.standardBox()) {
+                onToolMove(editor, editor.hover);
+            } else if (editor.tools.collectStroke() && editor.tools.collecting()) {
+                editor.tools.point(editor.hover, hoverFace);
+            }
         }
 
         drawGuides(editor);
@@ -192,11 +219,33 @@ final class RemoteViewport {
             Gizmos.cuboid(bounds(editor.hover, editor.hover).inflate(0.003), GizmoStyle.stroke(0xFFFFFFFF, 1.5f));
         }
 
+        if (!editor.members.isEmpty()) {
+            int shown = 0;
+            for (Cell member : editor.members) {
+                if (shown++ >= 2048) {
+                    break;
+                }
+                Gizmos.cuboid(bounds(member, member).inflate(0.002),
+                        GizmoStyle.strokeAndFill(0xFF38BDF8, 1, 0x2038BDF8)).setAlwaysOnTop();
+            }
+        }
+
+        if (!editor.tools.points.isEmpty()) {
+            Cell last = null;
+            for (Cell p : editor.tools.points) {
+                if (last != null) {
+                    Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
+                }
+                Gizmos.point(center(p), 0xFFFFD78A, 6).setAlwaysOnTop();
+                last = p;
+            }
+        }
+
         Cell.Bounds display = editor.dragging != null ? editor.dragging : editor.box;
         if (display != null) {
             boolean draft = editor.dragging != null;
             int color = draft ? 0xFFF59E0B : 0xFF38BDF8;
-            int fill = draft ? 0x18F59E0B : 0x1038BDF8;
+            int fill = draft ? 0x18F59E0B : (editor.composite ? 0 : 0x1038BDF8);
             Gizmos.cuboid(bounds(display).inflate(0.006), GizmoStyle.strokeAndFill(color, 2, fill)).setAlwaysOnTop();
             if (draft || !editor.composite) {
                 endpoint(display.min(), 0xFF34D399);

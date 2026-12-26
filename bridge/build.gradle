@@ -18,12 +18,15 @@ repositories {
 
 sourceSets {
     paper
+    fawe
 }
 
 dependencies {
     paperCompileOnly('io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT') { transitive = false }
     paperCompileOnly('net.kyori:adventure-api:4.14.0')
+    faweCompileOnly('maven.modrinth:fastasyncworldedit:CyUQUWfI') { transitive = false }
     compileOnly sourceSets.paper.output
+    compileOnly sourceSets.fawe.output
     implementation project(':protocol')
     implementation project(':service')
     compileOnly('org.spigotmc:spigot-api:1.20.1-R0.1-SNAPSHOT') { transitive = false }
@@ -39,6 +42,7 @@ jar {
     from project(':protocol').sourceSets.main.output
     from project(':service').sourceSets.main.output
     from sourceSets.paper.output
+    from sourceSets.fawe.output
     from rootProject.file('LICENSE')
 }
 

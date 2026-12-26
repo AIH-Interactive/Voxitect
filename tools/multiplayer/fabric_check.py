@@ -32,6 +32,11 @@ def run(story, backend):
         shutil.copy2(CACHE / "Fgorsc3u.jar", mods / "worldedit.jar")
     game = Path.home() / ".gradle/caches/fabric-loom/26.4.1/minecraft-server.jar"
     shutil.copy2(game, directory / "server.jar")
+    # Reuse only the matching installer output, never a previous world's mods, configuration or saves.
+    template = CACHE / "fabric-26.4.1-0.20.1"
+    if (template / ".fabric/server/fabric-loader-server-0.20.1-minecraft-26.4.1.jar").is_file():
+        shutil.copytree(template / ".fabric/server", directory / ".fabric/server")
+        shutil.copytree(template / "libraries", directory / "libraries")
     (directory / "eula.txt").write_text("eula=true\n")
     (directory / "server.properties").write_text(
         f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
@@ -84,7 +89,10 @@ def run(story, backend):
             raise RuntimeError(f"Server exited {process.returncode}")
     if failures:
         raise AssertionError(failures[:5])
-    for line in vm_log.read_text(encoding="utf-8", errors="replace").splitlines():
+    classes = vm_log.read_text(encoding="utf-8", errors="replace")
+    if "top.aihmc.voxitect.fabric.VoxitectMod" not in classes:
+        raise AssertionError("Missing dedicated server class-load evidence")
+    for line in classes.splitlines():
         if "top.aihmc.voxitect.client." in line or "imgui." in line or "imgui-java" in line:
             raise AssertionError(f"UI code linked on dedicated server: {line}")
     if (directory / ".fabric/voxitect").exists():

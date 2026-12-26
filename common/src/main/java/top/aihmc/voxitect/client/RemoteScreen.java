@@ -160,6 +160,11 @@ public final class RemoteScreen extends Screen implements EditorView {
                 if (!editor.busy) {
                     if (editor.hasDraft()) {
                         editor.cancel();
+                    } else if (!editor.tools.points.isEmpty() || editor.anchor != null) {
+                        editor.tools.reset();
+                        editor.anchor = null;
+                        editor.dragging = null;
+                        editor.status = "已清空控制点";
                     } else {
                         onClose();
                     }

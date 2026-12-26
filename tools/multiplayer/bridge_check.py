@@ -73,6 +73,9 @@ def response(player, expected):
     magic, major, minor, op, request, session, revision, count = struct.unpack(">4sBBBqqqB", stream.read(32))
     fields = {read_text(stream): read_text(stream) for _ in range(count)}
     data = stream.read(struct.unpack(">H", stream.read(2))[0])
+    if op == 28 and expected != 28:
+        print("QUEUED", request, fields, flush=True)
+        return response(player, expected)
     if (magic, major, op) != (b"VXMP", 1, expected) or stream.read():
         raise AssertionError((major, minor, op, request, fields))
     return session, revision, fields, data
@@ -162,11 +165,17 @@ def inspect(player, platform, engine):
 def check_edits(player, platform, engine, session, revision):
     sequence = 4
     previous = None
+    scheduled = time.monotonic()
 
-    def call(op, expected, fields=None, *, duplicate=False):
-        nonlocal sequence, revision, previous
+    def call(op, expected, fields=None, *, duplicate=False, points=(), payload=b''):
+        nonlocal sequence, revision, previous, scheduled
+        # Match a game-tick input cadence and respect the channel's per-player request budget.
+        if scheduled > time.monotonic():
+            time.sleep(max(0, scheduled - time.monotonic()))
+        scheduled = time.monotonic() + 0.05
         if not duplicate:
-            previous = packet(op, sequence, session, revision, fields)
+            data = b"".join(struct.pack(">iii", *point) for point in points) if points else payload
+            previous = packet(op, sequence, session, revision, fields, data)
             sequence += 1
         player.send(0x0d, previous)
         received, revision, result, data = response(player, expected)
@@ -174,10 +183,10 @@ def check_edits(player, platform, engine, session, revision):
         print("EDIT", op, revision, result.get("status", ""), flush=True)
         return result, data
 
-    def sample(block):
+    def sample(block, point="2,64,2"):
         started = time.monotonic()
         while True:
-            fields, _ = call(14, 14, {"p": "2,64,2"})
+            fields, _ = call(14, 14, {"p": point})
             elapsed = time.monotonic() - started
             if fields["block"].split("[")[0] == "minecraft:" + block:
                 print("WORLD_VISIBLE", block, round(elapsed * 1000), "ms", flush=True)
@@ -226,6 +235,89 @@ def check_edits(player, platform, engine, session, revision):
     assert "方块已变化" in fields["status"], fields
     sample("glass")
     print("BRIDGE_EDITS PASS", platform, engine, flush=True)
+    check_tools(call, sample)
+    print("BRIDGE_TOOLS PASS", platform, engine, flush=True)
+    call(10, 7, {"a": "2,64,2", "b": "2,64,2"})
+    call(20, 7, {"tool": "region.set", "block": "diamond_block"})
+    player.command("deop " + PLAYER)
+    _, _, invalidated, _ = response(player, 8)
+    assert "权限" in invalidated["status"], invalidated
+    _, _ = call(21, 6)
+    print("REVOKED_DRAFT PASS", platform, engine, flush=True)
+
+
+def check_tools(call, sample):
+    fields, _ = call(10, 7, {"tool": "TRACE"}, points=[(2, 64, 2), (4, 64, 2)])
+    assert fields["volume"] == "3"
+    fields, _ = call(10, 7, {"tool": "TRACE", "combine": "subtract"}, points=[(3, 64, 2)])
+    assert fields["volume"] == "2" and fields["composite"] == "true", fields
+    fields, _ = call(20, 7, {"tool": "region.set", "block": "stone"})
+    assert fields["changes"] == "2", fields
+    call(21, 27)
+    sample("air", "3,64,2")
+    sample("stone")
+    call(24, 27)
+    sample("glass")
+    call(11, 7)
+    fields, _ = call(20, 7, {"tool": "DRAW", "block": "red_concrete"}, points=[(2, 64, 2), (4, 64, 2)])
+    assert fields["cursor"] == "1" and fields["changes"] == "3"
+    fields, _ = call(20, 7, {"tool": "PAINT", "block": "blue_concrete"}, points=[(2, 64, 2)])
+    assert fields["cursor"] == "2" and fields["changes"] == "3"
+    fields, data = call(23, 7)
+    assert b"red_concrete" in data and b"blue_concrete" not in data
+    fields, _ = call(23, 7)
+    assert fields["changes"] == "0"
+    call(23, 6)
+    call(23, 7, {"redo": "true"})
+    call(23, 7, {"redo": "true"})
+    call(21, 27)
+    sample("blue_concrete")
+    sample("red_concrete", "4,64,2")
+    call(10, 7, {"a": "2,64,2", "b": "4,64,2"})
+    call(30, 7)
+    fields, _ = call(20, 7, {"tool": "PASTE"}, points=[(5, 64, 2)])
+    assert fields["changes"] == "3"
+    call(21, 27)
+    sample("blue_concrete", "5,64,2")
+    call(24, 27)
+    sample("air", "5,64,2")
+    call(24, 27)
+    sample("glass")
+    sample("air", "4,64,2")
+    fields, _ = call(20, 7, {"tool": "ROAD", "curve": "line"}, points=[(0, 68, 0), (0, 68, 15)])
+    assert fields["changes"] == "144", fields
+    call(21, 27)
+    sample("white_concrete", "0,68,2")
+    sample("gray_concrete", "-4,68,2")
+    sample("gray_concrete", "4,68,2")
+    call(10, 7, {"a": "-4,68,0", "b": "4,68,15"})
+    call(30, 7)
+    fields, _ = call(20, 7, {"tool": "SWEEP", "curve": "bezier"},
+                     points=[(-5, 69, -5), (-5, 69, 10), (9, 69, 10)])
+    assert int(fields["changes"]) > 125
+    call(21, 27)
+    sample("white_concrete", "-5,69,-5")
+    sample("white_concrete", "9,69,10")
+    call(24, 27)
+    sample("air", "9,69,10")
+    call(24, 27)
+    sample("air", "0,68,2")
+    square = [(0, 64, 0), (3, 64, 0), (3, 64, 3), (0, 64, 3)]
+    for shape in ("POLYGON", "LASSO"):
+        fields, _ = call(10, 7, {"tool": shape, "above": "1"}, points=square)
+        assert fields["volume"] == "32", fields
+    for shape in ("CYLINDER", "ELLIPSOID"):
+        fields, _ = call(10, 7, {"tool": shape}, points=[(0, 64, 0), (3, 66, 3)])
+        assert 20 < int(fields["volume"]) < (147 if shape == "CYLINDER" else 245), fields
+    fields, _ = call(10, 7, {"tool": "CONVEX"}, points=square + [(0, 67, 0)])
+    assert 16 < int(fields["volume"]) < 64, fields
+    fields, _ = call(20, 7, {"tool": "RAISE", "height": "2"}, points=[(2, 64, 2)])
+    assert fields["changes"] == "2", fields
+    call(22, 7)
+    fields, _ = call(20, 7, {"tool": "SCATTER", "block": "blue_concrete", "radius": "2"},
+                     points=[(2, 67, 2)])
+    assert fields["changes"] == "13", fields
+    call(22, 7)
 
 
 def prepare(platform, engine, port):

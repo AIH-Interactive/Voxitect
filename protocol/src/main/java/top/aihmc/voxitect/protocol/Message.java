@@ -21,7 +21,7 @@ public record Message(Op op, long request, long session, long revision, Map<Stri
     public enum Op {
         OFFER(1), HELLO(2), WELCOME(3), OPEN(4), CLOSE(5), ERROR(6), STATE(7), INVALIDATE(8),
         SELECT(10), CLEAR(11), ANALYZE(12), MATERIALS(13), SAMPLE(14),
-        PREVIEW(20), CONFIRM(21), CANCEL(22), STEP(23), UNDO(24), REDO(25), STATUS(26), RESULT(27),
+        PREVIEW(20), CONFIRM(21), CANCEL(22), STEP(23), UNDO(24), REDO(25), STATUS(26), RESULT(27), QUEUED(28),
         COPY(30), HISTORY(31), LIST(40), MODEL(41), SAVE(42), LOAD(43), DELETE(44),
         BEGIN(50), CHUNK(51), ACK(52), FINISH(53), ABORT(54);
 

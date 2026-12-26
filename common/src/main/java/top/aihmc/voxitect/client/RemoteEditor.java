@@ -3,9 +3,12 @@ package top.aihmc.voxitect.client;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
+import top.aihmc.voxitect.protocol.PathPoints;
 import top.aihmc.voxitect.protocol.Samples;
+import top.aihmc.voxitect.protocol.Tool;
 
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 import java.util.function.BooleanSupplier;
@@ -15,6 +18,12 @@ import java.util.function.Consumer;
 public final class RemoteEditor {
     final EditorCamera camera = new EditorCamera();
     final RemoteGizmo gizmo = new RemoteGizmo();
+    final RemoteTools tools = new RemoteTools(this);
+    List<Cell> members = List.of();
+    int cursor;
+    int steps;
+    private Op lastOp;
+    private Boolean pointStep;
     final Set<String> materials = new HashSet<>();
     boolean materialsReady;
     Cell.Bounds box;
@@ -70,7 +79,8 @@ public final class RemoteEditor {
     }
 
     public void start() {
-        if (allowed("region.set") || allowed("region.replace")) {
+        if (allowed("region.set") || allowed("region.replace") || allowed("region.line") || allowed("region.walls")
+                || allowed("selection.pos") && allowed("analysis.distr")) {
             send(Op.MATERIALS, Map.of("start", "0"));
         }
     }
@@ -91,6 +101,7 @@ public final class RemoteEditor {
             anchor = null;
             dragging = null;
             gizmo.cancel();
+            tools.reset();
             send(Op.CLEAR, Map.of());
         }
     }
@@ -111,15 +122,57 @@ public final class RemoteEditor {
         send(Op.PREVIEW, Map.of("tool", action, "block", block, "from", from));
     }
 
+    void copy() {
+        if (allowed("clipboard.copy") && box != null && !hasDraft()) send(Op.COPY, Map.of());
+    }
+
+    boolean canConfirm() {
+        if (!hasDraft() || busy || steps > 0 && cursor == 0) return false;
+        if (preview.startsWith("region.")) return allowed(preview);
+        return tools.allowed(Tool.parse(preview));
+    }
+
+    String previewLabel() {
+        return switch (preview) {
+            case "" -> "";
+            case "region.set" -> "填充";
+            case "region.replace" -> "替换";
+            default -> Tool.parse(preview).label;
+        };
+    }
+
     void confirm() {
-        if (hasDraft() && allowed(preview)) send(Op.CONFIRM, Map.of());
+        if (canConfirm()) send(Op.CONFIRM, Map.of());
+        else if (!hasDraft() && tools.canSubmit() && !tools.standardBox()) tools.submit();
     }
 
     void cancel() {
         if (hasDraft()) send(Op.CANCEL, Map.of());
     }
 
+    boolean canHistory(boolean redo) {
+        if (busy) return false;
+        if (steps > 0) return redo ? cursor < steps : cursor > 0;
+        if (!tools.points.isEmpty() || tools.canStep(true)) return tools.canStep(redo);
+        return !hasDraft() && allowed(redo ? "redo" : "undo");
+    }
+
     void history(boolean redo) {
+        if (busy) return;
+        if (steps > 0) {
+            if (canHistory(redo)) send(Op.STEP, Map.of("redo", Boolean.toString(redo)));
+            return;
+        }
+        if (!tools.points.isEmpty() || tools.canStep(true)) {
+            if (!tools.canStep(redo)) return;
+            if (hasDraft()) {
+                pointStep = redo;
+                cancel();
+            } else {
+                tools.step(redo);
+            }
+            return;
+        }
         if (hasDraft()) {
             status = "请先确认或取消预览";
             return;
@@ -134,7 +187,12 @@ public final class RemoteEditor {
         composite = Boolean.parseBoolean(state.get("composite", "false"));
         preview = state.get("tool", "");
         changes = Integer.parseInt(state.get("changes", "0"));
-        samples = Samples.decode(state.data());
+        cursor = Integer.parseInt(state.get("cursor", "0"));
+        steps = Integer.parseInt(state.get("steps", "0"));
+        if (cursor < 0 || steps < cursor || steps > 128) throw new IllegalArgumentException("预览步数无效");
+        if (hasDraft()) previewLabel();
+        members = composite && !hasDraft() ? PathPoints.decode(state.data()) : List.of();
+        samples = hasDraft() ? Samples.decode(state.data()) : Map.of();
         anchor = null;
         dragging = null;
         gizmo.cancel();
@@ -161,18 +219,37 @@ public final class RemoteEditor {
     }
 
     void send(Message.Op op, Map<String, String> values) {
+        send(op, values, new byte[0]);
+    }
+
+    void send(Op op, Map<String, String> values, byte[] data) {
         if (!active() || busy) return;
+        var request = new Message(op, ++sequence, session, revision, values, data);
+        lastOp = op;
         busy = true;
-        sender.accept(Message.of(op, ++sequence, session, revision, values));
+        sender.accept(request);
     }
 
     public void receive(Message response) {
         if (!active() || response.session() != session || response.request() != sequence) return;
+        if (response.op() == Op.QUEUED) {
+            status = response.get("status", "服务端正在执行");
+            return;
+        }
         busy = false;
         revision = response.revision();
         if (response.fields().containsKey("grants")) permissions = permissions(response);
         status = response.get("status", "已连接");
-        if (response.fields().containsKey("snapshot")) snapshot(response);
+        if (response.fields().containsKey("snapshot")) {
+            snapshot(response);
+            if (response.op() != Op.ERROR && (steps > 0 || lastOp == Op.SELECT || lastOp == Op.CONFIRM)) {
+                tools.reset();
+            }
+            if (lastOp == Op.CANCEL && pointStep != null) {
+                if (!hasDraft()) tools.step(pointStep);
+                pointStep = null;
+            }
+        }
         switch (response.op()) {
             case MATERIALS -> catalog(response);
             case ANALYZE -> distribution = response.require("distribution");

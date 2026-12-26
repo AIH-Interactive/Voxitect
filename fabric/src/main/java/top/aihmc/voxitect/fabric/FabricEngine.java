@@ -63,6 +63,7 @@ final class FabricEngine {
                     return Math.abs(position.getX() - p.x()) <= 256 && Math.abs(position.getZ() - p.z()) <= 256
                             && level.getChunkSource().hasChunk(p.x() >> 4, p.z() >> 4)
                             && level.mayInteract(player, target);
-                });
+                }, new Peer.Jobs(level.getServer(), net.minecraft.util.Util.ioPool(), null,
+                        result -> FabricHost.send(player, result)));
     }
 }

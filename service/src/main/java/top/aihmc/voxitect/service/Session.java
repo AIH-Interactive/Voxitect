@@ -3,6 +3,8 @@ package top.aihmc.voxitect.service;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
+import top.aihmc.voxitect.protocol.PathPoints;
+import top.aihmc.voxitect.protocol.Tool;
 
 import java.util.HashMap;
 import java.util.Map;
@@ -12,6 +14,7 @@ import java.util.TreeMap;
 import java.util.concurrent.ThreadLocalRandom;
 
 final class Session {
+    final Endpoint host;
     final Object connection;
     final String world;
     final long id = ThreadLocalRandom.current().nextLong(1, Long.MAX_VALUE);
@@ -23,8 +26,10 @@ final class Session {
     boolean opened;
     Selection selection;
     Draft draft;
+    final Strokes strokes = new Strokes();
 
-    Session(Peer peer, String server, Set<String> grants) {
+    Session(Endpoint host, Peer peer, String server, Set<String> grants) {
+        this.host = host;
         connection = peer.connection();
         world = peer.dimension();
         this.server = server;
@@ -51,7 +56,13 @@ final class Session {
         fields.put("grants", String.join(",", grants));
         fields.put("status", status);
         if (selection != null) selection.describe(fields);
-        return Message.of(op, sequence, id, revision, fields);
+        return selectionState(op, fields);
+    }
+
+    private Message selectionState(Op op, Map<String, String> fields) {
+        if (selection == null || selection.members() == null) return Message.of(op, sequence, id, revision, fields);
+        return new Message(op, sequence, id, revision, fields,
+                PathPoints.encode(selection.members().stream().limit(PathPoints.LIMIT).toList()));
     }
 
     void require(String action) {
@@ -64,6 +75,7 @@ final class Session {
     }
 
     private void invalidateDraft() {
+        strokes.clear();
         draft = null;
         revision++;
     }
@@ -73,7 +85,9 @@ final class Session {
         fields.put("status", status);
         fields.put("snapshot", "true");
         if (selection != null) selection.describe(fields);
-        if (draft == null) return Message.of(op, sequence, id, revision, fields);
+        if (draft == null) return selectionState(op, fields);
+        fields.put("cursor", Integer.toString(strokes.cursor()));
+        fields.put("steps", Integer.toString(strokes.size()));
         fields.put("tool", draft.tool);
         fields.put("changes", Integer.toString(draft.after.size()));
         return new Message(op, sequence, id, revision, fields, draft.samples());
@@ -123,7 +137,9 @@ final class Session {
         }
         return switch (request.op()) {
             case SELECT -> {
-                selection = Selection.select(engine, this, request);
+                if (draft != null) throw new IllegalStateException("请先处理当前预览");
+                selection = request.fields().containsKey("tool")
+                        ? Shapes.apply(engine, this, request) : Selection.select(engine, this, request);
                 invalidateDraft();
                 yield state(Op.STATE, "已选择 " + selection.size() + " 格");
             }
@@ -141,17 +157,28 @@ final class Session {
                 var value = engine.peer.actor().getWorld().getBlock(Engine.vector(point)).getAsString();
                 yield Message.of(Op.SAMPLE, sequence, id, revision, Map.of("block", value, "status", "取样 · " + value));
             }
+            case COPY -> {
+                if (draft != null) throw new IllegalStateException("请先处理当前预览");
+                Clipboards.copy(engine, this);
+                revision++;
+                yield state(Op.STATE, "已复制 " + selection.size() + " 格至 WorldEdit 剪贴板");
+            }
             case PREVIEW -> {
-                var next = Draft.fill(engine, this, request);
-                draft = next;
+                draft = preview(engine, request);
                 revision++;
                 yield state(Op.STATE, "预览 " + draft.after.size() + " 格 · Enter 确认");
             }
+            case STEP -> {
+                draft = strokes.move(engine, Boolean.parseBoolean(request.get("redo", "false")));
+                revision++;
+                yield state(Op.STATE, "预览第 " + strokes.cursor() + " / " + strokes.size() + " 笔");
+            }
             case CONFIRM -> {
                 if (draft == null) throw new IllegalStateException("没有待确认的预览");
+                host.checkIdle(world, draft.before.keySet());
                 var pending = draft;
                 invalidateDraft();
-                yield state(Op.RESULT, pending.confirm(engine, this));
+                yield pending.confirm(engine, this);
             }
             case CANCEL -> {
                 invalidateDraft();
@@ -159,6 +186,7 @@ final class Session {
             }
             case UNDO, REDO -> {
                 if (draft != null) throw new IllegalStateException("请先确认或取消当前预览");
+                host.checkIdle(world, null);
                 boolean redo = request.op() == Op.REDO;
                 require(redo ? "redo" : "undo");
                 revision++;
@@ -167,6 +195,23 @@ final class Session {
             case STATUS -> state(Op.STATE, "已刷新");
             default -> reply(Op.ERROR, "服务端不支持此操作");
         };
+    }
+
+    private Draft preview(Engine engine, Message request) {
+        String tool = request.require("tool");
+        if (draft != null && strokes.size() == 0) throw new IllegalStateException("请先处理当前预览");
+        if (tool.equals("region.set") || tool.equals("region.replace")) {
+            if (draft != null) throw new IllegalStateException("请先确认或取消当前笔迹");
+            return Draft.fill(engine, this, request);
+        }
+        var gesture = Gesture.read(engine, this, request);
+        if (draft != null && !gesture.tool().stroke()) throw new IllegalStateException("请先处理当前笔迹");
+        if (gesture.tool().group == Tool.Group.CLIPBOARD || gesture.tool().readsClipboard()
+                || gesture.tool() == Tool.STACK) {
+            return Clipboards.prepare(engine, this, gesture);
+        }
+        var next = new Painting(engine, this, gesture).plan();
+        return gesture.tool().stroke() ? strokes.append(engine, next) : next;
     }
 
     Message handle(Peer peer, Message request) {

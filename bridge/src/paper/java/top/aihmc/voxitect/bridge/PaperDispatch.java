@@ -18,6 +18,10 @@ final class PaperDispatch {
         audience.sendMessage(Component.text(message));
     }
 
+    static void main(Plugin plugin, Runnable work) {
+        plugin.getServer().getGlobalRegionScheduler().execute(plugin, work);
+    }
+
     static void async(Plugin plugin, Runnable work) {
         plugin.getServer().getAsyncScheduler().runNow(plugin, task -> work.run());
     }
