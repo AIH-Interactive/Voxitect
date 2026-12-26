@@ -1,6 +1,7 @@
 package top.aihmc.voxitect.bridge;
 
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
+import org.bukkit.Location;
 import org.bukkit.entity.Player;
 import org.bukkit.event.EventHandler;
 import org.bukkit.event.Listener;
@@ -44,9 +45,15 @@ final class BridgeChannel implements Listener, PluginMessageListener {
     }
 
     private Peer peer(Player player) {
+        var position = player.getLocation();
+        var world = player.getWorld();
+        var border = world.getWorldBorder();
         return new Peer(player.getUniqueId(), player, player.getWorld().getUID().toString(),
                 backend.platform(), backend.engine() + " " + backend.version(), BukkitAdapter.adapt(player),
-                node -> player.hasPermission("voxitect." + node));
+                node -> player.hasPermission("voxitect." + node),
+                p -> Math.abs(position.getBlockX() - p.x()) <= 256 && Math.abs(position.getBlockZ() - p.z()) <= 256
+                        && world.isChunkLoaded(p.x() >> 4, p.z() >> 4)
+                        && border.isInside(new Location(world, p.x() + 0.5, p.y(), p.z() + 0.5)));
     }
 
     private void send(Player player, Message msg) {

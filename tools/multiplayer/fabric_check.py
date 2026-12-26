@@ -51,11 +51,14 @@ def run(story, backend):
     with subprocess.Popen(command, cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as process:
         ready = queue.Queue()
+        failures = []
         initialized = threading.Event()
 
         def relay():
             for line in process.stdout:
                 print(line.rstrip(), flush=True)
+                if "[Server thread/ERROR]" in line or "at knot//top.aihmc.voxitect." in line:
+                    failures.append(line.rstrip())
                 if "Voxitect server=dedicated" in line:
                     initialized.set()
                 if "Done (" in line:
@@ -79,6 +82,8 @@ def run(story, backend):
             reader.join()
         if process.returncode:
             raise RuntimeError(f"Server exited {process.returncode}")
+    if failures:
+        raise AssertionError(failures[:5])
     for line in vm_log.read_text(encoding="utf-8", errors="replace").splitlines():
         if "top.aihmc.voxitect.client." in line or "imgui." in line or "imgui-java" in line:
             raise AssertionError(f"UI code linked on dedicated server: {line}")

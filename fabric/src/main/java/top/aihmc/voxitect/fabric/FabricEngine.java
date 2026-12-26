@@ -3,6 +3,7 @@ package top.aihmc.voxitect.fabric;
 import com.sk89q.worldedit.fabric.FabricAdapter;
 import net.fabricmc.fabric.api.permission.v1.PermissionNode;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.core.BlockPos;
 import net.minecraft.server.level.ServerPlayer;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.service.Access;
@@ -48,6 +49,8 @@ final class FabricEngine {
     }
 
     private static Peer peer(ServerPlayer player) {
+        var level = player.level();
+        var position = player.blockPosition();
         return new Peer(player.getUUID(), player.connection, player.level().dimension().identifier().toString(),
                 "Fabric", "WorldEdit " + VERSION.split("\\+")[0], FabricAdapter.get().fromNativePlayer(player), node -> {
                     Boolean granted = player.checkPermission(NODES.computeIfAbsent(node,
@@ -55,6 +58,11 @@ final class FabricEngine {
                     if (granted != null) return granted;
                     return Access.PUBLIC.contains(node)
                             || player.level().getServer().getPlayerList().isOp(player.nameAndId());
+                }, p -> {
+                    var target = new BlockPos(p.x(), p.y(), p.z());
+                    return Math.abs(position.getX() - p.x()) <= 256 && Math.abs(position.getZ() - p.z()) <= 256
+                            && level.getChunkSource().hasChunk(p.x() >> 4, p.z() >> 4)
+                            && level.mayInteract(player, target);
                 });
     }
 }

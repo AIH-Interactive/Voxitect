@@ -9,7 +9,8 @@ import java.util.function.Predicate;
 public final class Access {
     public static final Set<String> PUBLIC = Set.of("use", "blueprint.list", "blueprint.read",
             "blueprint.save", "blueprint.delete");
-    private static final List<String> ENGINE = List.of("selection.pos", "selection.shift", "analysis.distr",
+    private static final List<String> ENGINE = List.of("selection.pos", "selection.shift",
+            "selection.expand", "selection.contract", "analysis.distr",
             "region.set", "region.replace", "region.line", "region.hollow", "region.faces", "region.walls",
             "region.smooth", "region.stack", "region.move", "region.deform", "biome.set", "clipboard.copy",
             "clipboard.cut", "clipboard.paste", "clipboard.rotate", "clipboard.flip");

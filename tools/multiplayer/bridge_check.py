@@ -155,7 +155,77 @@ def inspect(player, platform, engine):
         if part.encode() not in message:
             raise AssertionError((part, message))
     print("ACTOR_CHECK PASS", platform, engine, PLAYER_ID, flush=True)
-    handshake(player, platform)
+    session, revision = handshake(player, platform)
+    check_edits(player, platform, engine, session, revision)
+
+
+def check_edits(player, platform, engine, session, revision):
+    sequence = 4
+    previous = None
+
+    def call(op, expected, fields=None, *, duplicate=False):
+        nonlocal sequence, revision, previous
+        if not duplicate:
+            previous = packet(op, sequence, session, revision, fields)
+            sequence += 1
+        player.send(0x0d, previous)
+        received, revision, result, data = response(player, expected)
+        assert received == session
+        print("EDIT", op, revision, result.get("status", ""), flush=True)
+        return result, data
+
+    def sample(block):
+        started = time.monotonic()
+        while True:
+            fields, _ = call(14, 14, {"p": "2,64,2"})
+            elapsed = time.monotonic() - started
+            if fields["block"].split("[")[0] == "minecraft:" + block:
+                print("WORLD_VISIBLE", block, round(elapsed * 1000), "ms", flush=True)
+                return
+            if engine != "FastAsyncWorldEdit" or elapsed > 5:
+                raise AssertionError((block, fields))
+            # FAWE's chat message can precede its queued chunk writes.
+            time.sleep(0.10)
+
+    def set_preview(block):
+        fields, data = call(20, 7, {"tool": "region.set", "block": block})
+        assert fields["changes"] == "24" and len(data) >= 24 * 14, fields
+
+    fields, _ = call(13, 13)
+    assert int(fields["total"]) > 700 and "minecraft:" in fields["items"], fields
+    fields, _ = call(12, 12)
+    assert "air × 24" in fields["distribution"], fields
+    call(11, 7)
+    call(10, 6, {"a": "0,0,0", "b": "30000000,64,2"})
+    call(10, 7, {"a": "2,63,2", "b": "4,64,5"})
+    call(10, 7, {"a": "2,64,2", "b": "4,65,5", "mode": "shift"})
+    call(20, 6, {"tool": "region.set", "block": "invalid:not_on_server"})
+    set_preview("stone")
+    sample("air")
+    first, _ = call(21, 27)
+    duplicate, _ = call(21, 27, duplicate=True)
+    assert first == duplicate and "24 / 24" in first["status"]
+    sample("stone")
+    player.command("/undo")
+    player.poll(lambda kind, body: kind == 0x64 and (b"undo" in body.lower() or b"undid" in body.lower()))
+    sample("air")
+    call(25, 27)
+    sample("stone")
+    call(24, 27)
+    sample("air")
+    player.command("/set gold_block")
+    player.poll(lambda kind, body: kind == 0x64 and b"24" in body)
+    sample("gold_block")
+    call(24, 27)
+    sample("air")
+    fields, _ = call(20, 7, {"tool": "region.replace", "block": "blue_concrete", "from": "air"})
+    assert fields["changes"] == "24"
+    player.command("setblock 2 64 2 minecraft:glass")
+    player.poll(lambda kind, body: kind == 0x64 and b"64" in body)
+    fields, _ = call(21, 6)
+    assert "方块已变化" in fields["status"], fields
+    sample("glass")
+    print("BRIDGE_EDITS PASS", platform, engine, flush=True)
 
 
 def prepare(platform, engine, port):
@@ -237,10 +307,16 @@ def run(platform, engine):
                         observer.send(0x0d, string("minecraft:register") + CHANNEL.encode())
                         response(observer, 1)
                         observer.send(0x0d, packet(2, 1))
-                        _, _, fields, _ = response(observer, 3)
+                        guest_session, _, fields, _ = response(observer, 3)
                         grants = set(fields["grants"].split(","))
                         assert "use" in grants and not grants.intersection(
                             {"region.set", "admin", "blueprint.publish", "brush.expression"}), grants
+                        observer.send(0x0d, packet(4, 2, guest_session))
+                        _, guest_revision, _, _ = response(observer, 7)
+                        observer.send(0x0d, packet(20, 3, guest_session, guest_revision,
+                                                   {"tool": "region.set", "block": "diamond_block"}))
+                        _, _, result, _ = response(observer, 6)
+                        assert "权限" in result["status"], result
                         print("GUEST_PERMISSIONS PASS", sorted(grants), flush=True)
                     finally:
                         observer.close()

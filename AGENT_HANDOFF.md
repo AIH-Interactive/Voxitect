@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M3
+
+- PASS 82 项单测、两种 JAR 检查，26.4.1 Fabric 真实 OpenGL 和 Vulkan 客户端未装 WE，拖动 X 轴，统计及预览 63 格、确认、撤销重做与 Ctrl+D。1.20.1 Spigot + WE、Paper + FAWE 24 格实写，命令互撤、重复确认、访客越权及外部方块变更拒绝通过。
+- 变更范围为 bridge/src common/src fabric/src protocol/src service/src tools/multiplayer。日志在 build.log、bridge/build.log 和 build/multiplayer/。首次 OpenGL 在注册时过早查询 canSend，改到 JOIN，Vulkan 实测通过并加日志断言。FAWE 命令提示先于落块，测试改为核验世界，实测金块约 103 ms 后可见。截图 build/clientTest/remoteedit/{OpenGL,Vulkan}/。双客户端同服验收留至 M7，M4 继续完成逐笔历史和工具。
+- Git 分支 main。本条随 M3 提交，按更新后的用户要求先本地提交，全部完成后整理再统一推送，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M2
 
 - PASS 协议、权限和包检查，26.4.1 Fabric + WE 无本地 WE 客户端按 Y 进入远程编辑器，专用服零 native。1.20.1 Paper + WE、Spigot + WE/FAWE 握手，Spigot 缺引擎、普通访客、错误协议及旧会话拒绝通过。

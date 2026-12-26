@@ -1,0 +1,223 @@
+package top.aihmc.voxitect.client;
+
+import imgui.ImGui;
+import imgui.ImGuiIO;
+import imgui.flag.ImGuiHoveredFlags;
+import net.minecraft.client.Minecraft;
+import net.minecraft.core.BlockPos;
+import net.minecraft.gizmos.GizmoStyle;
+import net.minecraft.gizmos.Gizmos;
+import net.minecraft.world.level.ClipContext;
+import net.minecraft.world.phys.AABB;
+import net.minecraft.world.phys.HitResult;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import org.joml.Vector3f;
+import top.aihmc.voxitect.protocol.Cell;
+
+/** Remote viewport picking, camera navigation, gizmo integration, and 3D guides. */
+final class RemoteViewport {
+    private enum Drag { NONE, LOOK, PAN, TOOL }
+
+    private Drag drag = Drag.NONE;
+    private int button;
+    private double panDepth;
+    private Cell pressCell;
+    private Cell lastCell;
+    private boolean dragged;
+
+    private static Vec3 direction(Matrix4f viewProjection, float x, float y, float width, float height) {
+        Vector3f ndc = new Vector3f(2 * x / width - 1, 1 - 2 * y / height, 0.5f);
+        return new Vec3(new Matrix4f(viewProjection).invert().transformProject(ndc).normalize());
+    }
+
+    private static AABB bounds(Cell a, Cell b) {
+        return new AABB(
+                Math.min(a.x(), b.x()), Math.min(a.y(), b.y()), Math.min(a.z(), b.z()),
+                Math.max(a.x(), b.x()) + 1.0, Math.max(a.y(), b.y()) + 1.0, Math.max(a.z(), b.z()) + 1.0);
+    }
+
+    private static AABB bounds(Cell.Bounds box) {
+        return bounds(box.min(), box.max());
+    }
+
+    private static Vec3 ray(Minecraft client, ImGuiIO io, float x, float y) {
+        var camera = client.gameRenderer.mainCamera();
+        return direction(
+                camera.getViewRotationProjectionMatrix(new Matrix4f()),
+                x, y, io.getDisplaySizeX(), io.getDisplaySizeY());
+    }
+
+    private static Vec3 pick(Minecraft client, RemoteEditor editor, Vec3 ray) {
+        Vec3 origin = client.gameRenderer.mainCamera().position();
+        var hit = client.level.clip(new ClipContext(
+                origin, origin.add(ray.scale(256)),
+                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
+        if (hit.getType() == HitResult.Type.BLOCK) {
+            BlockPos p = hit.getBlockPos();
+            editor.hover = new Cell(p.getX(), p.getY(), p.getZ());
+            return hit.getLocation();
+        }
+        return origin.add(ray.scale(12));
+    }
+
+    private Vec3 projected(Vec3 ray, Vec3 normal) {
+        return ray.scale(panDepth / Math.max(0.01, ray.dot(normal)));
+    }
+
+    void frame(Minecraft client, RemoteEditor editor, ImGuiIO io) {
+        boolean overUi = ImGui.isWindowHovered(ImGuiHoveredFlags.AnyWindow)
+                || ImGui.isAnyItemActive()
+                || io.getWantCaptureMouse();
+        boolean active = client.isWindowActive() && client.player != null && client.level != null;
+        float x = io.getMousePosX();
+        float y = io.getMousePosY();
+        boolean inside = x >= 0 && y >= 0 && x < io.getDisplaySizeX() && y < io.getDisplaySizeY();
+        editor.hover = null;
+
+        if (!active || (drag != Drag.NONE && !ImGui.isMouseDown(button))) {
+            if (active && drag == Drag.TOOL) {
+                onToolRelease(editor);
+            } else if (drag == Drag.TOOL) {
+                resetToolDrag(editor);
+            }
+            drag = Drag.NONE;
+        }
+        if (!active) {
+            editor.gizmo.cancel();
+        }
+
+        boolean captured = active && editor.gizmo.update(
+                editor,
+                client.gameRenderer.mainCamera(),
+                io.getDisplaySizeX(),
+                io.getDisplaySizeY(),
+                new GizmoProjection.Point(x, y),
+                inside && !overUi && drag == Drag.NONE,
+                ImGui.isMouseClicked(0),
+                ImGui.isMouseDown(0));
+
+        if (active && inside && !overUi && !captured) {
+            Vec3 ray = ray(client, io, x, y);
+            Vec3 focus = pick(client, editor, ray);
+
+            if (drag == Drag.NONE && io.getMouseWheel() != 0) {
+                editor.camera.zoom(focus, io.getMouseWheel());
+            }
+
+            if (drag == Drag.NONE && (ImGui.isMouseClicked(0) || ImGui.isMouseClicked(1) || ImGui.isMouseClicked(2))) {
+                button = ImGui.isMouseClicked(2) ? 2 : ImGui.isMouseClicked(1) ? 1 : 0;
+                if (button == 2) {
+                    drag = Drag.PAN;
+                    Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
+                    panDepth = focus.subtract(client.gameRenderer.mainCamera().position()).dot(forward);
+                } else if (button == 1) {
+                    drag = Drag.LOOK;
+                } else if (io.getKeyAlt()) {
+                    editor.sample(editor.hover, io.getKeyShift());
+                } else if (onToolPress(editor, editor.hover)) {
+                    drag = Drag.TOOL;
+                }
+            }
+
+            if (drag == Drag.PAN && !ImGui.isMouseClicked(button)) {
+                Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
+                Vec3 last = ray(client, io, x - io.getMouseDeltaX(), y - io.getMouseDeltaY());
+                editor.camera.pan(projected(last, forward).subtract(projected(ray, forward)));
+            }
+        }
+
+        if (drag == Drag.LOOK && active && !ImGui.isMouseClicked(button)) {
+            editor.camera.look(io.getMouseDeltaX(), io.getMouseDeltaY());
+        } else if (drag == Drag.TOOL && active && editor.hover != null) {
+            onToolMove(editor, editor.hover);
+        }
+
+        drawGuides(editor);
+    }
+
+    private boolean onToolPress(RemoteEditor editor, Cell point) {
+        if (point == null || editor.busy || editor.hasDraft() || !editor.allowed("selection.pos")) {
+            return false;
+        }
+        pressCell = point;
+        lastCell = point;
+        dragged = false;
+        Cell origin = editor.anchor != null ? editor.anchor : point;
+        editor.dragging = origin.to(point);
+        return true;
+    }
+
+    private void onToolMove(RemoteEditor editor, Cell point) {
+        if (pressCell == null || point.equals(lastCell)) {
+            return;
+        }
+        lastCell = point;
+        dragged = true;
+        Cell origin = editor.anchor != null ? editor.anchor : pressCell;
+        editor.dragging = origin.to(point);
+    }
+
+    private void onToolRelease(RemoteEditor editor) {
+        Cell start = pressCell;
+        Cell end = lastCell != null ? lastCell : start;
+        boolean wasDragged = dragged;
+        resetToolDrag(editor);
+        if (start == null || editor.busy || editor.hasDraft() || !editor.allowed("selection.pos")) {
+            return;
+        }
+        if (wasDragged) {
+            Cell origin = editor.anchor != null ? editor.anchor : start;
+            editor.anchor = null;
+            editor.select(origin, end, "box");
+        } else if (editor.anchor == null) {
+            editor.anchor = start;
+            editor.status = "已标记角点 1，点击或拖动确定角点 2";
+        } else {
+            Cell origin = editor.anchor;
+            editor.anchor = null;
+            editor.select(origin, start, "box");
+        }
+    }
+
+    private void resetToolDrag(RemoteEditor editor) {
+        pressCell = null;
+        lastCell = null;
+        dragged = false;
+        editor.dragging = null;
+    }
+
+    private static void drawGuides(RemoteEditor editor) {
+        if (editor.hover != null) {
+            Gizmos.cuboid(bounds(editor.hover, editor.hover).inflate(0.003), GizmoStyle.stroke(0xFFFFFFFF, 1.5f));
+        }
+
+        Cell.Bounds display = editor.dragging != null ? editor.dragging : editor.box;
+        if (display != null) {
+            boolean draft = editor.dragging != null;
+            int color = draft ? 0xFFF59E0B : 0xFF38BDF8;
+            int fill = draft ? 0x18F59E0B : 0x1038BDF8;
+            Gizmos.cuboid(bounds(display).inflate(0.006), GizmoStyle.strokeAndFill(color, 2, fill)).setAlwaysOnTop();
+            if (draft || !editor.composite) {
+                endpoint(display.min(), 0xFF34D399);
+                endpoint(display.max(), 0xFFF59E0B);
+            }
+        } else if (editor.anchor != null) {
+            endpoint(editor.anchor, 0xFF34D399);
+        }
+
+        if (!editor.samples.isEmpty()) {
+            for (var entry : editor.samples.entrySet()) {
+                boolean clearing = "minecraft:air".equals(entry.getValue());
+                var style = clearing
+                        ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
+                        : GizmoStyle.strokeAndFill(0x8C34D399, 1, 0x2834D399);
+                Gizmos.cuboid(bounds(entry.getKey(), entry.getKey()).inflate(0.003), style).setAlwaysOnTop();
+            }
+        }
+    }
+
+    private static void endpoint(Cell point, int color) {
+        Gizmos.cuboid(bounds(point, point).inflate(0.009), GizmoStyle.stroke(color, 2.5f)).setAlwaysOnTop();
+    }
+}

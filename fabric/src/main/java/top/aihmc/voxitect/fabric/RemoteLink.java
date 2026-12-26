@@ -123,6 +123,7 @@ final class RemoteLink {
                 editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send);
                 deadline = 0;
                 show.accept(client, editor);
+                if (editor != null) editor.start();
             } else if (editor != null && client.gui.screen() instanceof RemoteScreen) {
                 deadline = 0;
                 editor.receive(message);

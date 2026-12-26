@@ -17,6 +17,7 @@ public final class RemoteScreen extends Screen implements EditorView {
     private final ImGuiIO io;
     private final RemoteEditor editor;
     private final RemotePanel panel = new RemotePanel();
+    private final RemoteViewport viewport = new RemoteViewport();
     private boolean textInput;
     private boolean focused;
     private boolean popup;
@@ -26,6 +27,10 @@ public final class RemoteScreen extends Screen implements EditorView {
         this.renderer = renderer;
         this.io = renderer.io();
         this.editor = editor;
+    }
+
+    RemoteEditor editor() {
+        return editor;
     }
 
     @Override
@@ -73,8 +78,10 @@ public final class RemoteScreen extends Screen implements EditorView {
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
-            panel.draw(editor, this::overhead, this::resetCamera, this::onClose);
+            panel.draw(editor, renderer, this::overhead, this::resetCamera, this::onClose);
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
+            viewport.frame(minecraft, editor, io);
+            RemoteGizmoOverlay.draw(editor.gizmo);
         });
         boolean wantsText = focused && io.getWantTextInput();
         if (textInput != wantsText) {
@@ -132,6 +139,15 @@ public final class RemoteScreen extends Screen implements EditorView {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (!textInput && !popup && !event.repeat()) {
+            if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
+                    && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
+                editor.history(event.key() == InputConstants.KEY_Y);
+                return true;
+            }
+            if (ImGuiInput.isDeselect(event)) {
+                editor.clear();
+                return true;
+            }
             if (event.key() == InputConstants.KEY_B) {
                 overhead();
                 return true;
@@ -141,7 +157,17 @@ public final class RemoteScreen extends Screen implements EditorView {
                 return true;
             }
             if (event.isEscape()) {
-                onClose();
+                if (!editor.busy) {
+                    if (editor.hasDraft()) {
+                        editor.cancel();
+                    } else {
+                        onClose();
+                    }
+                }
+                return true;
+            }
+            if (event.isConfirmation()) {
+                editor.confirm();
                 return true;
             }
         }

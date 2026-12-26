@@ -7,10 +7,20 @@ import imgui.flag.ImGuiCond;
 import imgui.flag.ImGuiStyleVar;
 import imgui.flag.ImGuiWindowFlags;
 import imgui.type.ImString;
+import java.util.ArrayList;
 import java.util.List;
+import java.util.Set;
 
 /** Reusable visual block picker button + virtualized searchable icon grid. */
 final class BlockPicker {
+    private static final int COL_RAISED_BG = rgba(0x27, 0x2B, 0x33, 0xFF);
+    private static final int COL_INPUT_BG = rgba(0x13, 0x15, 0x1A, 0xFF);
+    private static final int COL_TEXT_PRIMARY = rgba(0xE6, 0xE9, 0xEF, 0xFF);
+    private static final int COL_TEXT_SECONDARY = rgba(0x9B, 0xA3, 0xB4, 0xFF);
+    private static final int COL_TEXT_MUTED = rgba(0x6B, 0x72, 0x80, 0xFF);
+    private static final int COL_ACCENT_SOFT = rgba(0x3B, 0x82, 0xF6, 0x38);
+    private static final int COL_ACCENT_TEXT = rgba(0x93, 0xC5, 0xFD, 0xFF);
+    private static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
     static final float ICON_SIZE = 28f;
     static final float CELL_PAD = 2f;
     static final float CELL_SIZE = ICON_SIZE + CELL_PAD * 2f; // 32px square button
@@ -35,10 +45,22 @@ final class BlockPicker {
             ImGuiRenderer renderer,
             boolean enabled,
             boolean compact) {
-        PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, label);
+        return field(label, id, hint, value, renderer, enabled, compact, null);
+    }
+
+    boolean field(
+            String label,
+            String id,
+            String hint,
+            ImString value,
+            ImGuiRenderer renderer,
+            boolean enabled,
+            boolean compact,
+            Set<String> allowedIds) {
+        textColored(COL_TEXT_SECONDARY, label);
 
         String raw = value.get();
-        BlockCatalog.Entry current = PanelWidgets.isBlank(raw) ? null : renderer.blocks.lookup(raw);
+        BlockCatalog.Entry current = isBlank(raw) ? null : renderer.blocks.lookup(raw);
         String popupId = "##bp_popup_" + id;
 
         boolean changed = false;
@@ -68,7 +90,7 @@ final class BlockPicker {
             }
         }
 
-        if (enabled && drawPopup(popupId, current, value, renderer, compact)) {
+        if (enabled && drawPopup(popupId, current, value, renderer, compact, allowedIds)) {
             changed = true;
         }
         return changed;
@@ -80,10 +102,10 @@ final class BlockPicker {
             ImGui.image(renderer.item(entry), ICON_SIZE, ICON_SIZE);
             return;
         }
-        ImGui.pushStyleColor(ImGuiCol.Button, PanelWidgets.COL_INPUT_BG);
-        ImGui.pushStyleColor(ImGuiCol.ButtonHovered, PanelWidgets.COL_INPUT_BG);
-        ImGui.pushStyleColor(ImGuiCol.ButtonActive, PanelWidgets.COL_INPUT_BG);
-        ImGui.pushStyleColor(ImGuiCol.Text, PanelWidgets.COL_TEXT_MUTED);
+        ImGui.pushStyleColor(ImGuiCol.Button, COL_INPUT_BG);
+        ImGui.pushStyleColor(ImGuiCol.ButtonHovered, COL_INPUT_BG);
+        ImGui.pushStyleColor(ImGuiCol.ButtonActive, COL_INPUT_BG);
+        ImGui.pushStyleColor(ImGuiCol.Text, COL_TEXT_MUTED);
         ImGui.pushStyleVar(ImGuiStyleVar.FramePadding, 0f, 0f);
         try {
             ImGui.button(noIconBadge(entry) + id, ICON_SIZE, ICON_SIZE);
@@ -96,15 +118,15 @@ final class BlockPicker {
     private static boolean pickerButton(
             String id, BlockCatalog.Entry current, String raw, ImGuiRenderer renderer, boolean enabled) {
         boolean clicked;
-        ImGui.pushStyleColor(ImGuiCol.Button, PanelWidgets.COL_RAISED_BG);
+        ImGui.pushStyleColor(ImGuiCol.Button, COL_RAISED_BG);
         ImGui.pushStyleVar(ImGuiStyleVar.FramePadding, CELL_PAD, CELL_PAD);
         try {
             if (current != null && current.hasIcon()) {
                 clicked = ImGui.imageButton(id, renderer.item(current), ICON_SIZE, ICON_SIZE);
             } else {
-                String badge = current != null ? noIconBadge(current) : (PanelWidgets.isBlank(raw) ? "选" : "式");
+                String badge = current != null ? noIconBadge(current) : (isBlank(raw) ? "选" : "式");
                 ImGui.pushStyleColor(ImGuiCol.Text,
-                        current != null ? PanelWidgets.COL_TEXT_SECONDARY : PanelWidgets.COL_ACCENT_TEXT);
+                        current != null ? COL_TEXT_SECONDARY : COL_ACCENT_TEXT);
                 try {
                     clicked = ImGui.button(badge + id, CELL_SIZE, CELL_SIZE);
                 } finally {
@@ -122,7 +144,12 @@ final class BlockPicker {
     }
 
     private boolean drawPopup(
-            String popupId, BlockCatalog.Entry current, ImString value, ImGuiRenderer renderer, boolean compact) {
+            String popupId,
+            BlockCatalog.Entry current,
+            ImString value,
+            ImGuiRenderer renderer,
+            boolean compact,
+            Set<String> allowedIds) {
         ImGuiViewport vp = ImGui.getMainViewport();
         float vpX = vp.getPosX();
         float vpY = vp.getPosY();
@@ -143,7 +170,7 @@ final class BlockPicker {
         try {
             if (ImGui.beginPopup(popupId, ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse)) {
                 try {
-                    List<BlockCatalog.Entry> entries = renderer.blocks.search(search.get());
+                    List<BlockCatalog.Entry> entries = filterEntries(renderer.blocks.search(search.get()), allowedIds);
                     drawPopupHeader(entries.size());
 
                     ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
@@ -166,15 +193,28 @@ final class BlockPicker {
         return picked;
     }
 
+    private static List<BlockCatalog.Entry> filterEntries(List<BlockCatalog.Entry> all, Set<String> allowedIds) {
+        if (allowedIds == null) {
+            return all;
+        }
+        List<BlockCatalog.Entry> filtered = new ArrayList<>(Math.min(all.size(), allowedIds.size()));
+        for (BlockCatalog.Entry entry : all) {
+            if (allowedIds.contains(entry.id())) {
+                filtered.add(entry);
+            }
+        }
+        return filtered;
+    }
+
     private static void drawPopupHeader(int count) {
         float startX = ImGui.getCursorPosX();
         float availW = ImGui.getContentRegionAvailX();
-        PanelWidgets.textColored(PanelWidgets.COL_TEXT_PRIMARY, "选择方块");
+        textColored(COL_TEXT_PRIMARY, "选择方块");
         String countText = count + " 项";
         float countW = ImGui.calcTextSizeX(countText);
         if (availW > countW + 80f) {
             ImGui.sameLine(startX + availW - countW);
-            PanelWidgets.textColored(PanelWidgets.COL_TEXT_MUTED, countText);
+            textColored(COL_TEXT_MUTED, countText);
         }
     }
 
@@ -186,7 +226,7 @@ final class BlockPicker {
         try {
             if (ImGui.beginChild("##bp_grid", 0f, gridH, true)) {
                 if (entries.isEmpty()) {
-                    PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "未找到匹配的方块");
+                    textWrappedColored(COL_TEXT_MUTED, "未找到匹配的方块");
                 } else {
                     float availW = Math.max(CELL_SIZE, ImGui.getContentRegionAvailX());
                     int cols = Math.max(1, (int) ((availW + CELL_GAP) / ROW_STEP));
@@ -237,14 +277,14 @@ final class BlockPicker {
 
     private static boolean drawGridCell(
             int idx, BlockCatalog.Entry entry, boolean selected, ImGuiRenderer renderer) {
-        int bgCol = selected ? PanelWidgets.COL_ACCENT_SOFT : PanelWidgets.COL_RAISED_BG;
+        int bgCol = selected ? COL_ACCENT_SOFT : COL_RAISED_BG;
         ImGui.pushStyleColor(ImGuiCol.Button, bgCol);
         boolean clicked;
         try {
             if (entry.hasIcon()) {
                 clicked = ImGui.imageButton("##bp_c_" + idx, renderer.item(entry), ICON_SIZE, ICON_SIZE);
             } else {
-                ImGui.pushStyleColor(ImGuiCol.Text, PanelWidgets.COL_TEXT_MUTED);
+                ImGui.pushStyleColor(ImGuiCol.Text, COL_TEXT_MUTED);
                 try {
                     clicked = ImGui.button(noIconBadge(entry) + "##bp_c_" + idx, CELL_SIZE, CELL_SIZE);
                 } finally {
@@ -265,17 +305,17 @@ final class BlockPicker {
         try {
             if (current != null) {
                 ImGui.textUnformatted(current.name());
-                PanelWidgets.textColored(PanelWidgets.COL_ACCENT_TEXT, current.id());
+                textColored(COL_ACCENT_TEXT, current.id());
                 if (!current.hasIcon()) {
-                    PanelWidgets.textColored(PanelWidgets.COL_WARNING, "无物品图标");
+                    textColored(COL_WARNING, "无物品图标");
                 }
-            } else if (!PanelWidgets.isBlank(raw)) {
+            } else if (!isBlank(raw)) {
                 ImGui.textUnformatted("复合 Pattern / 标签");
-                PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, raw.trim());
+                textColored(COL_TEXT_SECONDARY, raw.trim());
             } else {
                 ImGui.textUnformatted("未选择方块");
             }
-            PanelWidgets.textColored(PanelWidgets.COL_TEXT_MUTED, "点击打开方块选择器");
+            textColored(COL_TEXT_MUTED, "点击打开方块选择器");
         } finally {
             ImGui.endTooltip();
         }
@@ -285,13 +325,13 @@ final class BlockPicker {
         ImGui.beginTooltip();
         try {
             ImGui.textUnformatted(entry.name());
-            PanelWidgets.textColored(PanelWidgets.COL_ACCENT_TEXT, entry.id());
+            textColored(COL_ACCENT_TEXT, entry.id());
             int colon = entry.id().indexOf(':');
             if (colon > 0) {
-                PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "命名空间: " + entry.id().substring(0, colon));
+                textColored(COL_TEXT_SECONDARY, "命名空间: " + entry.id().substring(0, colon));
             }
             if (!entry.hasIcon()) {
-                PanelWidgets.textColored(PanelWidgets.COL_WARNING, "无物品图标 (仍可选中)");
+                textColored(COL_WARNING, "无物品图标 (仍可选中)");
             }
         } finally {
             ImGui.endTooltip();
@@ -299,10 +339,38 @@ final class BlockPicker {
     }
 
     private static String noIconBadge(BlockCatalog.Entry entry) {
-        if (entry == null || PanelWidgets.isBlank(entry.name())) {
+        if (entry == null || isBlank(entry.name())) {
             return "无";
         }
         String name = entry.name().trim();
         return name.substring(0, name.offsetByCodePoints(0, 1));
+    }
+
+    private static boolean isBlank(String s) {
+        return s == null || s.trim().isEmpty();
+    }
+
+    private static void textColored(int color, String text) {
+        ImGui.pushStyleColor(ImGuiCol.Text, color);
+        try {
+            ImGui.textUnformatted(text == null ? "" : text);
+        } finally {
+            ImGui.popStyleColor();
+        }
+    }
+
+    private static void textWrappedColored(int color, String text) {
+        ImGui.pushStyleColor(ImGuiCol.Text, color);
+        ImGui.pushTextWrapPos(0f);
+        try {
+            ImGui.textUnformatted(text == null ? "" : text);
+        } finally {
+            ImGui.popTextWrapPos();
+            ImGui.popStyleColor();
+        }
+    }
+
+    private static int rgba(int r, int g, int b, int a) {
+        return ((a & 0xFF) << 24) | ((b & 0xFF) << 16) | ((g & 0xFF) << 8) | (r & 0xFF);
     }
 }

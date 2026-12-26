@@ -6,6 +6,7 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
+import top.aihmc.voxitect.client.RemoteProbe;
 import top.aihmc.voxitect.client.RemoteScreen;
 
 import java.io.IOException;
@@ -14,6 +15,7 @@ import java.io.UncheckedIOException;
 final class RemoteCheck {
     private final long deadline = System.nanoTime() + 180_000_000_000L;
     private final String story = System.getProperty("voxitect.test.story");
+    private final RemoteProbe probe = RemoteProbe.scenario(story);
     private boolean done;
     private int waitTicks = 15;
     private boolean requested;
@@ -38,6 +40,10 @@ final class RemoteCheck {
                 client.stop();
             } else if (client.gui.screen() instanceof RemoteScreen screen && !captured) {
                 if (!screen.hideSelf()) throw new AssertionError("Remote editor should hide local player");
+                if (probe != null) {
+                    saved = probe.tick(client, screen);
+                    return;
+                }
                 captured = true;
                 Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
                     try (image) {
@@ -63,7 +69,7 @@ final class RemoteCheck {
             client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
             client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
             requested = true;
-            waitTicks = 115;
+            waitTicks = 250;
             return;
         }
         done = true;

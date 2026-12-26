@@ -72,9 +72,11 @@ public final class Endpoint {
         session.sequence = message.request();
         try {
             session.last = message.revision() == session.revision
-                    ? session.handle(peer, message) : session.reply(Op.ERROR, "预览已过期，请刷新");
+                    ? session.handle(peer, message) : session.state(Op.ERROR, "预览已过期，请刷新");
         } catch (IllegalArgumentException | IllegalStateException rejected) {
-            session.last = session.reply(Op.ERROR, rejected.getMessage() == null ? "请求无效" : rejected.getMessage());
+            String reason = rejected.getMessage();
+            if (reason == null || reason.length() > 512 || rejected instanceof NumberFormatException) reason = "请求参数无效";
+            session.last = session.state(Op.ERROR, reason);
         }
         return session.last;
     }
