@@ -6,11 +6,17 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import top.aihmc.voxitect.world.Box;
 import top.aihmc.voxitect.world.ClipboardOps;
+import top.aihmc.voxitect.world.PathCurve;
+import top.aihmc.voxitect.world.Placement;
 
 /** A handle owns the pointer until release, including when it crosses a panel. */
 final class GizmoControls {
-    private enum Mode { BOX, CLIPBOARD, BLUEPRINT }
-    private record Target(Mode mode, Box box, BlockVector3 pivot, int turns) {
+    private enum Mode { BOX, CLIPBOARD, BLUEPRINT, PATH, SCATTER }
+    private record Target(Mode mode, Box box, BlockVector3 pivot, int turns, PathCurve.Frame basis) {
+        Target(Mode mode, Box box, BlockVector3 pivot, int turns) {
+            this(mode, box, pivot, turns, null);
+        }
+
         Vec3 center() {
             if (box == null) {
                 return new Vec3(pivot.x() + .5, pivot.y() + .5, pivot.z() + .5);
@@ -38,9 +44,35 @@ final class GizmoControls {
         return grab != null;
     }
 
+    boolean local() {
+        return editor.tool == EditorState.Tool.PATH && editor.path.local;
+    }
+
+    String label(Gizmo.Part part) {
+        if (local() && part.side == 0 && part != Gizmo.Part.TURN) {
+            return switch (part) {
+                case X -> "局部侧向";
+                case Y -> "局部上方";
+                case Z -> "局部切向";
+                default -> part.label();
+            };
+        }
+        return part.label();
+    }
+
     private Target target() {
         if (!editor.showGuides || editor.busy()) {
             return null;
+        }
+        if (editor.tool == EditorState.Tool.SCATTER && editor.scatter.current() != null) {
+            var place = editor.scatter.current().placement();
+            return new Target(Mode.SCATTER, null, place.target(), place.turns());
+        }
+        if (editor.tool == EditorState.Tool.PATH && editor.path.current() != null) {
+            var path = editor.path;
+            var basis = grab != null ? grab.target.basis : local()
+                    ? PathCurve.local(path.nodes, path.active, path.closed, path.guide) : null;
+            return new Target(Mode.PATH, null, path.current().position(), 0, basis);
         }
         if ((editor.tool == EditorState.Tool.SELECT || editor.tool == EditorState.Tool.SHIFT)
                 && editor.frame() != null && (editor.frameDraft != null || editor.selection.cuboid())) {
@@ -65,8 +97,9 @@ final class GizmoControls {
             grab = null;
             return false;
         }
-        layout = Gizmo.project(camera.getViewRotationProjectionMatrix(new Matrix4f()), camera.position(),
-                width, height, target.center(), target.box, target.mode != Mode.BOX);
+        var projection = camera.getViewRotationProjectionMatrix(new Matrix4f());
+        layout = Gizmo.project(projection, camera.position(), width, height, target.center(), target.box,
+                target.mode == Mode.CLIPBOARD || target.mode == Mode.BLUEPRINT || target.mode == Mode.SCATTER, target.basis);
         if (grab != null) {
             hover = grab.part;
             move(cursor);
@@ -80,6 +113,22 @@ final class GizmoControls {
             return true;
         }
         hover = available && layout != null ? layout.pick(cursor) : null;
+        if (target.mode == Mode.PATH && available && pressed && hover == null) {
+            var path = editor.path;
+            float best = 10;
+            int nearest = -1;
+            for (int i = 0; i < path.nodes.size(); i++) {
+                var point = Gizmo.projectPoint(projection, camera.position(), width, height, path.nodes.get(i).position());
+                if (point != null && point.minus(cursor).length() < best) {
+                    best = point.minus(cursor).length();
+                    nearest = i;
+                }
+            }
+            if (nearest >= 0 && !(path.freehand && nearest == path.active)) {
+                path.select(nearest);
+                return true;
+            }
+        }
         if (hover != null && pressed) {
             grab = new Grab(target, layout, hover, cursor, editor.frameDraft, editor.preview != null);
             amount = 0;
@@ -99,7 +148,7 @@ final class GizmoControls {
             apply(grab.target, part, next);
             amount = next;
             editor.error = null;
-            editor.status = part.label() + " · " + (part == Gizmo.Part.TURN ? next * 90 + "°" : next + " 格");
+            editor.status = label(part) + " · " + (part == Gizmo.Part.TURN ? next * 90 + "°" : next + " 格");
         } catch (IllegalArgumentException invalid) {
             editor.error = invalid.getMessage();
         }
@@ -110,6 +159,14 @@ final class GizmoControls {
             var next = part.side == 0 ? target.box.shift(Gizmo.vector(part.axis, value))
                     : Gizmo.resize(target.box, part, value);
             editor.setBox(next.first(), next.second());
+            return;
+        }
+        if (target.mode == Mode.PATH) {
+            var offset = target.basis == null ? Gizmo.vector(part.axis, value)
+                    : target.basis.axis(part.axis).multiply(value).round().toBlockPoint();
+            var point = target.pivot.add(offset);
+            Box.checkCoordinates(point);
+            editor.path.move(point);
             return;
         }
         int turns = target.turns;
@@ -124,6 +181,9 @@ final class GizmoControls {
         if (target.mode == Mode.CLIPBOARD) {
             editor.clip.landing = landing;
             editor.clip.turns = turns;
+        } else if (target.mode == Mode.SCATTER) {
+            var place = editor.scatter.current().placement();
+            editor.scatter.move(new Placement(landing, turns, place.mirrorX(), place.mirrorZ()));
         } else {
             editor.file.landing = landing;
             editor.file.turns = turns;
@@ -135,6 +195,10 @@ final class GizmoControls {
             editor.clip.preview();
         } else if (target.mode == Mode.BLUEPRINT) {
             editor.file.preview();
+        } else if (target.mode == Mode.PATH) {
+            editor.path.preview();
+        } else if (target.mode == Mode.SCATTER) {
+            editor.scatter.preview();
         }
     }
 

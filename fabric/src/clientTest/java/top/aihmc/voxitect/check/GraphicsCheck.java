@@ -24,6 +24,8 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.sdl.SDLVideo;
 import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
+import top.aihmc.voxitect.client.RoadProbe;
+import top.aihmc.voxitect.client.ScatterProbe;
 import top.aihmc.voxitect.client.VoxitectScreen;
 import top.aihmc.voxitect.fabric.IntegratedWorldAccess;
 import top.aihmc.voxitect.world.Box;
@@ -32,6 +34,8 @@ import top.aihmc.voxitect.world.Selections;
 import top.aihmc.voxitect.world.LibraryCheck;
 import top.aihmc.voxitect.world.PlacementCheck;
 import top.aihmc.voxitect.world.ShapeCheck;
+import top.aihmc.voxitect.world.ScatterCheck;
+import top.aihmc.voxitect.world.RoadCheck;
 import top.aihmc.voxitect.world.BrushCheck;
 import top.aihmc.voxitect.world.BuildCheck;
 import top.aihmc.voxitect.world.MaterialCheck;
@@ -53,7 +57,12 @@ public final class GraphicsCheck implements ClientModInitializer {
         HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE,
         SHAPE, WAND, MEMBERS,
         BUILD, PEN_DOWN, PEN_DRAG, PEN_RELEASE, PEN_GHOST, PEN_APPLY, PEN_COMMIT,
-        BIOME, BRUSH
+        ROAD, ROAD_INPUT, ROAD_RELEASE, ROAD_ARM, ROAD_AIM, ROAD_HOLD, ROAD_MOVE, ROAD_DROP, ROAD_VERIFY,
+        ROAD_CONFIRM, ROAD_APPLIED, ROAD_UNDO, ROAD_RESTORE, ROAD_RESTORED,
+        BIOME, BRUSH,
+        SCATTER, SCATTER_PAINT, SCATTER_END, SCATTER_PICK, SCATTER_GRAB, SCATTER_HOLD, SCATTER_DRAG,
+        SCATTER_RELEASE, SCATTER_MOVED, SCATTER_REMOVE, SCATTER_READY, SCATTER_CONFIRM, SCATTER_APPLIED,
+        SCATTER_UNDO, SCATTER_UNDONE
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -79,6 +88,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             try {
                 advance(client);
             } catch (RuntimeException | AssertionError failure) {
+                System.err.println("GRAPHICS_CHECK FAIL step=" + step + " " + failure);
                 // Let Minecraft pump window events while it flushes the isolated test world's region files.
                 if (client.hasSingleplayerServer()) {
                     client.disconnectWithSavingScreen();
@@ -156,6 +166,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         }
                         case "selection" -> SelectionCheck.run(context);
                         case "shape" -> ShapeCheck.run(context);
+                        case "scatter" -> ScatterCheck.run(context);
+                        case "road" -> RoadCheck.run(context);
                         case "brush" -> BrushCheck.run(context);
                         case "build" -> BuildCheck.run(context);
                         case "library" -> LibraryCheck.run(context);
@@ -217,6 +229,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "clipboard" -> 318;
                         case "library", "placement" -> 356;
                         case "shape" -> 394;
+                        case "scatter" -> 546;
+                        case "road" -> 508;
                         case "brush" -> 470;
                         case "build" -> 432;
                         default -> 168;
@@ -226,6 +240,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "library", "placement" -> Step.TILES;
                         case "gizmo" -> Step.HANDLES;
                         case "shape" -> Step.SHAPE;
+                        case "scatter" -> Step.SCATTER;
+                        case "road" -> Step.ROAD;
                         case "brush" -> Step.BIOME;
                         case "build" -> Step.BUILD;
                         default -> Step.CAPTURE;
@@ -317,6 +333,248 @@ public final class GraphicsCheck implements ClientModInitializer {
                 operation = screenshot(client, "brush-ring");
                 waitTicks = 4;
                 step = Step.PEN_DOWN;
+            }
+            case ROAD -> {
+                RoadProbe.start(client);
+                step = Step.ROAD_INPUT;
+                waitTicks = 9;
+            }
+            case ROAD_INPUT -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = RoadProbe.point(client, gestureIndex);
+                if (RoadCheck.hand()) {
+                    move(client, gesture.x(), gesture.y());
+                    if (gestureIndex == 0) {
+                        client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                    }
+                } else {
+                    click(client, gesture.x(), gesture.y());
+                }
+                if (++gestureIndex == RoadProbe.count()) {
+                    gestureIndex = 0;
+                    step = Step.ROAD_RELEASE;
+                }
+                waitTicks = 6;
+            }
+            case ROAD_RELEASE -> {
+                if (RoadCheck.hand()) {
+                    client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                }
+                step = Step.ROAD_ARM;
+                waitTicks = 10;
+            }
+            case ROAD_ARM -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                RoadProbe.local(client, true);
+                operation = screenshot(client, RoadCheck.hand() ? "freehand" : "bezier");
+                step = Step.ROAD_AIM;
+                waitTicks = 6;
+            }
+            case ROAD_AIM -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = RoadProbe.gesture(client, gestureIndex);
+                move(client, gesture.x(), gesture.y());
+                step = Step.ROAD_HOLD;
+                waitTicks = 3;
+            }
+            case ROAD_HOLD -> {
+                operation = screenshot(client, gesture.name());
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                step = Step.ROAD_MOVE;
+                waitTicks = 3;
+            }
+            case ROAD_MOVE -> {
+                move(client, gesture.endX(), gesture.endY());
+                step = Step.ROAD_DROP;
+                waitTicks = 5;
+            }
+            case ROAD_DROP -> {
+                RoadProbe.held(client);
+                if (gestureIndex == 1) {
+                    key(client, InputConstants.KEY_ESCAPE, 27);
+                }
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.ROAD_VERIFY;
+                waitTicks = 8;
+            }
+            case ROAD_VERIFY -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                RoadProbe.dropped(client, gestureIndex);
+                RoadProbe.local(client, false);
+                if (++gestureIndex < 3) {
+                    step = Step.ROAD_AIM;
+                    waitTicks = 4;
+                    return;
+                }
+                pen = EditorProbe.pen(client);
+                var nodes = RoadProbe.remember(client);
+                operation = CompletableFuture.allOf(screenshot(client, "road-preview"), world.submit(ctx -> {
+                    RoadCheck.remember(ctx, pen, nodes);
+                    return null;
+                }));
+                step = Step.ROAD_CONFIRM;
+            }
+            case ROAD_CONFIRM -> {
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.ROAD_APPLIED;
+                waitTicks = 12;
+            }
+            case ROAD_APPLIED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                RoadProbe.committed(client);
+                operation = CompletableFuture.allOf(screenshot(client, "road-placed"), world.submit(ctx -> {
+                    RoadCheck.verify(ctx, pen, false);
+                    return null;
+                }));
+                step = Step.ROAD_UNDO;
+            }
+            case ROAD_UNDO -> {
+                click(client, 230, 45);
+                step = Step.ROAD_RESTORE;
+                waitTicks = 10;
+            }
+            case ROAD_RESTORE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "road-undone");
+                RoadProbe.restore(client);
+                step = Step.ROAD_RESTORED;
+                waitTicks = 12;
+            }
+            case ROAD_RESTORED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                RoadProbe.verify(client, pen);
+                operation = CompletableFuture.allOf(screenshot(client, "road-restored"), world.submit(ctx -> {
+                    RoadCheck.verify(ctx, pen, true);
+                    return null;
+                }));
+                step = Step.FINISH;
+            }
+            case SCATTER -> {
+                ScatterProbe.start(client);
+                step = ScatterCheck.draw() ? Step.SCATTER_PAINT : Step.SCATTER_PICK;
+                waitTicks = 12;
+            }
+            case SCATTER_PAINT -> {
+                gesture = ScatterProbe.site(client, gestureIndex);
+                move(client, gesture.x(), gesture.y());
+                if (gestureIndex == 0) {
+                    client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                }
+                if (++gestureIndex == ScatterCheck.sites.size()) {
+                    step = Step.SCATTER_END;
+                }
+                waitTicks = 4;
+            }
+            case SCATTER_END -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.SCATTER_PICK;
+                waitTicks = 12;
+            }
+            case SCATTER_PICK -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "scatter");
+                gesture = ScatterProbe.choose(client);
+                click(client, gesture.x(), gesture.y());
+                step = Step.SCATTER_GRAB;
+                waitTicks = 6;
+            }
+            case SCATTER_GRAB -> {
+                gesture = ScatterProbe.raise(client);
+                move(client, gesture.x(), gesture.y());
+                step = Step.SCATTER_HOLD;
+                waitTicks = 3;
+            }
+            case SCATTER_HOLD -> {
+                operation = screenshot(client, gesture.name());
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                step = Step.SCATTER_DRAG;
+                waitTicks = 3;
+            }
+            case SCATTER_DRAG -> {
+                move(client, gesture.endX(), gesture.endY());
+                step = Step.SCATTER_RELEASE;
+                waitTicks = 5;
+            }
+            case SCATTER_RELEASE -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.SCATTER_MOVED;
+                waitTicks = 10;
+            }
+            case SCATTER_MOVED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                ScatterProbe.moved(client);
+                step = Step.SCATTER_REMOVE;
+                waitTicks = 8;
+            }
+            case SCATTER_REMOVE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                ScatterProbe.remove(client);
+                step = Step.SCATTER_READY;
+                waitTicks = 8;
+            }
+            case SCATTER_READY -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                pen = EditorProbe.pen(client);
+                var stamps = ScatterProbe.verify(client);
+                operation = CompletableFuture.allOf(screenshot(client, "scatter-adjusted"), world.submit(ctx -> {
+                    ScatterCheck.remember(ctx, stamps, pen);
+                    return null;
+                }));
+                step = Step.SCATTER_CONFIRM;
+            }
+            case SCATTER_CONFIRM -> {
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.SCATTER_APPLIED;
+                waitTicks = 12;
+            }
+            case SCATTER_APPLIED -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                ScatterProbe.committed(client, false);
+                operation = CompletableFuture.allOf(screenshot(client, "scatter-placed"), world.submit(ctx -> {
+                    ScatterCheck.verify(ctx, pen, false);
+                    return null;
+                }));
+                step = Step.SCATTER_UNDO;
+            }
+            case SCATTER_UNDO -> {
+                click(client, 216, 45);
+                step = Step.SCATTER_UNDONE;
+                waitTicks = 12;
+            }
+            case SCATTER_UNDONE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                ScatterProbe.committed(client, true);
+                operation = CompletableFuture.allOf(screenshot(client, "scatter-undone"), world.submit(ctx -> {
+                    ScatterCheck.verify(ctx, pen, true);
+                    return null;
+                }));
+                step = Step.FINISH;
             }
             case SHAPE -> {
                 EditorProbe.shape(client, false);

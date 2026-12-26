@@ -1,5 +1,17 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-26 · F11
+
+- main F10 73ddc62，F11 增加 ScatterLayout、ScatterOps、ScatterDraft、ScatterPanel、ScatterLayoutTest 和实机 ScatterCheck/ScatterProbe，修改 BlockPlan、图库、视口、Gizmo 与检查器。用户指定分阶段本地提交，未推送，保留未跟踪 .codex/、Axiom授权机制分析.md。进度见 docs/开发进程.md。
+- PASS　51 项单测及打包。真实 3×3 和 7×5 斜坡混放，Vulkan 选区播撒 10 项手调为 9 项共 863 格，OpenGL 拖画 9 点手调为 8 项共 538 格，模型预览、旋转、镜像、地基、无命中跳过、拒绝陈旧预览、整批读回和撤销均核对。见 build.log 与 build/clientTest/scatter。散布只处理非空气方块和方块实体，跳过普通实体、结构空位与群系，手调不重抽。
+- 下一步 F12 标尺、标注、受限表达式、有限步流体、历史定位与独立恢复、草稿恢复、全功能对照、来源检查和主 README。输入法等人工项目仍 MANUAL/PENDING。生命周期测试 SKIPPED (Prohibited by user policy)。
+
+## IN_PROGRESS · 2026-12-26 · F10
+
+- main 本地 F9 a854e65，本次加入 PathCurve、PathMesh、PathSurface、PathOps、PathDraft、PathPanel、视口和 Gizmo 改动、RoadCheck 与 RoadProbe 测试以及 examples/roads 两份蓝图。仅本地提交，保留既有未跟踪 .codex/、Axiom授权机制分析.md。参考 docs/开发进程.md、docs/Voxitect开发计划书.md。
+- PASS　47 项单测与 Fabric 包检查。见 build.log 与 build/clientTest/road 的两套实机截图。Vulkan 贝塞尔 9×16 改 325 格，OpenGL 从已铺的 9×3 手绘延伸改 343 格。局部切向延长、Esc 取消竖向拖动、再升高 3 格，预览与实际世界一致，一笔撤销后原 27 格保留，控制点独立恢复。12 种模式均有世界写入与恢复证据。仅支持单层 X 奇数宽的路面样例，其他纵向花纹按 Z 循环，整格台阶。
+- 接续 F11 散布，F12 已确认边界，完成后进行 Axiom 来源核查和 README。真实输入法、非默认资源及若干人工项 MANUAL/PENDING。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-26 · F9
 
 - main 本地 F8 e02fa76，当前 F9 增加 BrushField、BrushOps、BiomeBrush、TerrainBrush、BrushDraft、BrushPanel、测试，修改视口、预览、群系写入核对和 PasteProjection。记录在 docs/开发进程.md。用户指定不推送，未触碰原有 .codex/、Axiom授权机制分析.md。

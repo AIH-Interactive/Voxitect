@@ -304,9 +304,24 @@ final class LibraryPanel {
         PanelWidgets.textWrappedColored(PanelWidgets.COL_ACCENT_TEXT, selected.path());
         LibraryState.Tile tile = library.tile(selected);
 
+        float btnW = Math.max(120f, ImGui.getContentRegionAvailX());
         boolean canPlace = !editor.busy() && tile != null && tile.mesh() != null;
-        if (PanelWidgets.accentButton("在世界中放置##lib_place_world", ImGui.getContentRegionAvailX(), canPlace)) {
+        if (PanelWidgets.accentButton("在世界中放置##lib_place_world", btnW, canPlace)) {
             editor.file.start();
+        }
+        int poolCount = editor.scatter.pool.size();
+        String addLabel = poolCount > 0
+                ? "加入散布池 (" + poolCount + ")##lib_add_scatter"
+                : "加入散布池##lib_add_scatter";
+        boolean canAddScatter = !editor.busy()
+                && tile != null
+                && tile.model() != null
+                && tile.model().blocks() > 0;
+        if (PanelWidgets.toggleButton(addLabel, btnW, false, canAddScatter)) {
+            editor.scatter.addSelected();
+        }
+        if (ImGui.isItemHovered()) {
+            ImGui.setTooltip("加入散布池并留在图库");
         }
 
         float pvW = Math.max(120f, ImGui.getContentRegionAvailX());

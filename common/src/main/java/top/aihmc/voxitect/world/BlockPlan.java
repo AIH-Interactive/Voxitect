@@ -82,6 +82,10 @@ final class BlockPlan {
         Edits.checkLimit(-1, proposed.size());
     }
 
+    int proposedCount() {
+        return proposed.size();
+    }
+
     void requireAll() {
         allRequired = true;
     }

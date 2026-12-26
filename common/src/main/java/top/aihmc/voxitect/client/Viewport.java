@@ -9,6 +9,7 @@ import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.CircleGizmo;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
+import net.minecraft.gizmos.TextGizmo;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -87,7 +88,11 @@ final class Viewport {
             }
             if (drag == Drag.NONE && (ImGui.isMouseClicked(0) || ImGui.isMouseClicked(1) || ImGui.isMouseClicked(2))) {
                 button = ImGui.isMouseClicked(2) ? 2 : ImGui.isMouseClicked(1) ? 1 : 0;
-                if (button == 2 || button == 0 && editor.tool == EditorState.Tool.HAND) {
+                var origin = client.gameRenderer.mainCamera().position();
+                if (button == 0 && editor.tool == EditorState.Tool.SCATTER
+                        && editor.scatter.pick(origin, editor.hover == null ? origin.add(ray.scale(256)) : editor.focus)) {
+                    drag = Drag.NONE;
+                } else if (button == 2 || button == 0 && editor.tool == EditorState.Tool.HAND) {
                     drag = Drag.PAN;
                     Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
                     panDepth = editor.focus.subtract(client.gameRenderer.mainCamera().position()).dot(forward);
@@ -114,6 +119,59 @@ final class Viewport {
 
     private static Vec3 center(BlockVector3 p) {
         return new Vec3(p.x() + 0.5, p.y() + 0.5, p.z() + 0.5);
+    }
+
+    private static Vec3 vertex(com.sk89q.worldedit.math.Vector3 point) {
+        return new Vec3(point.x() + 0.5, point.y() + 0.5, point.z() + 0.5);
+    }
+
+    private static void pathGuides(PathDraft path) {
+        Vec3 previous = null;
+        for (int i = 0; i < path.nodes.size(); i++) {
+            var point = center(path.nodes.get(i).position());
+            if (previous != null) {
+                Gizmos.line(previous, point, 0xB0FFD78A, 1).setAlwaysOnTop();
+            }
+            boolean active = i == path.active;
+            Gizmos.point(point, active ? 0xFFFFFFFF : 0xFFFFD78A, active ? 9 : 6).setAlwaysOnTop();
+            if (active || path.nodes.size() <= 12) {
+                Gizmos.billboardText(Integer.toString(i + 1), point.add(0.2, 0.5, 0.2),
+                        TextGizmo.Style.whiteAndCentered().withScale(0.45f)).setAlwaysOnTop();
+            }
+            previous = point;
+        }
+        if (path.guide.isEmpty()) {
+            return;
+        }
+        var last = path.guide.getFirst();
+        int step = Math.max(1, path.guide.size() / 384);
+        for (int i = 1; i < path.guide.size(); i += step) {
+            var next = path.guide.get(Math.min(i + step - 1, path.guide.size() - 1));
+            Gizmos.line(vertex(last.center()), vertex(next.center()), 0xFFFDE68A, 2).setAlwaysOnTop();
+            for (int sign = -1; sign <= 1; sign += 2) {
+                var from = last.center().add(last.frame().side().multiply(sign * (last.radius() + 0.5)));
+                var to = next.center().add(next.frame().side().multiply(sign * (next.radius() + 0.5)));
+                Gizmos.line(vertex(from), vertex(to), 0xDD67E8F9, 1.5f).setAlwaysOnTop();
+            }
+            last = next;
+        }
+    }
+
+    private static void scatterGuides(ScatterDraft draft) {
+        for (int i = 0; i < draft.stamps.size(); i++) {
+            var stamp = draft.stamps.get(i);
+            var box = stamp.bounds();
+            boolean active = i == draft.active;
+            int color = active ? 0xFFFFD78A : 0xFF67E8F9;
+            Gizmos.cuboid(bounds(box.min(), box.max()).inflate(0.008), GizmoStyle.stroke(color, active ? 2 : 1));
+            if (active || draft.stamps.size() <= 32) {
+                var anchor = stamp.placement().target();
+                var position = new Vec3(anchor.x() + 0.5, box.max().y() + 1.3, anchor.z() + 0.5);
+                String name = draft.pool.get(stamp.source()).file().entry().name();
+                Gizmos.billboardText("#" + (i + 1) + " " + name, position,
+                        TextGizmo.Style.whiteAndCentered().withScale(0.4f)).setAlwaysOnTop();
+            }
+        }
     }
 
     private static void drawGuides(Minecraft client, EditorState editor) {
@@ -144,10 +202,16 @@ final class Viewport {
                     editor.face.z() * 0.51), editor.brush.radius + 0.5f, plane,
                     GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
         }
+        if (editor.tool == EditorState.Tool.PATH) {
+            pathGuides(editor.path);
+        } else if (editor.tool == EditorState.Tool.SCATTER) {
+            scatterGuides(editor.scatter);
+        }
         var stroke = switch (editor.tool) {
             case SHAPE -> editor.shape.points;
             case BUILD -> editor.build.positions();
             case BRUSH -> editor.brush.points;
+            case SCATTER -> editor.scatter.stroke;
             default -> java.util.List.<BlockVector3>of();
         };
         if (editor.preview == null) {
@@ -188,9 +252,10 @@ final class Viewport {
                 Gizmos.cuboid(bounds(origin, origin).inflate(.003),
                         GizmoStyle.strokeAndFill(0xFF2DD4BF, 1.5f, 0x302DD4BF)).setAlwaysOnTop();
             }
+            boolean scatterModels = editor.tool == EditorState.Tool.SCATTER && editor.candidates.covers(editor.preview);
             for (var sample : editor.preview.samples()) {
                 boolean clearing = sample.state().equals("minecraft:air");
-                if (building != null && !clearing) {
+                if ((building != null || scatterModels) && !clearing) {
                     continue;
                 }
                 var style = clearing ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)

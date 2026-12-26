@@ -33,6 +33,7 @@ final class GizmoOverlay {
     };
 
     private static final String[] AXIS_NAMES = {"X", "Y", "Z"};
+    private static final String[] LOCAL_AXIS_NAMES = {"侧", "上", "切"};
 
     private GizmoOverlay() {}
 
@@ -43,13 +44,14 @@ final class GizmoOverlay {
         Gizmo.Layout layout = gizmo.layout;
         Gizmo.Part hover = gizmo.hover;
         boolean dragging = gizmo.dragging();
+        boolean local = gizmo.local();
         ImDrawList draw = ImGui.getBackgroundDrawList();
 
         if (!layout.ring().isEmpty()) {
             drawRing(draw, layout.center(), layout.ring(), hover == Gizmo.Part.TURN, dragging);
         }
         for (Gizmo.Axis axis : layout.axes()) {
-            drawAxis(draw, layout.center(), axis, hover == axis.part(), dragging);
+            drawAxis(draw, layout.center(), axis, hover == axis.part(), dragging, local);
         }
         for (Gizmo.Grip grip : layout.grips()) {
             drawGrip(draw, grip, hover == grip.part(), dragging);
@@ -57,7 +59,7 @@ final class GizmoOverlay {
         drawCenter(draw, layout.center(), dragging);
 
         if (hover != null) {
-            drawLabel(draw, layout, hover, dragging);
+            drawLabel(draw, layout, hover, gizmo.label(hover), dragging);
         }
     }
 
@@ -110,7 +112,7 @@ final class GizmoOverlay {
     }
 
     private static void drawAxis(ImDrawList draw, Gizmo.Point center, Gizmo.Axis axis,
-                                 boolean active, boolean dragging) {
+                                 boolean active, boolean dragging, boolean local) {
         int color = axisColor(axis.part().axis, active, dragging);
         Gizmo.Point dir = axis.direction();
         Gizmo.Point perp = new Gizmo.Point(-dir.y(), dir.x());
@@ -142,7 +144,7 @@ final class GizmoOverlay {
                 active && dragging ? COL_WHITE : COL_OUTLINE, active ? 1.8f : 1.4f);
 
         // Axis letter (X / Y / Z) offset perpendicularly beside the arrowhead tip to avoid overlapping grips.
-        String name = AXIS_NAMES[axis.part().axis];
+        String name = (local ? LOCAL_AXIS_NAMES : AXIS_NAMES)[axis.part().axis];
         float tw = ImGui.calcTextSizeX(name);
         float th = ImGui.calcTextSizeY(name);
         Gizmo.Point labelPos = tip.plus(axisLabelSide(dir).times(14f));
@@ -191,8 +193,8 @@ final class GizmoOverlay {
         draw.addCircleFilled(center.x(), center.y(), radius, COL_WHITE, 16);
     }
 
-    private static void drawLabel(ImDrawList draw, Gizmo.Layout layout, Gizmo.Part hover, boolean dragging) {
-        String text = hover.label();
+    private static void drawLabel(ImDrawList draw, Gizmo.Layout layout, Gizmo.Part hover,
+                                  String text, boolean dragging) {
         float padX = 8f;
         float padY = 4f;
         float tw = ImGui.calcTextSizeX(text);

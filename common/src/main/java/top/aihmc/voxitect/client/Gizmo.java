@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
 import top.aihmc.voxitect.world.Box;
+import top.aihmc.voxitect.world.PathCurve;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -120,7 +121,19 @@ final class Gizmo {
 
     private Gizmo() {}
 
+    static Point projectPoint(Matrix4f matrix, Vec3 camera, float width, float height, BlockVector3 point) {
+        var clip = matrix.transform(new Vector4f((float) (point.x() + 0.5 - camera.x),
+                (float) (point.y() + 0.5 - camera.y), (float) (point.z() + 0.5 - camera.z), 1));
+        return clip.w <= 0.05f ? null
+                : new Point((1 + clip.x / clip.w) * width / 2, (1 - clip.y / clip.w) * height / 2);
+    }
+
     static Layout project(Matrix4f matrix, Vec3 camera, float width, float height, Vec3 pivot, Box box, boolean turn) {
+        return project(matrix, camera, width, height, pivot, box, turn, null);
+    }
+
+    static Layout project(Matrix4f matrix, Vec3 camera, float width, float height, Vec3 pivot, Box box, boolean turn,
+                          PathCurve.Frame local) {
         var delta = pivot.subtract(camera);
         var clip = matrix.transform(new Vector4f((float) delta.x, (float) delta.y, (float) delta.z, 1));
         if (clip.w <= 0.05f) {
@@ -134,6 +147,10 @@ final class Gizmo {
         var vectors = new Vector4f[3];
         for (int i = 0; i < 3; i++) {
             var d = matrix.getColumn(i, new Vector4f());
+            if (local != null) {
+                var u = local.axis(i);
+                matrix.transform(d.set((float) u.x(), (float) u.y(), (float) u.z(), 0));
+            }
             vectors[i] = d;
             var slope = new Point((d.x - clip.x / clip.w * d.w) * width / (2 * clip.w),
                     (clip.y / clip.w * d.w - d.y) * height / (2 * clip.w));

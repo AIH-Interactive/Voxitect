@@ -68,6 +68,8 @@ final class WorldPanel {
     private final ShapePanel shapePanel = new ShapePanel();
     private final BuildPanel buildPanel = new BuildPanel();
     private final BrushPanel brushPanel = new BrushPanel();
+    private final PathPanel pathPanel = new PathPanel();
+    private final ScatterPanel scatterPanel = new ScatterPanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -463,6 +465,8 @@ final class WorldPanel {
             case SHAPE -> shapePanel.draw(editor, renderer, compact);
             case BUILD -> buildPanel.draw(editor, renderer, compact);
             case BRUSH -> brushPanel.draw(editor, renderer, compact);
+            case PATH -> pathPanel.draw(editor, renderer, compact);
+            case SCATTER -> scatterPanel.draw(editor, renderer, compact);
             case MATERIAL -> materialPanel.draw(editor, renderer, compact);
             case CLIPBOARD -> clipboardPanel.draw(editor, renderer, compact);
             case LIBRARY -> libraryPanel.drawInspector(editor, renderer, compact);
@@ -497,6 +501,8 @@ final class WorldPanel {
             case SHAPE -> "复合选区: 魔棒、几何、多边形、手绘、套索与筛选";
             case BUILD -> "建造: 手绘、几何、围墙、堆叠、阵列、挤出、拖抹、擦除与镜像";
             case BRUSH -> "笔刷与地形: 18 种材质、地形、雕刻与群系笔刷，左键落笔松开预览";
+            case PATH -> "路径与建模: 公路、管道、曲面、文字与旋转扭转建模";
+            case SCATTER -> "蓝图散布: 从选区生成或左键拖画追加散布，点击预览选中微调";
             case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
             case CLIPBOARD -> "剪贴板: 复制/剪切/移动/副本/粘贴，左键点击方块顶面定落点";
             case LIBRARY -> "蓝图库: 浏览、预览并保存/转换 WorldEdit 蓝图";

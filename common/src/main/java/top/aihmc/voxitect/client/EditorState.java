@@ -26,7 +26,8 @@ final class EditorState {
         SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
         MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
         CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library"),
-        SHAPE("复合选区", "magic"), BUILD("建造", "build"), BRUSH("笔刷与地形", "brush");
+        SHAPE("复合选区", "magic"), BUILD("建造", "build"), BRUSH("笔刷与地形", "brush"),
+        PATH("路径与建模", "path"), SCATTER("蓝图散布", "stamp");
 
         final String label;
         final String icon;
@@ -54,6 +55,9 @@ final class EditorState {
     final ShapeDraft shape = new ShapeDraft(this);
     final BuildDraft build = new BuildDraft(this);
     final BrushDraft brush = new BrushDraft(this);
+    final PathDraft path = new PathDraft(this);
+    final ScatterDraft scatter = new ScatterDraft(this);
+    final CandidateGhost candidates = new CandidateGhost();
     private long started;
     Box frameDraft;
     private Box dragStart;
@@ -184,6 +188,10 @@ final class EditorState {
             build.point(point, start);
         } else if (tool == Tool.BRUSH) {
             brush.point(point, start);
+        } else if (tool == Tool.PATH) {
+            path.point(point, start);
+        } else if (tool == Tool.SCATTER) {
+            scatter.point(point, start);
         } else if (tool == Tool.LIBRARY && file.active()) {
             file.drag(point.add(0, 1, 0));
         } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
@@ -226,6 +234,10 @@ final class EditorState {
             build.release();
         } else if (!busy() && tool == Tool.BRUSH) {
             brush.preview();
+        } else if (!busy() && tool == Tool.PATH) {
+            path.preview();
+        } else if (!busy() && tool == Tool.SCATTER) {
+            scatter.release();
         } else if (!busy() && file.active() && file.landing != null) {
             file.preview();
         } else if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
@@ -301,12 +313,14 @@ final class EditorState {
         }
         invalidateEdit();
         status = "正在计算预览";
-        run(prepare, result -> {
-            preview = result;
-            status = result.name() + " · 匹配 " + result.matched() + " 格"
-                    + (result.changes() == 0 ? "，无变化" : "，预计修改 " + result.changes() + " 格")
-                    + " · " + elapsed() + " ms";
-        });
+        run(prepare, this::acceptPreview);
+    }
+
+    void acceptPreview(Edits.Preview result) {
+        preview = result;
+        status = result.name() + " · 匹配 " + result.matched() + " 格"
+                + (result.changes() == 0 ? "，无变化" : "，预计修改 " + result.changes() + " 格")
+                + " · " + elapsed() + " ms";
     }
 
     long elapsed() {
@@ -382,6 +396,10 @@ final class EditorState {
                     build.points.clear();
                 } else if (tool == Tool.BRUSH && !result.partial()) {
                     brush.points.clear();
+                } else if (tool == Tool.PATH && !result.partial()) {
+                    path.confirmed();
+                } else if (tool == Tool.SCATTER && !result.partial()) {
+                    scatter.clear();
                 } else if (file.active() && !result.partial()) {
                     file.clear();
                     tool = Tool.INSPECT;
@@ -410,7 +428,8 @@ final class EditorState {
             return true;
         }
         if (busy() || !hasDraft() && !file.active() && shape.points.isEmpty() && build.points.isEmpty()
-                && brush.points.isEmpty() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
+                && brush.points.isEmpty() && path.nodes.isEmpty() && scatter.stamps.isEmpty() && scatter.stroke.isEmpty()
+                && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
         }
         if (tool == Tool.CLIPBOARD) {
@@ -420,6 +439,8 @@ final class EditorState {
         shape.clear();
         build.points.clear();
         brush.points.clear();
+        path.clear();
+        scatter.clear();
         invalidateEdit();
         error = null;
         draft = null;

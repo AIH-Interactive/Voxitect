@@ -9,6 +9,11 @@ import top.aihmc.voxitect.world.Placement;
 final class CandidateGhost {
     private Edits.Preview last;
     private WorldGhost ghost;
+    private boolean complete;
+
+    boolean covers(Edits.Preview preview) {
+        return complete && last == preview;
+    }
 
     EditorView.Layer layer(Minecraft client, EditorState editor) {
         if (last == editor.preview) {
@@ -16,6 +21,7 @@ final class CandidateGhost {
         }
         last = editor.preview;
         ghost = null;
+        complete = false;
         if (last == null || last.samples().isEmpty()) {
             return null;
         }
@@ -28,7 +34,8 @@ final class CandidateGhost {
             var mesh = new BlueprintMesh(client, voxels);
             var origin = voxels.getFirst().point();
             ghost = new WorldGhost(mesh, origin, new Placement(origin, 0, false, false), true);
-            if (mesh.missing > 0) {
+            complete = mesh.missing == 0;
+            if (!complete) {
                 editor.status += " · " + mesh.missing + " 格无静态模型，保留高亮";
             }
         } catch (IllegalArgumentException tooDense) {
