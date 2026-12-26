@@ -13,6 +13,12 @@ class PathSurfaceTest {
     }
 
     @Test
+    void bundledFontProducesChineseLetteringWithoutWindowsFonts() {
+        var sign = new PathOps.Lettering("南门 09", "Noto Sans SC", 20, 0, false);
+        assertFalse(PathSurface.text(BlockVector3.ZERO, sign).isEmpty());
+    }
+
+    @Test
     void flatBezierPatchAndTriangleFanHaveNoInteriorHoles() {
         var a = at(-4, 0, 0);
         var b = at(4, 0, 0);

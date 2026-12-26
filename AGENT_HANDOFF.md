@@ -1,5 +1,12 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 原生库与通用包
+
+- 在本地 main 的 F12（70f4d15）上完成 native/、手动工作流、Fabric 装配、按 JVM 选库、内置 Noto Sans SC 和相关检查。通用包位于 fabric/build/libs/voxitect-0.1.0-universal.jar，实际包含 Windows x64 和 Linux x64 musl。前者经 MSVC，后者经局域网构建机 Alpine Release 验证。普通 glibc JVM 未适配。
+- PASS　build.log 中 66 项测试、100 张图标、包依赖与 JNI，两台 JDK 25 同包返回 ImGui 1.92.7、RGBA ff8000ff。build/clientTest/compare/OpenGL、road/Vulkan 和 road/OpenGL 为真实窗口。四点贝塞尔 325 格，六点手绘 343 格，均验证 Gizmo、写入、撤销、恢复。已修正实机测试的帧同步和撤销按钮定位。
+- PASS　actionlint 1.7.12，CI 命令的 Gradle 任务图不含测试编译或执行。错误 ABI 跳过，无有效平台时拒绝组包。工作流仅手动，按要求未触发。Linux 实机图形界面、其余五个目标及手动输入法 MANUAL/PENDING。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 风险　OpenGL 客户端曾在加载原版资源时以 0xC0000005 退出，无 JVM 崩溃报告，尚未打开编辑器或加载本项目 JNI。仅在测试进程临时限制 max.bg.threads=3 后手绘路径通过，根因未确认。下一步汇总来源核对、主 README、整理未推送历史和验收。外部参考、本地记录与附件不提交。
+
 ## IN_PROGRESS · 2026-12-26 · F12
 
 - `main` 本地 F11 af0052c 后已完成 F12。包括高级画笔、流体、标尺标注、草稿、共享历史定位与有冲突保护的独立恢复，增加视线套索和水平魔棒，修正蓝图方块实体位置元数据误报。实现分布于 common 的 client 和 world、Fabric 单机桥接与独立测试模组。

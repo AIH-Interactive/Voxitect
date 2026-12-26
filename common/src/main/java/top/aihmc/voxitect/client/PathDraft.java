@@ -1,6 +1,7 @@
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
+import top.aihmc.voxitect.EditorFont;
 import top.aihmc.voxitect.world.BlueprintLibrary;
 import top.aihmc.voxitect.world.PathCurve;
 import top.aihmc.voxitect.world.PathOps;
@@ -37,7 +38,7 @@ final class PathDraft {
     String stripe = "minecraft:white_concrete";
     String foundation = "minecraft:stone";
     String text = "Voxitect";
-    String font = "Microsoft YaHei";
+    String font = EditorFont.FAMILY;
     boolean freehand;
     boolean lockHeight;
     boolean onFace;

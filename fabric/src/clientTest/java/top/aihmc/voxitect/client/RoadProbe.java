@@ -16,6 +16,7 @@ public final class RoadProbe {
             BlockVector3.at(3, 0, 10), BlockVector3.at(9, 0, 15), BlockVector3.at(14, 0, 20), BlockVector3.at(14, 0, 26));
     private static BlockVector3 before;
     private static BlockVector3 expected;
+    private static Gizmo.Layout pressedFrame;
     private static PathDraft.Saved original;
 
     private RoadProbe() {}
@@ -74,10 +75,26 @@ public final class RoadProbe {
         EditorProbe.state(client).path.local = local;
     }
 
-    public static void held(Minecraft client) {
+    public static boolean captured(Minecraft client) {
+        var gizmo = EditorProbe.state(client).gizmo;
+        if (!gizmo.dragging()) {
+            return false;
+        }
+        pressedFrame = gizmo.layout;
+        return true;
+    }
+
+    public static boolean held(Minecraft client) {
         var editor = EditorProbe.state(client);
+        // Minecraft drains up to ten client ticks before dispatching mouse movement and drawing.
+        // The projected layout is rebuilt by the viewport on each rendered frame.
+        if (editor.gizmo.layout == pressedFrame) {
+            return false;
+        }
         check(editor.gizmo.dragging() && !editor.canConfirm(), "lost capture");
-        check(editor.path.current().position().equals(expected), "drag " + editor.path.current() + " expected " + expected);
+        check(editor.path.current().position().equals(expected), "drag " + editor.path.current() + " expected " + expected
+                + " active=" + client.isWindowActive() + " status=" + editor.status);
+        return true;
     }
 
     public static void dropped(Minecraft client, int step) {

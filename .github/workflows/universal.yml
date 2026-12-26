@@ -1,0 +1,141 @@
+name: Build universal JAR
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  prepare:
+    name: Generate shared JNI sources
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: SpaiR/imgui-java
+          ref: b164a88602af3e28483efbb4d85aea372010c7c5 # v1.92.7.1
+          submodules: true
+          path: native/build/imgui-java
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - run: ./gradlew -p native prepareJni --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          name: sources
+          path: native/build/shared/
+          if-no-files-found: error
+          retention-days: 2
+
+  native:
+    name: ImGui ${{ matrix.id }}
+    needs: prepare
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - id: windows-x64
+            os: windows-2025
+            arch: x64
+          - id: linux-x64
+            os: ubuntu-24.04
+          - id: macos-arm64
+            os: macos-15
+            arch: arm64
+          - id: macos-x64
+            os: macos-15-intel
+            arch: x86_64
+          - id: android-arm64-v8a
+            os: ubuntu-24.04
+          - id: linux-arm64
+            os: ubuntu-24.04-arm
+          - id: windows-arm64
+            os: windows-11-arm
+            arch: ARM64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: native/build/shared
+      - uses: actions/setup-java@v6
+        if: runner.os == 'Windows' || runner.os == 'macOS'
+        with:
+          distribution: ${{ matrix.id == 'windows-arm64' && 'microsoft' || 'temurin' }}
+          java-version: '25'
+      - name: Compile on Alpine with musl
+        if: startsWith(matrix.id, 'linux-')
+        run: |
+          docker build -t voxitect-musl native/linux
+          docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-musl "${{ matrix.id }}"
+      - name: Configure Windows
+        if: runner.os == 'Windows'
+        run: cmake -S native -B native/build/target -A ${{ matrix.arch }}
+      - name: Configure macOS
+        if: runner.os == 'macOS'
+        run: >-
+          cmake -S native -B native/build/target -DCMAKE_BUILD_TYPE=Release
+          -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Configure Android with the NDK
+        if: matrix.id == 'android-arm64-v8a'
+        env:
+          NDK_VERSION: 28.2.13676358
+        run: |
+          sdkmanager --install "ndk;$NDK_VERSION"
+          cmake -S native -B native/build/target -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake" \
+            -DANDROID_PLATFORM=android-26 -DANDROID_ABI=arm64-v8a -DANDROID_STL=c++_static
+      - name: Compile native library
+        if: "!startsWith(matrix.id, 'linux-')"
+        run: cmake --build native/build/target --config Release --target imgui-java64 --parallel 3
+      - name: Stage native library
+        if: "!startsWith(matrix.id, 'linux-')"
+        run: cmake --install native/build/target --config Release --strip --prefix native/build/platforms/${{ matrix.id }}
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.id }}
+          # Keep the platform directory inside the archive even if it is the only successful job.
+          path: native/build/platforms/
+          if-no-files-found: error
+          retention-days: 2
+
+  universal:
+    name: Package available platforms
+    needs: [prepare, native]
+    if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+          cache: gradle
+      - uses: actions/download-artifact@v8
+        with:
+          name: sources
+          path: native/build/shared
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: '*-*'
+          path: native/build/platforms
+          merge-multiple: true
+      - name: Assemble the client mod with the available libraries
+        run: ./gradlew :fabric:jar -PnativeDir=native/build/platforms --console=plain
+      - uses: actions/upload-artifact@v7
+        with:
+          path: fabric/build/libs/voxitect-*-universal.jar
+          archive: false
+          if-no-files-found: error

@@ -10,10 +10,9 @@ dependencies {
     implementation project(':common')
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     include("io.github.spair:imgui-java-binding:${imgui_version}") { transitive = false }
-    implementation(include("io.github.spair:imgui-java-natives-windows:${imgui_version}")) {
-        transitive = false
-    }
 }
+
+apply from: rootProject.file('native/package.gradle')
 
 loom {
     mods {
@@ -63,9 +62,19 @@ def verifyPackage = tasks.register('verifyPackage') {
             assert !names.any { it =~ /(?i)axiom|^refs\/|\/voxitect\/check\/|^org\/lwjgl\// }
             assert !names.any { it.startsWith('assets/vxcheck/') || it.contains('/voxitect/world/MaterialCheck') }
             def bundled = metadata.jars*.file
-            assert bundled.size() == 2 && bundled.every { zip.getEntry(it) != null }
-            assert bundled.any { it.startsWith('META-INF/jars/imgui-java-binding-') }
-            assert bundled.any { it.startsWith('META-INF/jars/imgui-java-natives-windows-') }
+            assert bundled.size() == 1 && zip.getEntry(bundled.first()) != null
+            assert bundled.first().startsWith('META-INF/jars/imgui-java-binding-')
+            def natives = names.findAll { it.startsWith('META-INF/voxitect/natives/') && !it.endsWith('/') }
+            assert !natives.empty
+            assert names.contains('META-INF/voxitect/font/NotoSansSC-Regular.otf')
+            if (project.hasProperty('nativeDir')) {
+                def inventory = zip.getInputStream(zip.getEntry('META-INF/voxitect/platforms.txt')).getText('UTF-8')
+                def platforms = inventory.readLines().find { it.startsWith('Included  ') }.substring(10).split(', ')
+                assert natives.collect { it.split('/')[3] }.sort() == platforms.toList().sort()
+                assert names.contains('META-INF/voxitect/licenses/freetype.txt')
+            } else {
+                assert natives == ['META-INF/voxitect/natives/windows-x64/imgui-java64.dll']
+            }
             resources.eachFileRecurse(groovy.io.FileType.FILES) { file ->
                 def path = resources.toPath().relativize(file.toPath()).toString().replace(File.separator, '/')
                 assert zip.getEntry(path) != null : path

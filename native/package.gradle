@@ -1,0 +1,100 @@
+import java.nio.ByteBuffer
+import java.nio.ByteOrder
+import java.nio.charset.StandardCharsets
+
+// Only named libraries enter the mod. Never copy an entire CI download or CMake directory.
+def targets = [
+        'windows-x64'      : 'imgui-java64.dll',
+        'linux-x64'        : 'libimgui-java64.so',
+        'macos-arm64'      : 'libimgui-java64.dylib',
+        'macos-x64'        : 'libimgui-java64.dylib',
+        'android-arm64-v8a': 'libimgui-java64.so',
+        'linux-arm64'      : 'libimgui-java64.so',
+        'windows-arm64'    : 'imgui-java64.dll'
+]
+
+static boolean matchesTarget(String target, File file) {
+    if (!file.isFile() || file.length() < 4096) {
+        return false
+    }
+    byte[] bytes = file.bytes
+    def header = ByteBuffer.wrap(bytes).order(ByteOrder.LITTLE_ENDIAN)
+    boolean arm = target.contains('arm64')
+    if (target.startsWith('windows-')) {
+        int pe = header.getInt(60)
+        return header.getShort(0) == 0x5a4d && pe >= 64 && pe <= bytes.length - 24 &&
+                header.getInt(pe) == 0x4550 && Short.toUnsignedInt(header.getShort(pe + 4)) == (arm ? 0xaa64 : 0x8664) &&
+                (header.getShort(pe + 22) & 0x2000) != 0
+    }
+    if (target.startsWith('macos-')) {
+        return Integer.toUnsignedLong(header.getInt(0)) == 0xfeedfacfL && header.getInt(12) == 6 &&
+                header.getInt(4) == (arm ? 0x0100000c : 0x01000007)
+    }
+    if (header.getInt(0) != 0x464c457f || bytes[4] != 2 || bytes[5] != 1 ||
+            header.getShort(16) != 3 || header.getShort(18) != (arm ? 183 : 62)) {
+        return false
+    }
+    // Android/Bionic and Linux/musl both use ELF64. Reject a plain glibc or mislabelled library.
+    def binary = new String(bytes, StandardCharsets.ISO_8859_1)
+    if (target.startsWith('android-')) {
+        return binary.contains('.note.android.ident') && !binary.contains('libc.musl-')
+    }
+    return binary.contains(arm ? 'libc.musl-aarch64.so.1' : 'libc.musl-x86_64.so.1')
+}
+
+def nativeDir = providers.gradleProperty('nativeDir')
+def nativeRoot = 'META-INF/voxitect/natives'
+if (!nativeDir.isPresent()) {
+    // Keep the normal Windows development build usable without building the release toolchain.
+    configurations.create('windowsDevelopment') { transitive = false }
+    dependencies.add('windowsDevelopment', "io.github.spair:imgui-java-natives-windows:${imgui_version}")
+    processResources {
+        from({ zipTree(configurations.windowsDevelopment.singleFile) }) {
+            include 'io/imgui/java/native-bin/imgui-java64.dll', 'META-INF/LICENSE'
+            includeEmptyDirs = false
+            eachFile { entry ->
+                entry.path = entry.name == 'LICENSE' ? 'META-INF/voxitect/licenses/imgui-java.txt'
+                        : "${nativeRoot}/windows-x64/imgui-java64.dll"
+            }
+        }
+    }
+    return
+}
+
+def platforms = rootProject.file(nativeDir.get())
+def licenses = rootProject.file('native/build/shared/licenses')
+def resources = layout.buildDirectory.dir('native-resources')
+def stage = tasks.register('stageNativeLibraries') {
+    inputs.files(targets.collect { id, lib -> new File(platforms, "${id}/${lib}") })
+    inputs.dir(licenses)
+    inputs.property('nativeTargets', targets)
+    outputs.dir(resources)
+    doLast {
+        def present = targets.findAll { id, lib -> matchesTarget(id, new File(platforms, "${id}/${lib}")) }
+        def missing = targets.keySet() - present.keySet()
+        def summary = "Voxitect universal · ${present.size()}/${targets.size()}\n\n" +
+                "Included  ${present.keySet().join(', ') ?: 'none'}\n\n" +
+                "Missing or incompatible  ${missing.join(', ') ?: 'none'}\n"
+        logger.lifecycle(summary)
+        if (System.getenv('GITHUB_STEP_SUMMARY')) {
+            new File(System.getenv('GITHUB_STEP_SUMMARY')).append(summary, 'UTF-8')
+        }
+        if (present.isEmpty()) {
+            throw new GradleException('No compatible ImGui natives. Refusing to publish an unusable JAR.')
+        }
+        project.sync {
+            into resources
+            from(licenses) { into 'META-INF/voxitect/licenses' }
+            present.each { id, lib ->
+                from(new File(platforms, "${id}/${lib}")) {
+                    into "${nativeRoot}/${id}"
+                }
+            }
+        }
+        def inventory = resources.get().file('META-INF/voxitect/platforms.txt').asFile
+        inventory.setText(summary, 'UTF-8')
+    }
+}
+
+processResources { from stage }
+jar { archiveClassifier = 'universal' }

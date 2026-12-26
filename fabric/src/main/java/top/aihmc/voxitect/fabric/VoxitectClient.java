@@ -18,11 +18,17 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import top.aihmc.voxitect.client.EditorView;
 import top.aihmc.voxitect.client.ImGuiRenderer;
+import top.aihmc.voxitect.client.NativeBundle;
 import top.aihmc.voxitect.client.VoxitectScreen;
 
+import java.io.IOException;
+
 public final class VoxitectClient implements ClientModInitializer {
+    private static final Logger LOGGER = LoggerFactory.getLogger(VoxitectClient.class);
     private static final RenderStateDataKey<EditorView.Layer> PREVIEW = RenderStateDataKey.create();
     private ImGuiRenderer renderer;
 
@@ -99,7 +105,16 @@ public final class VoxitectClient implements ClientModInitializer {
             return;
         }
         if (renderer == null) {
-            renderer = new ImGuiRenderer(client);
+            try {
+                var font = NativeBundle.prepare(loader.getGameDir().resolve(".fabric/voxitect"));
+                LOGGER.info("Voxitect native platform {}", NativeBundle.platform());
+                renderer = new ImGuiRenderer(client, font);
+            } catch (IOException | LinkageError unavailable) {
+                LOGGER.error("Cannot initialize Voxitect native UI", unavailable);
+                client.gui.hud.getChat().addClientSystemMessage(
+                        Component.translatable("voxitect.native_unavailable", unavailable.getMessage()));
+                return;
+            }
         }
         LocalEditor.open(client, renderer);
     }

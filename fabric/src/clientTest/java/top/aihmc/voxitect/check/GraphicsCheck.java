@@ -88,6 +88,7 @@ public final class GraphicsCheck implements ClientModInitializer {
     private Vec3 playerPosition;
     private Vec3 cameraPosition;
     private int coordinateY;
+    private int undoX;
     private int gestureIndex;
     private top.aihmc.voxitect.world.Edits.Preview pen;
     private GizmoProbe.Gesture gesture;
@@ -406,12 +407,17 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 3;
             }
             case ROAD_MOVE -> {
+                if (!RoadProbe.captured(client)) {
+                    return;
+                }
                 move(client, gesture.endX(), gesture.endY());
                 step = Step.ROAD_DROP;
                 waitTicks = 5;
             }
             case ROAD_DROP -> {
-                RoadProbe.held(client);
+                if (!RoadProbe.held(client)) {
+                    return;
+                }
                 if (gestureIndex == 1) {
                     key(client, InputConstants.KEY_ESCAPE, 27);
                 }
@@ -455,7 +461,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 step = Step.ROAD_UNDO;
             }
             case ROAD_UNDO -> {
-                click(client, 230, 45);
+                clickUndo(client);
                 step = Step.ROAD_RESTORE;
                 waitTicks = 10;
             }
@@ -577,7 +583,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 step = Step.SCATTER_UNDO;
             }
             case SCATTER_UNDO -> {
-                click(client, 216, 45);
+                clickUndo(client);
                 step = Step.SCATTER_UNDONE;
                 waitTicks = 12;
             }
@@ -1471,6 +1477,23 @@ public final class GraphicsCheck implements ClientModInitializer {
         client.mouseHandler.onButton(handle, button, 0);
     }
 
+    private void clickUndo(Minecraft client) {
+        require(undoX > 0, "Undo button missing from toolbar");
+        click(client, undoX, 45);
+    }
+
+    // Tool label widths vary with the font. Find the first raised button above its icon.
+    private static int firstToolbarButton(NativeImage image) {
+        int run = 0;
+        for (int x = 0; x < image.getWidth() / 2; x++) {
+            run = (image.getPixel(x, 35) & 0xffffff) == 0x272b33 ? run + 1 : 0;
+            if (run == 32) {
+                return x - 15;
+            }
+        }
+        return -1;
+    }
+
     // Locate the first wide input using the actual frame, independent of font metrics.
     private static int firstCoordinate(NativeImage image) {
         int run = 0;
@@ -1494,6 +1517,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                 image.writeToFile(file);
                 if (name.equals("rotated")) {
                     coordinateY = firstCoordinate(image);
+                } else if (name.equals("road-placed") || name.equals("scatter-placed")) {
+                    undoX = firstToolbarButton(image);
                 }
                 saved.complete(null);
             } catch (IOException error) {

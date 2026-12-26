@@ -2,6 +2,7 @@ package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.Vector3;
+import top.aihmc.voxitect.EditorFont;
 
 import java.awt.Font;
 import java.awt.font.FontRenderContext;
@@ -159,7 +160,7 @@ final class PathSurface {
         if (text.value().isBlank() || text.value().length() > 128 || text.size() < 4 || text.size() > 128) {
             throw new IllegalArgumentException("文字为 1–128 个字符，字号 4–128");
         }
-        var font = new Font(text.font(), Font.PLAIN, text.size());
+        var font = EditorFont.lettering(text.font(), text.size());
         if (!font.getFamily().equalsIgnoreCase(text.font()) && !font.getName().equalsIgnoreCase(font.getFamily())
                 && !font.getFamily(java.util.Locale.ROOT).equalsIgnoreCase(text.font())) {
             throw new IllegalArgumentException("未安装字体 " + text.font());

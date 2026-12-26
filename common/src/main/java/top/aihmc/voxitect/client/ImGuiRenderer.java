@@ -31,7 +31,6 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
-import java.nio.file.Files;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -58,7 +57,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     private long lastFrame;
     private boolean closed;
 
-    public ImGuiRenderer(Minecraft client) {
+    public ImGuiRenderer(Minecraft client, Path font) {
         this.client = client;
         ImGuiContext previous = ImGui.getCurrentContext();
         context = ImGui.createContext();
@@ -80,7 +79,7 @@ public final class ImGuiRenderer implements AutoCloseable {
                     client.keyboardHandler.setClipboard(text);
                 }
             });
-            loadFont(io.getFonts());
+            loadFont(io.getFonts(), font);
             LOGGER.info("Voxitect ImGui {} on {}", ImGui.getVersion(), backend());
         } catch (RuntimeException | Error failure) {
             close();
@@ -94,11 +93,7 @@ public final class ImGuiRenderer implements AutoCloseable {
         return RenderSystem.getDevice().getDeviceInfo().backendName();
     }
 
-    private void loadFont(ImFontAtlas atlas) {
-        Path font = Path.of(System.getenv("WINDIR"), "Fonts", "msyh.ttc");
-        if (!Files.isRegularFile(font)) {
-            throw new IllegalStateException("未找到中文字体 " + font);
-        }
+    private void loadFont(ImFontAtlas atlas, Path font) {
         atlas.addFontFromFileTTF(font.toString(), 18, atlas.getGlyphRangesChineseFull());
         ImInt width = new ImInt();
         ImInt height = new ImInt();

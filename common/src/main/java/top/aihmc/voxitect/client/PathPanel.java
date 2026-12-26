@@ -458,7 +458,7 @@ final class PathPanel {
             path.preview();
         }
 
-        if (PanelWidgets.textInput("字体名称", "##p_font", "如 Microsoft YaHei", fontInput, !locked)) {
+        if (PanelWidgets.textInput("字体名称", "##p_font", "如 Noto Sans SC", fontInput, !locked)) {
             path.font = fontInput.get();
             path.changed();
         }

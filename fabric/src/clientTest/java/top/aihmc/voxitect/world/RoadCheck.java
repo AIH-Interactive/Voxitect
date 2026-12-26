@@ -62,7 +62,7 @@ public final class RoadCheck {
                                          int degrees, int support, BlueprintLibrary.Revision profile) throws Exception {
         var options = new PathOps.Options(PathCurve.Kind.BEZIER, false, mode == PathOps.Mode.PIPE, 10, 2,
                 degrees, 3, 20, support, false);
-        var text = new PathOps.Lettering("路 A", "Microsoft YaHei", 12, 1, false);
+        var text = new PathOps.Lettering("路 A", "Noto Sans SC", 12, 1, false);
         var request = new PathOps.Request(mode, nodes, options, "gray_concrete", "white_concrete", "stone",
                 profile, text, ShapeOps.Filter.ANY);
         return PathOps.preview(ctx, Selections.read(ctx), request);

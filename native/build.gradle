@@ -1,0 +1,142 @@
+import com.badlogic.gdx.jnigen.NativeCodeGenerator
+
+// Separate build so native compilation never resolves Minecraft, Loom or any test dependencies.
+buildscript {
+    repositories { mavenCentral() }
+    dependencies { classpath 'com.badlogicgames.gdx:gdx-jnigen:2.5.2' }
+}
+
+plugins { id 'java' }
+
+def upstream = file('build/imgui-java')
+def bindings = new File(upstream, 'imgui-binding/src')
+def javaSource = new File(bindings, 'generated/java')
+def generated = layout.buildDirectory.dir('generated-jni')
+def versionProperties = new Properties()
+file('../gradle.properties').withInputStream { versionProperties.load(it) }
+def imguiVersion = versionProperties.getProperty('imgui_version')
+def commit = 'b164a88602af3e28483efbb4d85aea372010c7c5' // SpaiR/imgui-java v1.92.7.1
+def extensions = ['imgui', 'imnodes', 'imgui-node-editor', 'imguizmo', 'implot',
+                  'ImGuiColorTextEdit', 'imgui_club/imgui_memory_editor', 'imgui-knobs']
+
+sourceSets.main.java.srcDirs = [javaSource]
+compileJava {
+    options.release = 8
+    options.encoding = 'UTF-8'
+}
+
+def sourceCheck = tasks.register('checkSourceVersion') {
+    doLast {
+        if (imguiVersion != '1.92.7.1' || !javaSource.isDirectory()) {
+            throw new GradleException("Expected imgui-java v${imguiVersion} and its submodules in ${upstream}")
+        }
+        def head = providers.exec {
+            workingDir upstream
+            commandLine 'git', 'rev-parse', 'HEAD'
+        }.standardOutput.asText.get().trim()
+        if (head != commit) {
+            throw new GradleException("Expected imgui-java ${commit}, found ${head}")
+        }
+        def submodules = providers.exec {
+            workingDir upstream
+            commandLine 'git', 'submodule', 'status'
+        }.standardOutput.asText.get().readLines()
+        if (!submodules || submodules.any { !it.startsWith(' ') }) {
+            throw new GradleException('Check out all imgui-java submodules at the pinned revisions')
+        }
+        // Apply the compatibility patch shipped in this exact binding release.
+        def patch = new File(upstream, 'patches/imgui-node-editor-imgui-1.92-operator-star.patch')
+        def editor = new File(upstream, 'include/imgui-node-editor')
+        def applied = providers.exec {
+            workingDir editor
+            commandLine 'git', 'apply', '--check', '--reverse', patch
+            ignoreExitValue = true
+        }.result.get().exitValue == 0
+        if (!applied) {
+            providers.exec {
+                workingDir editor
+                commandLine 'git', 'apply', patch
+            }.result.get().assertNormalExitValue()
+        }
+    }
+}
+compileJava.dependsOn(sourceCheck)
+
+def generate = tasks.register('generateJni') {
+    dependsOn compileJava
+    inputs.dir(javaSource)
+    inputs.files(compileJava.outputs)
+    outputs.dir(generated)
+    doLast {
+        def classes = compileJava.destinationDirectory.get().asFile
+        new NativeCodeGenerator().generate(javaSource.path, classes.path, generated.get().asFile.path)
+    }
+}
+
+tasks.register('prepareJni', Sync) {
+    dependsOn generate
+    into layout.buildDirectory.dir('shared')
+    into('jni') {
+        from(generated) {
+            // Upstream targets GCC/Clang. Replace runtime-sized stack arrays with C++17 storage for MSVC.
+            // Keep a pointer with the original name so every generated JNI call retains its exact signature.
+            filesMatching('*.cpp') {
+                filter { line ->
+                    if (line.startsWith('#include <imgui_')) {
+                        return "#include <memory>\n" + line
+                    }
+                    def array = line =~ /^(\s*)(const char\*|ImVec2|ImVec4|jlong) (\w+)\[(\w+(?:Count|Length))\];$/
+                    if (!array.matches()) {
+                        return line
+                    }
+                    def (_, indent, type, name, count) = array[0]
+                    return "${indent}auto ${name}Storage = std::make_unique<${type}[]>(${count});\n" +
+                            "${indent}auto* ${name} = ${name}Storage.get();"
+                }
+            }
+        }
+        extensions.each { name ->
+            from(new File(upstream, "include/${name}")) {
+                include '*.cpp', '*.h', '*.inl'
+                exclude 'imconfig.h'
+            }
+        }
+        from(new File(bindings, 'main/native'))
+        from(new File(upstream, 'include/imgui/misc/freetype')) {
+            include '*.cpp', '*.h'
+            into 'misc/freetype'
+        }
+        // Keep the release's STB default while also compiling its optional FreeType loader.
+        filesMatching('imconfig.h') {
+            filter { line -> line.replace('//#define IMGUI_ENABLE_FREETYPE', '#define IMGUI_ENABLE_FREETYPE') }
+        }
+        filesMatching('imgui_draw.cpp') {
+            filter { line -> line.replace('ImGuiFreeType::GetFontLoader()', 'ImFontAtlasGetFontLoaderForStbTruetype()') }
+        }
+        filteringCharset = 'UTF-8'
+    }
+    from(new File(upstream, 'vendor/freetype-2.13.3.tar.gz'))
+    into('licenses') {
+        from(upstream) {
+            include 'LICENSE'
+            rename { 'imgui-java.txt' }
+        }
+        extensions.each { name ->
+            def module = name.split('/')[0]
+            from(new File(upstream, "include/${module}")) {
+                include 'LICENSE*'
+                rename { "${module}.txt" }
+            }
+        }
+        from(tarTree(resources.gzip(new File(upstream, 'vendor/freetype-2.13.3.tar.gz')))) {
+            include '*/docs/FTL.TXT'
+            eachFile { path = 'licenses/freetype.txt' }
+            includeEmptyDirs = false
+        }
+    }
+    doLast {
+        if (!new File(destinationDir, 'jni/imgui_ImGui.cpp').isFile()) {
+            throw new GradleException('The binding did not generate ImGui JNI source')
+        }
+    }
+}
