@@ -66,6 +66,8 @@ final class WorldPanel {
     private final ClipboardPanel clipboardPanel = new ClipboardPanel();
     private final LibraryPanel libraryPanel = new LibraryPanel();
     private final ShapePanel shapePanel = new ShapePanel();
+    private final BuildPanel buildPanel = new BuildPanel();
+    private final BrushPanel brushPanel = new BrushPanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -459,6 +461,8 @@ final class WorldPanel {
         switch (editor.tool) {
             case SELECT, SHIFT -> selectionPanel.draw(editor, renderer, compact);
             case SHAPE -> shapePanel.draw(editor, renderer, compact);
+            case BUILD -> buildPanel.draw(editor, renderer, compact);
+            case BRUSH -> brushPanel.draw(editor, renderer, compact);
             case MATERIAL -> materialPanel.draw(editor, renderer, compact);
             case CLIPBOARD -> clipboardPanel.draw(editor, renderer, compact);
             case LIBRARY -> libraryPanel.drawInspector(editor, renderer, compact);
@@ -491,6 +495,8 @@ final class WorldPanel {
             case SELECT -> "框选: 左键点击或拖动选择长方体两角点";
             case SHIFT -> "平移选框: 左键拖动仅平移选区边界";
             case SHAPE -> "复合选区: 魔棒、几何、多边形、手绘、套索与筛选";
+            case BUILD -> "建造: 手绘、几何、围墙、堆叠、阵列、挤出、拖抹、擦除与镜像";
+            case BRUSH -> "笔刷与地形: 18 种材质、地形、雕刻与群系笔刷，左键落笔松开预览";
             case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
             case CLIPBOARD -> "剪贴板: 复制/剪切/移动/副本/粘贴，左键点击方块顶面定落点";
             case LIBRARY -> "蓝图库: 浏览、预览并保存/转换 WorldEdit 蓝图";

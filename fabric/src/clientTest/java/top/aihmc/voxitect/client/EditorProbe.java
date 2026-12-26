@@ -96,6 +96,14 @@ public final class EditorProbe {
         }
     }
 
+    public static top.aihmc.voxitect.world.Edits.Preview pen(Minecraft client) {
+        var e = state(client);
+        if (e.preview == null || e.preview.changes() < 4 || ((VoxitectScreen) client.gui.screen()).layer() == null) {
+            throw new AssertionError("Missing painted stroke " + e.status);
+        }
+        return e.preview;
+    }
+
     public static void folder(Minecraft client) {
         var library = state(client).library;
         if (library.all || library.folders().isEmpty()) {

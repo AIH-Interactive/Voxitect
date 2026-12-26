@@ -20,6 +20,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
     private final WorldPanel panel = new WorldPanel();
     private final EditorState editor;
     private final Viewport viewport = new Viewport();
+    private final CandidateGhost candidates = new CandidateGhost();
     private boolean textInput;
     private boolean focused;
     private boolean popup;
@@ -39,7 +40,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public Layer layer() {
-        return editor.file.layer();
+        return editor.file.active() ? editor.file.layer() : candidates.layer(minecraft, editor);
     }
 
     @Override

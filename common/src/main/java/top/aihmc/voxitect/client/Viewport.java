@@ -6,6 +6,7 @@ import imgui.ImGuiIO;
 import imgui.flag.ImGuiHoveredFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
+import net.minecraft.gizmos.CircleGizmo;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.ClipContext;
@@ -46,6 +47,8 @@ final class Viewport {
         if (hit.getType() == HitResult.Type.BLOCK) {
             BlockPos p = hit.getBlockPos();
             editor.hover = BlockVector3.at(p.getX(), p.getY(), p.getZ());
+            var face = hit.getDirection();
+            editor.face = BlockVector3.at(face.getStepX(), face.getStepY(), face.getStepZ());
             return hit.getLocation();
         }
         return origin.add(ray.scale(12));
@@ -134,9 +137,22 @@ final class Viewport {
                         GizmoStyle.strokeAndFill(color, 1, color & 0x20FFFFFF)).setAlwaysOnTop();
             }
         }
-        if (editor.tool == EditorState.Tool.SHAPE) {
+        if (editor.tool == EditorState.Tool.BRUSH && editor.hover != null) {
+            var plane = editor.brush.mode.terrain() || editor.face.y() != 0 ? CircleGizmo.Plane.XZ
+                    : editor.face.x() != 0 ? CircleGizmo.Plane.YZ : CircleGizmo.Plane.XY;
+            Gizmos.circle(center(editor.hover).add(editor.face.x() * 0.51, editor.face.y() * 0.51,
+                    editor.face.z() * 0.51), editor.brush.radius + 0.5f, plane,
+                    GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
+        }
+        var stroke = switch (editor.tool) {
+            case SHAPE -> editor.shape.points;
+            case BUILD -> editor.build.positions();
+            case BRUSH -> editor.brush.points;
+            default -> java.util.List.<BlockVector3>of();
+        };
+        if (editor.preview == null) {
             BlockVector3 last = null;
-            for (var p : editor.shape.points) {
+            for (var p : stroke) {
                 if (last != null) {
                     Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
                 }
@@ -168,14 +184,18 @@ final class Viewport {
             endpoint(editor.file.location(), 0xFFFFD78A);
         }
         if (editor.preview != null) {
+            for (var origin : editor.preview.biomeCells()) {
+                Gizmos.cuboid(bounds(origin, origin).inflate(.003),
+                        GizmoStyle.strokeAndFill(0xFF2DD4BF, 1.5f, 0x302DD4BF)).setAlwaysOnTop();
+            }
             for (var sample : editor.preview.samples()) {
                 boolean clearing = sample.state().equals("minecraft:air");
                 if (building != null && !clearing) {
                     continue;
                 }
-                int tint = clearing ? 0xFFFB7185 : 0xFF34D399;
-                Gizmos.cuboid(bounds(sample.point(), sample.point()).inflate(.003),
-                        GizmoStyle.strokeAndFill(tint, 1, tint & 0x3FFFFFFF)).setAlwaysOnTop();
+                var style = clearing ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
+                        : GizmoStyle.stroke(0x8C34D399, 1);
+                Gizmos.cuboid(bounds(sample.point(), sample.point()).inflate(.003), style).setAlwaysOnTop();
             }
         }
         if (editor.draft != null) {

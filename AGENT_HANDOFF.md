@@ -1,5 +1,18 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-26 · F9
+
+- main 本地 F8 e02fa76，当前 F9 增加 BrushField、BrushOps、BiomeBrush、TerrainBrush、BrushDraft、BrushPanel、测试，修改视口、预览、群系写入核对和 PasteProjection。记录在 docs/开发进程.md。用户指定不推送，未触碰原有 .codex/、Axiom授权机制分析.md。
+- PASS　38 项单测、打包，真实 Vulkan / OpenGL 绘制 155 格，18 种模式及洞穴、相邻群系粘贴、写入与撤销，见 build/clientTest/brush 和 build.log。第一版表面笔误涂背面已修正。当前实际游戏区段最终群系为每轴 16，区别于噪声群系每轴 4。测试世界默认沙漠，已改用不同目标并补同值零改动检查。OpenGL 确认修正后的陶瓦覆盖预览。
+- 21:49 左右用户看到窗口未响应。测试断言失败退出时，线程栈为保存临时世界的 RegionFile.write，约 87 秒后进程自行退出。测试模组改用原生保存界面持续处理窗口消息，未改正式客户端。手工输入法和复杂动态资源仍 MANUAL/PENDING。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 下一步 F10 路径控制点及必验 Gizmo、双向混凝土公路蓝图与曲线铺设，然后 F11、F12、来源核查和 README。
+
+## IN_PROGRESS · 2026-12-26 · F7、F8
+
+- main 仅本地提交，保留 .codex/、Axiom授权机制分析.md 和忽略的 docs。5919969 已实现并验证选区/落点 Gizmo，beb3ac1 已完成 F7。F8 修改 BuildGeometry、BuildOps、BlockPlan、BuildDraft、BuildPanel、CandidateGhost、EditorState、Viewport、VoxitectScreen、WorldPanel、Edits 和对应测试。进度见 docs/开发进程.md。
+- PASS　F7 不规则选区凹角、减选孔洞、空气和方向状态，见 build/clientTest/shape/Vulkan。F8 共 35 项单测，Fabric 发布包检查，真实 Vulkan / OpenGL，见 build.log 和 build/clientTest/build。3 格构件相邻或间隔排列、镜像轴去重、14 种模式，俯视拖画 19 格，OpenGL 更改接触面后预览重算，提交和整笔撤销。形体候选、普通编辑的材质/清除高亮最多 2048 格，更多格数有说明。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 下一步 F9 材质与地形、F10 贝塞尔公路和可恢复控制点 Gizmo、F11 散布、F12 已确认的边界，最终 Axiom 核对及 README。用户要求服务器接入留到下一个计划。手工输入法、硬件及动态资源项 MANUAL/PENDING。
+
 ## IN_PROGRESS · 2026-12-26 · 首版 F6 与必验 Gizmo
 
 - main 本地 37b831b（快捷栏）、13ff843（F6）、本次 Gizmo 相关 Gizmo、GizmoControls、GizmoOverlay、EditorState、Viewport、VoxitectScreen、Box、实机拖动和单测。用户要求仅按阶段本地提交，未推送，保留 .codex/、Axiom授权机制分析.md、本地 docs。进度、版本和首版用法在 docs/开发进程.md。

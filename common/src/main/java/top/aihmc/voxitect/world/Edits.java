@@ -4,6 +4,7 @@ import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.pattern.AbstractPattern;
+import com.sk89q.worldedit.history.change.BiomeChange3D;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import org.slf4j.Logger;
@@ -21,7 +22,11 @@ public final class Edits {
     public record Sample(BlockVector3 point, String state) {}
 
     public record Preview(long id, String name, int matched, int changes, int limit,
-                          List<Sample> samples, String note) {}
+                          List<Sample> samples, String note, List<BlockVector3> biomeCells) {
+        Preview withBiomeCells(List<BlockVector3> cells) {
+            return new Preview(id, name, matched, changes, limit, samples, note, cells);
+        }
+    }
 
     public record Result(String name, int changes, boolean partial, String message) {}
 
@@ -77,7 +82,10 @@ public final class Edits {
         checkLimit(limit, total);
         var samples = changes.entrySet().stream().limit(MAX_SAMPLES)
                 .map(e -> new Sample(e.getKey(), e.getValue().after().toImmutableState().getAsString())).toList();
-        var preview = new Preview(++sequence, name, matched, total, limit, samples, note);
+        if (changes.size() > samples.size()) {
+            note += " · 视口显示前 " + samples.size() + " 格，共 " + changes.size() + " 格";
+        }
+        var preview = new Preview(++sequence, name, matched, total, limit, samples, note, List.of());
         pending = total == 0 ? null : new Pending(preview, session, session.getMask(), changes, action);
         return preview;
     }
@@ -130,20 +138,39 @@ public final class Edits {
             }
         }
         boolean extra = plan.preview.changes() != plan.changes.size();
-        boolean partial = failure != null || matched < plan.changes.size()
-                || extra && edit.size() < plan.preview.changes();
-        String message = name + " · 已修改 " + changed + " 格";
+        int biomeChanges = 0;
+        int biomeMismatches = 0;
         if (extra) {
-            message += "，含实体或群系共记录 " + edit.size() + " 项变化";
+            var entries = edit.getChangeSet().forwardIterator();
+            while (entries.hasNext()) {
+                if (entries.next() instanceof BiomeChange3D change) {
+                    var biome = ctx.world().getBiome(change.position());
+                    if (!biome.equals(change.previous())) {
+                        biomeChanges++;
+                    }
+                    if (!biome.equals(change.current())) {
+                        biomeMismatches++;
+                    }
+                }
+            }
+        }
+        int mismatches = plan.changes.size() - matched + biomeMismatches;
+        boolean partial = failure != null || mismatches > 0 || extra && edit.size() < plan.preview.changes();
+        String message = name + " · 已修改 " + changed + " 格方块";
+        if (biomeChanges > 0) {
+            message += "，群系 " + biomeChanges + " 格";
+        }
+        if (extra) {
+            message += "，共记录 " + edit.size() + " 项变化";
         }
         if (partial) {
-            message += "，有 " + (plan.changes.size() - matched) + " 格与预览不同";
+            message += mismatches > 0 ? "，有 " + mismatches + " 格与预览不同" : "，未完整写入";
             if (failure != null) {
                 message += " · " + failure.getClass().getSimpleName();
             }
             message += edit.size() > 0 ? "，已记录历史，可尝试撤销" : "，无可撤销记录";
         }
-        return new Result(name, changed, partial, message);
+        return new Result(name, changed + biomeChanges, partial, message);
     }
 
     public Result history(EditContext ctx, boolean redo) {

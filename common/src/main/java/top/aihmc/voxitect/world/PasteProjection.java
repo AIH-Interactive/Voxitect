@@ -53,9 +53,8 @@ final class PasteProjection extends NullExtent {
 
     @Override
     public boolean setBiome(BlockVector3 p, BiomeType biome) {
-        // Minecraft stores one biome per 4x4x4 cell, including at negative coordinates.
-        var key = BlockVector3.at(p.x() >> 2, p.y() >> 2, p.z() >> 2);
-        biomes.put(key, new Biome(p, biome));
+        // 26.4.1 stores final biome IDs per block. Only noise biomes use quart coordinates.
+        biomes.put(p, new Biome(p, biome));
         return true;
     }
 

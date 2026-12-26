@@ -32,6 +32,8 @@ import top.aihmc.voxitect.world.Selections;
 import top.aihmc.voxitect.world.LibraryCheck;
 import top.aihmc.voxitect.world.PlacementCheck;
 import top.aihmc.voxitect.world.ShapeCheck;
+import top.aihmc.voxitect.world.BrushCheck;
+import top.aihmc.voxitect.world.BuildCheck;
 import top.aihmc.voxitect.world.MaterialCheck;
 
 import java.io.IOException;
@@ -49,7 +51,9 @@ public final class GraphicsCheck implements ClientModInitializer {
         TILES, DETAIL, ORBIT, MAGNIFY, DETAIL_END, FOLDERS, HOUSES, LOFT, NESTED, HOTBAR, HUD_RETURN,
         PLACE_BUTTON, SET_TRANSFORM, LAND, ROTATE_FILE, MIRROR_FILE, GHOST, WRITE_FILE, BEFORE_UNDO, UNDONE,
         HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE,
-        SHAPE, WAND, MEMBERS
+        SHAPE, WAND, MEMBERS,
+        BUILD, PEN_DOWN, PEN_DRAG, PEN_RELEASE, PEN_GHOST, PEN_APPLY, PEN_COMMIT,
+        BIOME, BRUSH
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -65,12 +69,23 @@ public final class GraphicsCheck implements ClientModInitializer {
     private Vec3 cameraPosition;
     private int coordinateY;
     private int gestureIndex;
+    private top.aihmc.voxitect.world.Edits.Preview pen;
     private GizmoProbe.Gesture gesture;
 
     @Override
     public void onInitializeClient() {
         deadline = System.nanoTime() + 180_000_000_000L;
-        ClientTickEvents.END_CLIENT_TICK.register(this::advance);
+        ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            try {
+                advance(client);
+            } catch (RuntimeException | AssertionError failure) {
+                // Let Minecraft pump window events while it flushes the isolated test world's region files.
+                if (client.hasSingleplayerServer()) {
+                    client.disconnectWithSavingScreen();
+                }
+                throw failure;
+            }
+        });
     }
 
     private void advance(Minecraft client) {
@@ -141,6 +156,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         }
                         case "selection" -> SelectionCheck.run(context);
                         case "shape" -> ShapeCheck.run(context);
+                        case "brush" -> BrushCheck.run(context);
+                        case "build" -> BuildCheck.run(context);
                         case "library" -> LibraryCheck.run(context);
                         case "placement", "gizmo" -> PlacementCheck.setup(context);
                         case "palette" -> PaletteCheck.checkServer(context);
@@ -200,6 +217,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "clipboard" -> 318;
                         case "library", "placement" -> 356;
                         case "shape" -> 394;
+                        case "brush" -> 470;
+                        case "build" -> 432;
                         default -> 168;
                     };
                     click(client, 24, toolY);
@@ -207,10 +226,97 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "library", "placement" -> Step.TILES;
                         case "gizmo" -> Step.HANDLES;
                         case "shape" -> Step.SHAPE;
+                        case "brush" -> Step.BIOME;
+                        case "build" -> Step.BUILD;
                         default -> Step.CAPTURE;
                     };
                 }
                 waitTicks = 8;
+            }
+            case BUILD -> {
+                key(client, InputConstants.KEY_B, 'b');
+                move(client, 400, 315);
+                step = Step.PEN_DOWN;
+                waitTicks = 8;
+            }
+            case PEN_DOWN -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                step = Step.PEN_DRAG;
+                waitTicks = 4;
+            }
+            case PEN_DRAG -> {
+                move(client, 825, 451);
+                step = Step.PEN_RELEASE;
+                waitTicks = 6;
+            }
+            case PEN_RELEASE -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.PEN_GHOST;
+                waitTicks = 10;
+            }
+            case PEN_GHOST -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                pen = EditorProbe.pen(client);
+                operation = screenshot(client, "stroke");
+                if (STORY.equals("build") && "OpenGL".equals(System.getProperty("voxitect.test.backend"))) {
+                    click(client, 1044, 501);
+                }
+                step = Step.PEN_APPLY;
+                waitTicks = 9;
+            }
+            case PEN_APPLY -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                var actual = EditorProbe.pen(client);
+                if (STORY.equals("build") && "OpenGL".equals(System.getProperty("voxitect.test.backend"))) {
+                    require(actual.id() != pen.id() && actual.samples().getFirst().point().y()
+                            == pen.samples().getFirst().point().y() - 1, "Changing contact mode did not reproject");
+                }
+                pen = actual;
+                key(client, InputConstants.KEY_RETURN, 13);
+                waitTicks = 9;
+                step = Step.PEN_COMMIT;
+            }
+            case PEN_COMMIT -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = CompletableFuture.allOf(screenshot(client, "drawn"), world.submit(ctx -> {
+                    for (var sample : pen.samples()) {
+                        require(ctx.world().getBlock(sample.point()).getAsString().equals(sample.state()), sample.toString());
+                    }
+                    require(ctx.edits().history(ctx, false).changes() == pen.changes(), "One stroke undo");
+                    System.out.println("PEN_CHECK PASS " + pen.name() + " changes=" + pen.changes());
+                    return null;
+                }));
+                step = Step.CAPTURE;
+                waitTicks = 8;
+            }
+            case BIOME -> {
+                var p = BrushCheck.biome;
+                require(client.level.getBiome(p.x(), p.y(), p.z()).is(net.minecraft.resources.Identifier.parse(BrushCheck.targetBiome)),
+                        "Client biome did not update " + client.level.getBiome(p.x(), p.y(), p.z()));
+                operation = world.submit(ctx -> {
+                    require(ctx.edits().history(ctx, false).changes() == 1, "Biome undo size");
+                    require(!ctx.world().getBiome(p).id().equals(BrushCheck.targetBiome), "Biome undo");
+                    return null;
+                });
+                key(client, InputConstants.KEY_B, 'b');
+                move(client, 400, 315);
+                waitTicks = 15;
+                step = Step.BRUSH;
+            }
+            case BRUSH -> {
+                var p = BrushCheck.biome;
+                require(!client.level.getBiome(p.x(), p.y(), p.z()).is(net.minecraft.resources.Identifier.parse(BrushCheck.targetBiome)),
+                        "Client biome undo was not refreshed");
+                System.out.println("BIOME_CLIENT_CHECK PASS write and undo");
+                operation = screenshot(client, "brush-ring");
+                waitTicks = 4;
+                step = Step.PEN_DOWN;
             }
             case SHAPE -> {
                 EditorProbe.shape(client, false);
@@ -660,6 +766,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case FINISH -> {
                 System.out.println("GPU_CHECK PASS " + RenderSystem.getDevice().getDeviceInfo().backendName());
+                client.disconnectWithSavingScreen();
                 client.stop();
             }
         }

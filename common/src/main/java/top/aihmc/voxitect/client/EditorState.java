@@ -26,7 +26,7 @@ final class EditorState {
         SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
         MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
         CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library"),
-        SHAPE("复合选区", "magic");
+        SHAPE("复合选区", "magic"), BUILD("建造", "build"), BRUSH("笔刷与地形", "brush");
 
         final String label;
         final String icon;
@@ -52,6 +52,8 @@ final class EditorState {
     String pickedSource;
     final ClipDraft clip = new ClipDraft(this);
     final ShapeDraft shape = new ShapeDraft(this);
+    final BuildDraft build = new BuildDraft(this);
+    final BrushDraft brush = new BrushDraft(this);
     private long started;
     Box frameDraft;
     private Box dragStart;
@@ -62,6 +64,7 @@ final class EditorState {
     String error;
     Tool tool = Tool.INSPECT;
     BlockVector3 hover;
+    BlockVector3 face = BlockVector3.at(0, 1, 0);
     BlockVector3 draft;
     BlockVector3 anchor;
     boolean showGuides = true;
@@ -177,6 +180,10 @@ final class EditorState {
             pick(point);
         } else if (tool == Tool.SHAPE) {
             shape.point(point, start);
+        } else if (tool == Tool.BUILD) {
+            build.point(point, start);
+        } else if (tool == Tool.BRUSH) {
+            brush.point(point, start);
         } else if (tool == Tool.LIBRARY && file.active()) {
             file.drag(point.add(0, 1, 0));
         } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
@@ -215,6 +222,10 @@ final class EditorState {
     void releasePoint() {
         if (!busy() && tool == Tool.SHAPE) {
             shape.release();
+        } else if (!busy() && tool == Tool.BUILD) {
+            build.release();
+        } else if (!busy() && tool == Tool.BRUSH) {
+            brush.preview();
         } else if (!busy() && file.active() && file.landing != null) {
             file.preview();
         } else if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
@@ -367,7 +378,11 @@ final class EditorState {
             stats = null;
             run(ctx -> ctx.edits().confirm(ctx, id), result -> {
                 applied(result);
-                if (file.active() && !result.partial()) {
+                if (tool == Tool.BUILD && !result.partial()) {
+                    build.points.clear();
+                } else if (tool == Tool.BRUSH && !result.partial()) {
+                    brush.points.clear();
+                } else if (file.active() && !result.partial()) {
                     file.clear();
                     tool = Tool.INSPECT;
                 } else if (tool == Tool.CLIPBOARD && clip.action == ClipboardOps.Mode.CUT && !result.partial()) {
@@ -394,8 +409,8 @@ final class EditorState {
         if (gizmo.cancel()) {
             return true;
         }
-        if (busy() || !hasDraft() && !file.active() && shape.points.isEmpty()
-                && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
+        if (busy() || !hasDraft() && !file.active() && shape.points.isEmpty() && build.points.isEmpty()
+                && brush.points.isEmpty() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
         }
         if (tool == Tool.CLIPBOARD) {
@@ -403,6 +418,8 @@ final class EditorState {
         }
         file.clear();
         shape.clear();
+        build.points.clear();
+        brush.points.clear();
         invalidateEdit();
         error = null;
         draft = null;

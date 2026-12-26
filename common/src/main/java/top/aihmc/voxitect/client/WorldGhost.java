@@ -14,7 +14,12 @@ import org.joml.Vector3f;
 import top.aihmc.voxitect.world.Placement;
 
 /** One extraction snapshot. The render callback never reads the live editor or the world. */
-record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement) implements EditorView.Layer {
+record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, boolean painting)
+        implements EditorView.Layer {
+    WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement) {
+        this(mesh, origin, placement, false);
+    }
+
     static Matrix3f rotation(Placement placement) {
         return new Matrix3f().rotationY((float) (-placement.turns() * Math.PI / 2))
                 .scale(placement.mirrorX() ? -1 : 1, 1, placement.mirrorZ() ? -1 : 1);
@@ -44,8 +49,12 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement) 
                         v.set(delta.x() + vertex.x() - 0.5f, delta.y() + vertex.y() - 0.5f,
                                 delta.z() + vertex.z() - 0.5f);
                         rotation.transform(v);
+                        // Surface painting shares the original terrain's depth. Lift only the preview face.
+                        if (painting) {
+                            v.fma(0.008f, normal);
+                        }
                         long uv = quad.packedUV(index);
-                        consumer.addVertex(pose, v).setColor(0x99000000 | face.color())
+                        consumer.addVertex(pose, v).setColor((painting ? 0xD0000000 : 0x99000000) | face.color())
                                 .setUv(UVPair.unpackU(uv), UVPair.unpackV(uv))
                                 .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
                                 .setNormal(pose, normal);
