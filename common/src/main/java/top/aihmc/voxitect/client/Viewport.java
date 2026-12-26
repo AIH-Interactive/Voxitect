@@ -105,20 +105,50 @@ final class Viewport {
             previous = editor.hover;
         }
         if (editor.showGuides) {
-            drawGuides(editor);
+            drawGuides(client, editor);
         }
     }
 
-    private static void drawGuides(EditorState editor) {
+    private static Vec3 center(BlockVector3 p) {
+        return new Vec3(p.x() + 0.5, p.y() + 0.5, p.z() + 0.5);
+    }
+
+    private static void drawGuides(Minecraft client, EditorState editor) {
         if (editor.hover != null) {
             Gizmos.cuboid(bounds(editor.hover, editor.hover).inflate(.003), GizmoStyle.stroke(0xFFFFFFFF, 1.5f));
         }
-        var box = editor.frame();
+        var result = editor.shape.pending;
+        var cells = result != null ? result.cells() : editor.frameDraft != null || editor.selection == null
+                ? null : editor.selection.cells();
+        var box = result != null ? result.cells().bounds() : editor.frame();
+        if (cells != null) {
+            int shown = 0;
+            for (var p : cells.members()) {
+                if (shown++ >= 2048) {
+                    break;
+                }
+                boolean air = result != null ? result.sampledAir().contains(p)
+                        : client.level.getBlockState(new BlockPos(p.x(), p.y(), p.z())).isAir();
+                int color = air ? 0xFFA78BFA : 0xFF38BDF8;
+                Gizmos.cuboid(bounds(p, p).inflate(.002),
+                        GizmoStyle.strokeAndFill(color, 1, color & 0x20FFFFFF)).setAlwaysOnTop();
+            }
+        }
+        if (editor.tool == EditorState.Tool.SHAPE) {
+            BlockVector3 last = null;
+            for (var p : editor.shape.points) {
+                if (last != null) {
+                    Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
+                }
+                Gizmos.point(center(p), 0xFFFFD78A, 6).setAlwaysOnTop();
+                last = p;
+            }
+        }
         if (box != null) {
             int color = editor.frameDraft != null ? 0xFFF59E0B : 0xFF38BDF8;
             Gizmos.cuboid(bounds(box.first(), box.second()).inflate(.006),
-                    GizmoStyle.strokeAndFill(color, 2, 0x1038BDF8)).setAlwaysOnTop();
-            if (editor.frameDraft != null || editor.selection.cuboid()) {
+                    GizmoStyle.strokeAndFill(color, 2, cells == null ? 0x1038BDF8 : 0)).setAlwaysOnTop();
+            if (cells == null && (editor.frameDraft != null || editor.selection.cuboid())) {
                 endpoint(box.first(), 0xFF34D399);
                 endpoint(box.second(), 0xFFF59E0B);
             }

@@ -80,6 +80,22 @@ public final class EditorProbe {
         editor.camera.look(0, -317);
     }
 
+    public static void shape(Minecraft client, boolean preview) {
+        var editor = state(client);
+        if (editor.tool != EditorState.Tool.SHAPE || editor.selection.cells().members().size() != 18) {
+            throw new AssertionError("Wrong selection");
+        }
+        if (preview) {
+            var result = editor.shape.pending;
+            if (result == null || result.cells().members().size() != 17 || result.air() != 0) {
+                throw new AssertionError("Wrong wand " + editor.error + " " + result);
+            }
+            System.out.println("WAND_CHECK PASS " + editor.status);
+        } else {
+            editor.shape.within = true;
+        }
+    }
+
     public static void folder(Minecraft client) {
         var library = state(client).library;
         if (library.all || library.folders().isEmpty()) {

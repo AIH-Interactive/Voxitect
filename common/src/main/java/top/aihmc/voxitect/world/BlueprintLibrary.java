@@ -6,6 +6,7 @@ import com.sk89q.worldedit.extent.clipboard.io.BuiltInClipboardFormat;
 import com.sk89q.worldedit.extent.clipboard.io.ClipboardFormats;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.session.ClipboardHolder;
+import com.sk89q.worldedit.world.block.BlockTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
@@ -129,12 +130,12 @@ public final class BlueprintLibrary {
     public static Edits.Preview preview(EditContext ctx, Selections.Snapshot expected, Revision file,
                                        BlockVector3 origin, Placement placement, ClipboardOps.Options options)
             throws Exception {
-        Edits.check(Selections.read(ctx).equals(expected));
+        Edits.check(expected.sameSelection(Selections.read(ctx)));
         var holder = new ClipboardHolder(load(ctx, file));
         var request = new ClipboardOps.Request(ClipboardOps.Mode.PASTE, origin, placement, options, null);
         try (var edit = ctx.open()) {
             return ClipboardOps.prepare(ctx, edit, holder, request, (current, writer) -> {
-                Edits.check(Selections.read(current).equals(expected));
+                Edits.check(expected.sameSelection(Selections.read(current)));
                 check(current, file);
             });
         }
@@ -188,7 +189,8 @@ public final class BlueprintLibrary {
             if (block.getNbtReference() != null) {
                 tiles++;
             }
-            if (!block.getBlockType().getMaterial().isAir() && ++nonAir <= MODEL_LIMIT) {
+            if (!block.getBlockType().getMaterial().isAir() && block.getBlockType() != BlockTypes.STRUCTURE_VOID
+                    && ++nonAir <= MODEL_LIMIT) {
                 samples.add(new Voxel(point, block.toImmutableState().getAsString()));
             }
         }

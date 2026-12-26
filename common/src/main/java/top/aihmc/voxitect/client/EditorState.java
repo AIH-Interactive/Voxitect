@@ -25,7 +25,8 @@ final class EditorState {
         INSPECT("取点", "grid"), HAND("查看", "hand"),
         SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
         MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
-        CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library");
+        CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library"),
+        SHAPE("复合选区", "magic");
 
         final String label;
         final String icon;
@@ -50,6 +51,7 @@ final class EditorState {
     final Deque<Edits.Result> recent = new ArrayDeque<>();
     String pickedSource;
     final ClipDraft clip = new ClipDraft(this);
+    final ShapeDraft shape = new ShapeDraft(this);
     private long started;
     Box frameDraft;
     private Box dragStart;
@@ -173,6 +175,8 @@ final class EditorState {
         }
         if (tool == Tool.INSPECT) {
             pick(point);
+        } else if (tool == Tool.SHAPE) {
+            shape.point(point, start);
         } else if (tool == Tool.LIBRARY && file.active()) {
             file.drag(point.add(0, 1, 0));
         } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
@@ -209,7 +213,9 @@ final class EditorState {
     }
 
     void releasePoint() {
-        if (!busy() && file.active() && file.landing != null) {
+        if (!busy() && tool == Tool.SHAPE) {
+            shape.release();
+        } else if (!busy() && file.active() && file.landing != null) {
             file.preview();
         } else if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
             clip.preview();
@@ -292,7 +298,7 @@ final class EditorState {
         });
     }
 
-    private long elapsed() {
+    long elapsed() {
         return (System.nanoTime() - started) / 1_000_000;
     }
 
@@ -329,10 +335,14 @@ final class EditorState {
     }
 
     boolean hasDraft() {
-        return draft != null || frameDraft != null || preview != null;
+        return draft != null || frameDraft != null || preview != null || shape.pending != null;
     }
 
     String draftLabel() {
+        if (shape.pending != null) {
+            int count = shape.pending.cells().members().size();
+            return count == 0 ? "清除选区" : "复合选区 · " + count + " 格";
+        }
         if (preview != null) {
             return preview.name() + " · " + preview.changes() + " 格";
         }
@@ -348,7 +358,9 @@ final class EditorState {
         if (!canConfirm()) {
             return;
         }
-        if (preview != null) {
+        if (shape.pending != null) {
+            shape.confirm();
+        } else if (preview != null) {
             long id = preview.id();
             status = "正在提交 " + preview.name();
             preview = null;
@@ -382,13 +394,15 @@ final class EditorState {
         if (gizmo.cancel()) {
             return true;
         }
-        if (busy() || !hasDraft() && !file.active() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
+        if (busy() || !hasDraft() && !file.active() && shape.points.isEmpty()
+                && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
         }
         if (tool == Tool.CLIPBOARD) {
             clip.landing = null;
         }
         file.clear();
+        shape.clear();
         invalidateEdit();
         error = null;
         draft = null;

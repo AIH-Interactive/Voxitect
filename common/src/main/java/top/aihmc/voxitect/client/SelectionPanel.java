@@ -93,7 +93,8 @@ final class SelectionPanel {
         if (editor.frameDraft != null) {
             PanelWidgets.keyValueRow("选区状态", "草稿 (确认仅更新选区)", PanelWidgets.COL_SELECTION);
         } else if (nonCuboid) {
-            PanelWidgets.keyValueRow("选区状态", "非长方体 (仅只读分析)", PanelWidgets.COL_WARNING);
+            String kind = snap.cells() != null ? "复合选区 (禁止矩形调整)" : "非长方体 (仅只读分析)";
+            PanelWidgets.keyValueRow("选区状态", kind, PanelWidgets.COL_WARNING);
         } else if (hasCompleted) {
             PanelWidgets.keyValueRow("选区状态", "长方体选区", PanelWidgets.COL_SUCCESS);
         } else if (snap != null && snap.partial() != null) {
@@ -106,8 +107,13 @@ final class SelectionPanel {
             PanelWidgets.keyValueRow("端点 1", PanelWidgets.formatPoint(box.first()), PanelWidgets.COL_TEXT_PRIMARY);
             PanelWidgets.keyValueRow("端点 2", PanelWidgets.formatPoint(box.second()), PanelWidgets.COL_TEXT_PRIMARY);
             PanelWidgets.keyValueRow("尺寸", PanelWidgets.formatSize(box.size()), PanelWidgets.COL_TEXT_PRIMARY);
-            long volume = nonCuboid && snap.info() != null ? snap.info().selectedVolume() : box.volume();
-            PanelWidgets.keyValueRow("体积", PanelWidgets.formatVolume(volume), PanelWidgets.COL_SELECTION);
+            if (nonCuboid && snap.cells() != null) {
+                PanelWidgets.keyValueRow("复合选区成员", PanelWidgets.formatVolume(snap.cells().members().size()),
+                        PanelWidgets.COL_SELECTION);
+            } else {
+                long volume = nonCuboid && snap.info() != null ? snap.info().selectedVolume() : box.volume();
+                PanelWidgets.keyValueRow("体积", PanelWidgets.formatVolume(volume), PanelWidgets.COL_SELECTION);
+            }
         } else if (snap != null && snap.partial() != null) {
             PanelWidgets.keyValueRow("部分点", PanelWidgets.formatPoint(snap.partial()), PanelWidgets.COL_WARNING);
         }

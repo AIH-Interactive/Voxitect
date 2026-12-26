@@ -15,7 +15,16 @@ import java.util.TreeMap;
 public final class Selections {
     public static final int MAX_CELLS = 262_144;
 
-    public record Snapshot(EditContext.Info info, Box bounds, BlockVector3 partial, boolean cuboid) {}
+    public record Snapshot(EditContext.Info info, Box bounds, BlockVector3 partial, boolean cuboid, Cells cells) {
+        public Snapshot(EditContext.Info info, Box bounds, BlockVector3 partial, boolean cuboid) {
+            this(info, bounds, partial, cuboid, null);
+        }
+
+        boolean sameSelection(Snapshot other) {
+            return equals(other) || bounds == null && partial == null && other.bounds == null && other.partial == null
+                    && info.dimension().equals(other.info.dimension());
+        }
+    }
 
     public record Row(String id, int count) {}
 
@@ -45,7 +54,10 @@ public final class Selections {
             if (region instanceof CuboidRegion cube) {
                 return new Snapshot(info, new Box(cube.getPos1(), cube.getPos2()), null, true);
             }
-            return new Snapshot(info, new Box(region.getMinimumPoint(), region.getMaximumPoint()), null, false);
+            var bounds = new Box(region.getMinimumPoint(), region.getMaximumPoint());
+            Cells cells = region instanceof CellRegion exact ? exact.cells()
+                    : bounds.volume() <= MAX_CELLS ? Cells.of(region) : null;
+            return new Snapshot(info, bounds, null, false, cells);
         }
         var selector = session.getRegionSelector(ctx.world());
         if (selector instanceof CuboidRegionSelector cube) {

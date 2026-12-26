@@ -8,11 +8,13 @@ import com.sk89q.worldedit.extent.clipboard.BlockArrayClipboard;
 import com.sk89q.worldedit.function.operation.ForwardExtentCopy;
 import com.sk89q.worldedit.function.operation.Operations;
 import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import com.sk89q.worldedit.world.block.BlockTypes;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -43,13 +45,29 @@ public final class ClipboardOps {
         if (origin != null) {
             Box.checkCoordinates(origin);
         }
-        var clip = new BlockArrayClipboard(region);
+        var clip = region instanceof CuboidRegion ? new BlockArrayClipboard(region) : new SparseClipboard(region);
         clip.setOrigin(origin == null ? region.getMinimumPoint() : origin);
         var copy = new ForwardExtentCopy(edit, region, clip, region.getMinimumPoint());
         copy.setCopyingEntities(options.entities);
         copy.setCopyingBiomes(options.biomes);
         Operations.complete(copy);
         return new ClipboardHolder(clip);
+    }
+
+    // Sponge serializes the entire bounding cuboid. Preserve excluded positions during export.
+    private static final class SparseClipboard extends BlockArrayClipboard {
+        private final Region selected;
+
+        SparseClipboard(Region region) {
+            super(region);
+            selected = getRegion();
+        }
+
+        @Override
+        public BaseBlock getFullBlock(BlockVector3 point) {
+            return selected.contains(point) ? super.getFullBlock(point)
+                    : BlockTypes.STRUCTURE_VOID.getDefaultState().toBaseBlock();
+        }
     }
 
     public static Info copy(EditContext ctx, Selections.Snapshot selection, BlockVector3 origin, Options options)
@@ -104,7 +122,7 @@ public final class ClipboardOps {
                 return prepare(ctx, edit, original, request, (current, writer) -> {
                     Edits.check(current.session().getClipboard() == original && original.getTransform() == transform
                             && origin.equals(original.getClipboard().getOrigin()));
-                    Edits.check(Selections.read(current).equals(selection));
+                    Edits.check(selection.sameSelection(Selections.read(current)));
                 });
             }
             var region = Selections.require(ctx, selection);

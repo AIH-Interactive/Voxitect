@@ -65,6 +65,7 @@ final class WorldPanel {
     private final MaterialPanel materialPanel = new MaterialPanel();
     private final ClipboardPanel clipboardPanel = new ClipboardPanel();
     private final LibraryPanel libraryPanel = new LibraryPanel();
+    private final ShapePanel shapePanel = new ShapePanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -180,9 +181,11 @@ final class WorldPanel {
                             editor.history(true);
                         }
                         ImGui.separator();
-                        String confirmTitle = editor.preview != null
+                        String confirmTitle = editor.shape.pending != null
+                                ? (editor.shape.pending.cells().members().isEmpty() ? "确认清除选区" : "确认复合选区")
+                                : (editor.preview != null
                                 ? "确认写入 (" + editor.preview.name() + ")"
-                                : (editor.frameDraft != null ? "确认选框" : "确认参考点");
+                                : (editor.frameDraft != null ? "确认选框" : "确认参考点"));
                         if (ImGui.menuItem(confirmTitle, "Enter", false, editor.canConfirm())) {
                             editor.confirm();
                         }
@@ -204,6 +207,9 @@ final class WorldPanel {
                         }
                         if (ImGui.menuItem("平移选框工具", "", editor.tool == EditorState.Tool.SHIFT, !busy)) {
                             editor.select(EditorState.Tool.SHIFT);
+                        }
+                        if (ImGui.menuItem("复合选区工具", "", editor.tool == EditorState.Tool.SHAPE, !busy)) {
+                            editor.select(EditorState.Tool.SHAPE);
                         }
                         if (ImGui.menuItem("分析选区方块", "", false, canAnalyze)) {
                             analyzeSelection(editor);
@@ -452,6 +458,7 @@ final class WorldPanel {
     private void drawToolInspector(EditorState editor, ImGuiRenderer renderer, boolean compact) {
         switch (editor.tool) {
             case SELECT, SHIFT -> selectionPanel.draw(editor, renderer, compact);
+            case SHAPE -> shapePanel.draw(editor, renderer, compact);
             case MATERIAL -> materialPanel.draw(editor, renderer, compact);
             case CLIPBOARD -> clipboardPanel.draw(editor, renderer, compact);
             case LIBRARY -> libraryPanel.drawInspector(editor, renderer, compact);
@@ -483,6 +490,7 @@ final class WorldPanel {
             case HAND -> "查看: 左键拖动平移视角，右键拖动独立旋转视角";
             case SELECT -> "框选: 左键点击或拖动选择长方体两角点";
             case SHIFT -> "平移选框: 左键拖动仅平移选区边界";
+            case SHAPE -> "复合选区: 魔棒、几何、多边形、手绘、套索与筛选";
             case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
             case CLIPBOARD -> "剪贴板: 复制/剪切/移动/副本/粘贴，左键点击方块顶面定落点";
             case LIBRARY -> "蓝图库: 浏览、预览并保存/转换 WorldEdit 蓝图";
@@ -665,7 +673,13 @@ final class WorldPanel {
                 String okTip;
                 String cancelTip;
                 int labelColor;
-                if (editor.preview != null) {
+                if (editor.shape.pending != null) {
+                    boolean empty = editor.shape.pending.cells().members().isEmpty();
+                    suffix = compact ? "" : (empty ? " · 确认将清除选区" : " · 仅更新选区，不改方块");
+                    okTip = empty ? "确认清除当前选区 (Enter)" : "确认更新复合选区 (Enter)";
+                    cancelTip = "取消预览 (Esc)";
+                    labelColor = empty ? PanelWidgets.COL_WARNING : PanelWidgets.COL_SELECTION;
+                } else if (editor.preview != null) {
                     suffix = compact ? "" : " · 将写入世界";
                     okTip = "确认写入世界 (Enter)";
                     cancelTip = "取消预览 (Esc)";

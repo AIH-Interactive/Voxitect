@@ -31,6 +31,7 @@ import top.aihmc.voxitect.world.EditContext;
 import top.aihmc.voxitect.world.Selections;
 import top.aihmc.voxitect.world.LibraryCheck;
 import top.aihmc.voxitect.world.PlacementCheck;
+import top.aihmc.voxitect.world.ShapeCheck;
 import top.aihmc.voxitect.world.MaterialCheck;
 
 import java.io.IOException;
@@ -47,7 +48,8 @@ public final class GraphicsCheck implements ClientModInitializer {
         GRID, FILTER, CHOOSE, PICKED, PREVIEW, COMMITTED, FINISH,
         TILES, DETAIL, ORBIT, MAGNIFY, DETAIL_END, FOLDERS, HOUSES, LOFT, NESTED, HOTBAR, HUD_RETURN,
         PLACE_BUTTON, SET_TRANSFORM, LAND, ROTATE_FILE, MIRROR_FILE, GHOST, WRITE_FILE, BEFORE_UNDO, UNDONE,
-        HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE
+        HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE,
+        SHAPE, WAND, MEMBERS
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -138,6 +140,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                             player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GOLD_BLOCK));
                         }
                         case "selection" -> SelectionCheck.run(context);
+                        case "shape" -> ShapeCheck.run(context);
                         case "library" -> LibraryCheck.run(context);
                         case "placement", "gizmo" -> PlacementCheck.setup(context);
                         case "palette" -> PaletteCheck.checkServer(context);
@@ -196,16 +199,41 @@ public final class GraphicsCheck implements ClientModInitializer {
                         case "material", "palette" -> 242;
                         case "clipboard" -> 318;
                         case "library", "placement" -> 356;
+                        case "shape" -> 394;
                         default -> 168;
                     };
                     click(client, 24, toolY);
                     step = switch (STORY) {
                         case "library", "placement" -> Step.TILES;
                         case "gizmo" -> Step.HANDLES;
+                        case "shape" -> Step.SHAPE;
                         default -> Step.CAPTURE;
                     };
                 }
                 waitTicks = 8;
+            }
+            case SHAPE -> {
+                EditorProbe.shape(client, false);
+                key(client, InputConstants.KEY_B, 'b');
+                move(client, 640, 360);
+                step = Step.WAND;
+                waitTicks = 8;
+            }
+            case WAND -> {
+                operation = screenshot(client, "concave");
+                click(client, 640, 360);
+                step = Step.MEMBERS;
+                waitTicks = 10;
+            }
+            case MEMBERS -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                EditorProbe.shape(client, true);
+                operation = screenshot(client, "wand");
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.CAPTURE;
+                waitTicks = 10;
             }
             case HANDLES -> {
                 GizmoProbe.start(client, "OpenGL".equals(System.getProperty("voxitect.test.backend")));
