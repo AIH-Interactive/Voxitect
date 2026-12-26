@@ -2,6 +2,7 @@ package top.aihmc.voxitect.fabric;
 
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
+import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -12,6 +13,9 @@ public final class VoxitectMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        PayloadTypeRegistry.serverboundPlay().register(BridgePayload.TYPE, BridgePayload.CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(BridgePayload.TYPE, BridgePayload.CODEC);
+        FabricHost.register();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             var engine = FabricLoader.getInstance().getModContainer("worldedit");
             LOGGER.info("Voxitect server={} WorldEdit={}", server.isDedicatedServer() ? "dedicated" : "integrated",

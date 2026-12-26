@@ -1,0 +1,5 @@
+dependencies {
+    api project(':protocol')
+    compileOnly('maven.modrinth:worldedit:DfjpjdP5') { transitive = false }
+    testImplementation('maven.modrinth:worldedit:DfjpjdP5') { transitive = false }
+}

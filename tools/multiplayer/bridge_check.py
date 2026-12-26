@@ -48,6 +48,57 @@ def read_int(stream):
     raise ValueError("Invalid packet length")
 
 
+CHANNEL = "voxitect:bridge"
+
+
+def wire_text(s):
+    data = s.encode()
+    return struct.pack(">H", len(data)) + data
+
+
+def read_text(stream):
+    return stream.read(struct.unpack(">H", stream.read(2))[0]).decode()
+
+
+def packet(op, request, session=0, revision=0, fields=None, data=b""):
+    fields = fields or {}
+    header = struct.pack(">4sBBBqqqB", b"VXMP", 1, 0, op, request, session, revision, len(fields))
+    attrs = b"".join(wire_text(k) + wire_text(v) for k, v in fields.items())
+    return string(CHANNEL) + header + attrs + struct.pack(">H", len(data)) + data
+
+
+def response(player, expected):
+    body = player.poll(lambda kind, body: kind == 0x17 and body.startswith(string(CHANNEL)))
+    stream = io.BytesIO(body[len(string(CHANNEL)):])
+    magic, major, minor, op, request, session, revision, count = struct.unpack(">4sBBBqqqB", stream.read(32))
+    fields = {read_text(stream): read_text(stream) for _ in range(count)}
+    data = stream.read(struct.unpack(">H", stream.read(2))[0])
+    if (magic, major, op) != (b"VXMP", 1, expected) or stream.read():
+        raise AssertionError((major, minor, op, request, fields))
+    return session, revision, fields, data
+
+
+def handshake(player, platform):
+    player.send(0x0d, string("minecraft:register") + CHANNEL.encode())
+    response(player, 1)
+    wrong = bytearray(packet(2, 1))
+    wrong[len(string(CHANNEL)) + 4] = 255
+    player.send(0x0d, wrong)
+    _, _, rejected, _ = response(player, 6)
+    assert "协议版本" in rejected["status"]
+    player.send(0x0d, packet(2, 1))
+    session, revision, fields, _ = response(player, 3)
+    assert session and fields["server"] == platform
+    assert int(fields["minY"]) < int(fields["maxY"]) and int(fields["frame"]) == 24576
+    player.send(0x0d, packet(4, 2, session, revision))
+    _, revision, fields, _ = response(player, 7)
+    assert "region.set" in fields["grants"].split(","), fields
+    player.send(0x0d, packet(4, 3, 0, revision))
+    response(player, 6)
+    print("BRIDGE_HANDSHAKE PASS", platform, fields["engine"], flush=True)
+    return session, revision
+
+
 class Player:
     def __init__(self, port, name=PLAYER):
         self.sock = socket.create_connection(("127.0.0.1", port), timeout=30)
@@ -104,6 +155,7 @@ def inspect(player, platform, engine):
         if part.encode() not in message:
             raise AssertionError((part, message))
     print("ACTOR_CHECK PASS", platform, engine, PLAYER_ID, flush=True)
+    handshake(player, platform)
 
 
 def prepare(platform, engine, port):
@@ -116,7 +168,9 @@ def prepare(platform, engine, port):
     bundle, = (ROOT / "bridge/build/libs").glob("voxitect-bridge-*.jar")
     print("Bridge SHA256", hashlib.sha256(bundle.read_bytes()).hexdigest(), flush=True)
     shutil.copy2(bundle, plugins / "VoxitectBridge.jar")
-    shutil.copy2(CACHE / ("DfjpjdP5.jar" if engine == "WorldEdit" else "CyUQUWfI.jar"), plugins / f"{engine}.jar")
+    if engine != "None":
+        engine_jar = "DfjpjdP5.jar" if engine == "WorldEdit" else "CyUQUWfI.jar"
+        shutil.copy2(CACHE / engine_jar, plugins / f"{engine}.jar")
     if platform == "Paper":
         server = CACHE / "paper-1.20.1.jar"
         original = LAB / "buildtools-1.20.1/work/minecraft_server.1.20.1.jar"
@@ -142,7 +196,7 @@ def prepare(platform, engine, port):
 
 
 def run(platform, engine):
-    if platform not in ("Spigot", "Paper") or engine not in ("WorldEdit", "FastAsyncWorldEdit"):
+    if platform not in ("Spigot", "Paper") or engine not in ("WorldEdit", "FastAsyncWorldEdit", "None"):
         raise ValueError("Specify Spigot/Paper and WorldEdit/FastAsyncWorldEdit")
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
@@ -168,7 +222,28 @@ def run(platform, engine):
                 raise RuntimeError("Server unavailable")
             player = Player(port)
             try:
-                inspect(player, platform, engine)
+                if engine == "None":
+                    player.poll(lambda kind, _: kind == 0x3c)
+                    player.send(0x0d, string("minecraft:register") + CHANNEL.encode())
+                    player.send(0x0d, packet(2, 1))
+                    _, _, fields, _ = response(player, 6)
+                    assert "Install WorldEdit" in fields["status"], fields
+                    print("MISSING_ENGINE PASS", flush=True)
+                else:
+                    inspect(player, platform, engine)
+                    observer = Player(port, "VoxitectGuest")
+                    try:
+                        observer.poll(lambda kind, _: kind == 0x3c)
+                        observer.send(0x0d, string("minecraft:register") + CHANNEL.encode())
+                        response(observer, 1)
+                        observer.send(0x0d, packet(2, 1))
+                        _, _, fields, _ = response(observer, 3)
+                        grants = set(fields["grants"].split(","))
+                        assert "use" in grants and not grants.intersection(
+                            {"region.set", "admin", "blueprint.publish", "brush.expression"}), grants
+                        print("GUEST_PERMISSIONS PASS", sorted(grants), flush=True)
+                    finally:
+                        observer.close()
             finally:
                 player.close()
         finally:

@@ -24,6 +24,7 @@ import top.aihmc.voxitect.client.EditorView;
 import top.aihmc.voxitect.client.ImGuiRenderer;
 import top.aihmc.voxitect.client.NativeBundle;
 import top.aihmc.voxitect.client.VoxitectScreen;
+import top.aihmc.voxitect.client.RemoteScreen;
 
 import java.io.IOException;
 
@@ -31,9 +32,13 @@ public final class VoxitectClient implements ClientModInitializer {
     private static final Logger LOGGER = LoggerFactory.getLogger(VoxitectClient.class);
     private static final RenderStateDataKey<EditorView.Layer> PREVIEW = RenderStateDataKey.create();
     private ImGuiRenderer renderer;
+    private final RemoteLink remote = new RemoteLink();
 
     @Override
     public void onInitializeClient() {
+        remote.register((client, editor) -> {
+            if (initRenderer(client)) client.gui.setScreen(new RemoteScreen(renderer, editor));
+        });
         KeyMapping open = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.voxitect.open", InputConstants.KEY_Y, KeyMapping.Category.MISC));
         // Vanilla targets the player's line of sight. Only show the viewport hit while editing.
@@ -54,6 +59,7 @@ public final class VoxitectClient implements ClientModInitializer {
         hideInEditor(VanillaHudElements.SPECTATOR_MENU);
         hideInEditor(VanillaHudElements.SPECTATOR_TOOLTIP);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
+            remote.tick(client);
             while (open.consumeClick()) {
                 if (client.gui.screen() == null && client.player != null) {
                     openEditor(client);
@@ -89,7 +95,7 @@ public final class VoxitectClient implements ClientModInitializer {
 
     private void openEditor(Minecraft client) {
         if (!client.hasSingleplayerServer() || client.isMultiplayerServer()) {
-            client.player.sendOverlayMessage(Component.translatable("voxitect.singleplayer_only"));
+            remote.open(client);
             return;
         }
         var loader = FabricLoader.getInstance();
@@ -104,7 +110,12 @@ public final class VoxitectClient implements ClientModInitializer {
             client.gui.hud.getChat().addClientSystemMessage(Component.translatable("voxitect.incompatible_worldedit"));
             return;
         }
+        if (initRenderer(client)) LocalEditor.open(client, renderer);
+    }
+
+    private boolean initRenderer(Minecraft client) {
         if (renderer == null) {
+            var loader = FabricLoader.getInstance();
             try {
                 var font = NativeBundle.prepare(loader.getGameDir().resolve(".fabric/voxitect"));
                 LOGGER.info("Voxitect native platform {}", NativeBundle.platform());
@@ -113,10 +124,10 @@ public final class VoxitectClient implements ClientModInitializer {
                 LOGGER.error("Cannot initialize Voxitect native UI", unavailable);
                 client.gui.hud.getChat().addClientSystemMessage(
                         Component.translatable("voxitect.native_unavailable", unavailable.getMessage()));
-                return;
+                return false;
             }
         }
-        LocalEditor.open(client, renderer);
+        return true;
     }
 
     // Class verification of the actual editor is deferred until the optional mod has been checked.

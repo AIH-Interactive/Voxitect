@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M2
+
+- PASS 协议、权限和包检查，26.4.1 Fabric + WE 无本地 WE 客户端按 Y 进入远程编辑器，专用服零 native。1.20.1 Paper + WE、Spigot + WE/FAWE 握手，Spigot 缺引擎、普通访客、错误协议及旧会话拒绝通过。
+- 变更范围为 settings.gradle bridge/build.gradle bridge/src fabric/build.gradle fabric/src service/src service/build.gradle tools/multiplayer/bridge_check.py。日志在 build.log、bridge/build.log 和 build/multiplayer/。截图 build/clientTest/handshake/OpenGL/handshake.png。真实代理转服 MANUAL/PENDING。下一步 M3 处理本人选区、预览确认、历史和 Gizmo。
+- Git 分支 main。本条随 M2 提交，按更新后的用户要求先本地提交，全部完成后整理再统一推送，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M1
 
 - PASS 协议、Bridge 单测和双端包检查，26.4.1 无 WE 真实客户端连接无 WE 的专用服并解析多人界面；服务端类、动态库日志及目录未发现 UI 加载或 native 提取。

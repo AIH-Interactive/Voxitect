@@ -8,6 +8,7 @@ evaluationDependsOn(':common')
 
 dependencies {
     implementation project(':common')
+    implementation project(':service')
     implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
     include("io.github.spair:imgui-java-binding:${imgui_version}") { transitive = false }
 }
@@ -34,6 +35,7 @@ processResources {
 jar {
     from project(':common').sourceSets.main.output
     from project(':protocol').sourceSets.main.output
+    from project(':service').sourceSets.main.output
     from rootProject.file('LICENSE')
 }
 

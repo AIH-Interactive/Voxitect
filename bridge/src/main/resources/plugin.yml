@@ -10,5 +10,26 @@ commands:
     permission: voxitect.use
 permissions:
   voxitect.use:
-    description: Access the Voxitect editor with the player's existing WorldEdit permissions
     default: true
+  voxitect.admin:
+    default: op
+  voxitect.blueprint.list:
+    default: true
+  voxitect.blueprint.read:
+    default: true
+  voxitect.blueprint.save:
+    default: true
+  voxitect.blueprint.delete:
+    default: true
+  voxitect.blueprint.upload:
+    default: op
+  voxitect.blueprint.download:
+    default: op
+  voxitect.blueprint.publish:
+    default: op
+  voxitect.brush.expression:
+    default: op
+  voxitect.fluid.simulate:
+    default: op
+  voxitect.history.reverse:
+    default: op
