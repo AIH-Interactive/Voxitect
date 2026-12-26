@@ -11,6 +11,7 @@ repositories {
 }
 
 dependencies {
+    implementation project(':protocol')
     compileOnly('org.spigotmc:spigot-api:1.20.1-R0.1-SNAPSHOT') { transitive = false }
     compileOnly('maven.modrinth:worldedit:DfjpjdP5') { transitive = false }
 }
@@ -21,5 +22,34 @@ processResources {
 }
 
 jar {
+    from project(':protocol').sourceSets.main.output
     from rootProject.file('LICENSE')
 }
+
+def verifyBridge = tasks.register('verifyBridge') {
+    group = 'verification'
+    def archive = tasks.jar.archiveFile
+    inputs.file(archive)
+    doLast {
+        new java.util.zip.ZipFile(archive.get().asFile).withCloseable { zip ->
+            assert zip.getEntry('plugin.yml')
+            assert zip.getEntry('top/aihmc/voxitect/bridge/VoxitectBridge.class')
+            assert zip.getEntry('top/aihmc/voxitect/protocol/Message.class')
+            zip.entries().each { entry ->
+                assert !entry.name.endsWith('.jar') && !(entry.name =~ /\.(dll|so|dylib)$/)
+                if (entry.name.endsWith('.class')) {
+                    assert entry.name.startsWith('top/aihmc/voxitect/') : entry.name
+                    assert !entry.name.contains('/client/') : entry.name
+                    def input = new DataInputStream(zip.getInputStream(entry))
+                    input.withCloseable {
+                        it.skipNBytes(6)
+                        assert it.readUnsignedShort() <= 61 : entry.name
+                    }
+                }
+            }
+        }
+        logger.lifecycle('Verified standalone Bridge for Java 17 without client or bundled provider code')
+    }
+}
+
+check.dependsOn verifyBridge

@@ -6,4 +6,4 @@ pluginManagement {
     }
 }
 rootProject.name = 'voxitect'
-include 'common', 'fabric', 'bridge'
+include 'protocol', 'common', 'fabric', 'bridge'

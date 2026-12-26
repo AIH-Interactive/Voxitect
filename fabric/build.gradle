@@ -33,6 +33,7 @@ processResources {
 
 jar {
     from project(':common').sourceSets.main.output
+    from project(':protocol').sourceSets.main.output
     from rootProject.file('LICENSE')
 }
 
@@ -50,14 +51,17 @@ def verifyPackage = tasks.register('verifyPackage') {
         }
         new ZipFile(archive.get().asFile).withCloseable { zip ->
             def metadata = new JsonSlurper().parse(zip.getInputStream(zip.getEntry('fabric.mod.json')))
-            assert metadata.environment == 'client'
+            assert metadata.environment == '*'
             assert !metadata.depends.containsKey('worldedit')
             assert metadata.suggests.worldedit
             assert zip.getEntry('voxitect.mixins.json') != null
-            assert metadata.entrypoints.keySet() == ['client'] as Set
-            metadata.entrypoints.client.each { name ->
+            assert metadata.entrypoints.keySet() == ['main', 'client'] as Set
+            metadata.entrypoints.values().flatten().each { name ->
                 assert zip.getEntry(name.replace('.', '/') + '.class') != null
             }
+            def mixins = new JsonSlurper().parse(zip.getInputStream(zip.getEntry('voxitect.mixins.json')))
+            assert !mixins.mixins && !mixins.server && mixins.client
+            assert zip.getEntry('top/aihmc/voxitect/protocol/Message.class')
             def names = zip.entries()*.name
             assert !names.any { it =~ /(?i)axiom|^refs\/|\/voxitect\/check\/|^org\/lwjgl\// }
             assert !names.any { it.startsWith('assets/vxcheck/') || it.contains('/voxitect/world/MaterialCheck') }
@@ -80,7 +84,7 @@ def verifyPackage = tasks.register('verifyPackage') {
                 assert zip.getEntry(path) != null : path
                 assert zip.getInputStream(zip.getEntry(path)).bytes == file.bytes : path
             }
-            logger.lifecycle("Verified client entrypoint, module isolation, native dependencies and {} packaged icons",
+            logger.lifecycle("Verified Fabric client/server entrypoints, client-only Mixins, native resources and {} icons",
                     names.count { it.startsWith('assets/voxitect/textures/gui/icons/') && it.endsWith('.png') })
         }
     }
@@ -104,7 +108,7 @@ configurations {
 
 dependencies {
     clientTestMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-    if (providers.gradleProperty('story').getOrElse('workspace') != 'optional') {
+    if (providers.gradleProperty('story').getOrElse('workspace') != 'optional' && !providers.gradleProperty('serverPort').isPresent()) {
         clientTestMods "maven.modrinth:worldedit:${worldedit_version}"
     }
 }
@@ -129,6 +133,12 @@ def checkMod = tasks.register('clientTestJar', Jar) {
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
         jvmArgs.addAll('-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
         programArgs.addAll('--graphicsBackend', backend.toUpperCase(Locale.ROOT), '--width', '1280', '--height', '720')
+        if (providers.gradleProperty('serverPort').isPresent()) {
+            int port = providers.gradleProperty('serverPort').get().toInteger()
+            assert port in 1..65535
+            programArgs.addAll('--quickPlayMultiplayer', "127.0.0.1:${port}".toString(), '--username', 'VoxitectCheck')
+            jvmArgs.add('-Dvoxitect.test.remote=true')
+        }
         doFirst {
             def options = runDir.file('options.txt').get().asFile
             options.parentFile.mkdirs()

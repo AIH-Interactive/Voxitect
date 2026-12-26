@@ -33,6 +33,10 @@ public final class NativeCheck implements ClientModInitializer {
 
     @Override
     public void onInitializeClient() {
+        if (Boolean.getBoolean("voxitect.test.remote")) {
+            RemoteCheck.start();
+            return;
+        }
         if (!"optional".equals(System.getProperty("voxitect.test.story"))) {
             new GraphicsCheck().onInitializeClient();
             return;

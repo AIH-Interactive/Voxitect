@@ -3,13 +3,14 @@
   "id": "voxitect",
   "version": "${version}",
   "name": "Voxitect",
-  "description": "Visual WorldEdit tools for single-player Minecraft.",
+  "description": "Visual WorldEdit tools for Minecraft with an optional multiplayer endpoint.",
   "authors": ["AI Hobbyist MC"],
   "contact": { "homepage": "https://github.com/aih-mc" },
   "license": "GPL-3.0-only",
-  "environment": "client",
+  "environment": "*",
   "mixins": ["voxitect.mixins.json"],
   "entrypoints": {
+    "main": ["top.aihmc.voxitect.fabric.VoxitectMod"],
     "client": ["top.aihmc.voxitect.fabric.VoxitectClient"]
   },
   "depends": {

@@ -1,0 +1,303 @@
+package top.aihmc.voxitect.client;
+
+import imgui.ImGui;
+import imgui.ImGuiViewport;
+import imgui.flag.ImGuiCol;
+import imgui.flag.ImGuiCond;
+import imgui.flag.ImGuiStyleVar;
+import imgui.flag.ImGuiWindowFlags;
+
+/** Remote editor chrome and inspector panel. Independent of WorldEdit classes. */
+final class RemotePanel {
+    private static final String INSPECTOR_ID = "远程信息##voxitect_remote_inspector";
+    private static final String STATUS_ID = "##voxitect_remote_status";
+
+    private static final int CHROME_FLAGS =
+            ImGuiWindowFlags.NoTitleBar
+                    | ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoMove
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings
+                    | ImGuiWindowFlags.NoScrollbar
+                    | ImGuiWindowFlags.NoScrollWithMouse;
+
+    private static final int INSPECTOR_FLAGS =
+            ImGuiWindowFlags.NoTitleBar
+                    | ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoMove
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings;
+
+    private static final float STATUS_H = 26f;
+
+    // D0 dark theme palette
+    private static final int COL_MENU_BAR = rgba(0x14, 0x16, 0x1B, 0xF5);
+    private static final int COL_PANEL_BG = rgba(0x1F, 0x22, 0x29, 0xEE);
+    private static final int COL_RAISED_BG = rgba(0x27, 0x2B, 0x33, 0xFF);
+    private static final int COL_HOVER_BG = rgba(0x2F, 0x35, 0x41, 0xFF);
+    private static final int COL_INPUT_BG = rgba(0x13, 0x15, 0x1A, 0xFF);
+    private static final int COL_BORDER = rgba(0x32, 0x37, 0x42, 0xFF);
+    private static final int COL_DIVIDER = rgba(0x2A, 0x2F, 0x3A, 0xFF);
+    private static final int COL_POPUP_BG = rgba(0x18, 0x1A, 0x1F, 0xF8);
+
+    private static final int COL_TEXT_PRIMARY = rgba(0xE6, 0xE9, 0xEF, 0xFF);
+    private static final int COL_TEXT_SECONDARY = rgba(0x9B, 0xA3, 0xB4, 0xFF);
+    private static final int COL_TEXT_MUTED = rgba(0x6B, 0x72, 0x80, 0xFF);
+
+    private static final int COL_ACCENT = rgba(0x3B, 0x82, 0xF6, 0xFF);
+    private static final int COL_ACCENT_SOFT = rgba(0x3B, 0x82, 0xF6, 0x38);
+    private static final int COL_ACCENT_TEXT = rgba(0x93, 0xC5, 0xFD, 0xFF);
+    private static final int COL_SUCCESS = rgba(0x22, 0xC5, 0x5E, 0xFF);
+    private static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
+
+    private boolean inspectorVisible = true;
+
+    RemotePanel() {}
+
+    void draw(RemoteEditor editor, Runnable onOverhead, Runnable onResetCamera, Runnable onClose) {
+        ImGuiViewport vp = ImGui.getMainViewport();
+        float vpX = vp.getPosX();
+        float vpY = vp.getPosY();
+        float vpW = vp.getSizeX();
+        float vpH = vp.getSizeY();
+        if (vpW <= 0f || vpH <= 0f) {
+            return;
+        }
+
+        boolean compact = vpW < 960f || vpH < 540f;
+        pushTheme(compact);
+        try {
+            float menuH = drawMainMenuBar(editor, vpW, compact, onOverhead, onResetCamera, onClose);
+            float bodyY = vpY + menuH;
+            float bodyH = Math.max(80f, vpH - menuH - STATUS_H);
+
+            if (inspectorVisible) {
+                float preferred = compact ? 216f : (vpW <= 1366f ? 252f : 276f);
+                float rightW = Math.min(preferred, Math.max(180f, vpW - 160f));
+                drawInspector(editor, vpX + vpW - rightW, bodyY, rightW, bodyH, compact, onOverhead, onResetCamera);
+            }
+
+            drawStatusBar(editor, vpX, vpY + vpH - STATUS_H, vpW, compact);
+        } finally {
+            popTheme();
+        }
+    }
+
+    private float drawMainMenuBar(
+            RemoteEditor editor,
+            float vpW,
+            boolean compact,
+            Runnable onOverhead,
+            Runnable onResetCamera,
+            Runnable onClose) {
+        float height = 26f;
+        if (ImGui.beginMainMenuBar()) {
+            try {
+                height = ImGui.getWindowHeight();
+                textColored(COL_ACCENT_TEXT, "Voxitect");
+                ImGui.sameLine(0f, 12f);
+
+                if (ImGui.beginMenu("视图")) {
+                    try {
+                        if (ImGui.menuItem("俯视", "B", false, true)) {
+                            onOverhead.run();
+                        }
+                        if (ImGui.menuItem("复位", "Home", false, true)) {
+                            onResetCamera.run();
+                        }
+                        ImGui.separator();
+                        if (ImGui.menuItem("隐藏自己", "", editor.hideSelf, true)) {
+                            editor.hideSelf = !editor.hideSelf;
+                        }
+                        ImGui.separator();
+                        if (ImGui.menuItem("右侧信息面板", "", inspectorVisible, true)) {
+                            inspectorVisible = !inspectorVisible;
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+
+                if (ImGui.menuItem("退出")) {
+                    onClose.run();
+                }
+
+                String serverInfo = compact
+                        ? safe(editor.server) + " · " + safe(editor.engine)
+                        : "服务端: " + safe(editor.server) + " · 引擎: " + safe(editor.engine);
+                float infoW = ImGui.calcTextSizeX(serverInfo);
+                float rightX = vpW - infoW - 12f;
+                if (rightX > ImGui.getCursorPosX() + 12f) {
+                    ImGui.sameLine(rightX);
+                    textColored(COL_TEXT_SECONDARY, serverInfo);
+                }
+            } finally {
+                ImGui.endMainMenuBar();
+            }
+        }
+        return height;
+    }
+
+    private void drawInspector(
+            RemoteEditor editor,
+            float x,
+            float y,
+            float w,
+            float h,
+            boolean compact,
+            Runnable onOverhead,
+            Runnable onResetCamera) {
+        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
+        ImGui.setNextWindowSize(w, h, ImGuiCond.Always);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, compact ? 8f : 10f, compact ? 6f : 8f);
+        try {
+            if (ImGui.begin(INSPECTOR_ID, INSPECTOR_FLAGS)) {
+                textColored(COL_TEXT_SECONDARY, "远程会话");
+                keyValueRow("服务端", safe(editor.server), COL_TEXT_PRIMARY);
+                keyValueRow("维度", safe(editor.dimension), COL_TEXT_PRIMARY);
+                keyValueRow("引擎", safe(editor.engine), COL_TEXT_PRIMARY);
+                String statusText = editor.busy ? "处理中..." : statusText(editor);
+                int statusColor = editor.busy ? COL_WARNING : COL_SUCCESS;
+                keyValueRow("状态", statusText, statusColor);
+
+                ImGui.separator();
+                textColored(COL_TEXT_SECONDARY, "视图");
+                float availW = ImGui.getContentRegionAvailX();
+                float halfW = Math.max(60f, (availW - 4f) * 0.5f);
+                if (ImGui.button(compact ? "俯视##rm_over" : "俯视 (B)##rm_over", halfW, 32f)) {
+                    onOverhead.run();
+                }
+                ImGui.sameLine(0f, 4f);
+                if (ImGui.button(compact ? "复位##rm_reset" : "复位 (Home)##rm_reset", halfW, 32f)) {
+                    onResetCamera.run();
+                }
+                if (toggleButton("隐藏自己##rm_hide", availW, editor.hideSelf)) {
+                    editor.hideSelf = !editor.hideSelf;
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar(2);
+        }
+    }
+
+    private void drawStatusBar(RemoteEditor editor, float x, float y, float w, boolean compact) {
+        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
+        ImGui.setNextWindowSize(w, STATUS_H, ImGuiCond.Always);
+        ImGui.pushStyleColor(ImGuiCol.WindowBg, COL_MENU_BAR);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 10f, 3f);
+        try {
+            if (ImGui.begin(STATUS_ID, CHROME_FLAGS)) {
+                if (editor.busy) {
+                    textColored(COL_WARNING, "处理中...");
+                } else {
+                    textColored(COL_TEXT_PRIMARY, statusText(editor));
+                }
+                ImGui.sameLine(0f, 10f);
+                textColored(COL_TEXT_SECONDARY, "维度: " + safe(editor.dimension));
+
+                String hint = compact ? "B 俯视 · Home 复位 · Esc 退出" : "B 俯视 · Home 复位 · Esc 返回游戏";
+                float hintW = ImGui.calcTextSizeX(hint);
+                float rightX = w - hintW - 12f;
+                if (rightX > ImGui.getCursorPosX() + 16f) {
+                    ImGui.sameLine(rightX);
+                    textColored(COL_TEXT_MUTED, hint);
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar(2);
+            ImGui.popStyleColor();
+        }
+    }
+
+    private static boolean toggleButton(String label, float width, boolean selected) {
+        ImGui.pushStyleColor(ImGuiCol.Button, selected ? COL_ACCENT_SOFT : COL_RAISED_BG);
+        try {
+            return ImGui.button(label, width, 32f);
+        } finally {
+            ImGui.popStyleColor();
+        }
+    }
+
+    private static void keyValueRow(String label, String value, int valueColor) {
+        float startX = ImGui.getCursorPosX();
+        float availW = ImGui.getContentRegionAvailX();
+        float labelW = ImGui.calcTextSizeX(label);
+        float valueW = ImGui.calcTextSizeX(value);
+
+        textColored(COL_TEXT_SECONDARY, label);
+        if (labelW + 8f + valueW <= availW) {
+            ImGui.sameLine(startX + availW - valueW);
+            textColored(valueColor, value);
+        } else {
+            textWrappedColored(valueColor, value);
+        }
+    }
+
+    private static void textColored(int color, String text) {
+        ImGui.pushStyleColor(ImGuiCol.Text, color);
+        try {
+            ImGui.textUnformatted(text == null ? "" : text);
+        } finally {
+            ImGui.popStyleColor();
+        }
+    }
+
+    private static void textWrappedColored(int color, String text) {
+        ImGui.pushStyleColor(ImGuiCol.Text, color);
+        ImGui.pushTextWrapPos(0f);
+        try {
+            ImGui.textUnformatted(text == null ? "" : text);
+        } finally {
+            ImGui.popTextWrapPos();
+            ImGui.popStyleColor();
+        }
+    }
+
+    private static String statusText(RemoteEditor editor) {
+        return editor.status == null || editor.status.isBlank() ? "已连接" : editor.status.trim();
+    }
+
+    private static String safe(String value) {
+        return value == null || value.isBlank() ? "未知" : value.trim();
+    }
+
+    private static void pushTheme(boolean compact) {
+        ImGui.pushStyleColor(ImGuiCol.WindowBg, COL_PANEL_BG);
+        ImGui.pushStyleColor(ImGuiCol.MenuBarBg, COL_MENU_BAR);
+        ImGui.pushStyleColor(ImGuiCol.Border, COL_BORDER);
+        ImGui.pushStyleColor(ImGuiCol.Text, COL_TEXT_PRIMARY);
+        ImGui.pushStyleColor(ImGuiCol.TextDisabled, COL_TEXT_MUTED);
+        ImGui.pushStyleColor(ImGuiCol.Separator, COL_DIVIDER);
+        ImGui.pushStyleColor(ImGuiCol.FrameBg, COL_INPUT_BG);
+        ImGui.pushStyleColor(ImGuiCol.FrameBgHovered, COL_HOVER_BG);
+        ImGui.pushStyleColor(ImGuiCol.FrameBgActive, COL_INPUT_BG);
+        ImGui.pushStyleColor(ImGuiCol.Button, COL_RAISED_BG);
+        ImGui.pushStyleColor(ImGuiCol.ButtonHovered, COL_HOVER_BG);
+        ImGui.pushStyleColor(ImGuiCol.ButtonActive, COL_ACCENT_SOFT);
+        ImGui.pushStyleColor(ImGuiCol.Header, COL_ACCENT_SOFT);
+        ImGui.pushStyleColor(ImGuiCol.HeaderHovered, COL_HOVER_BG);
+        ImGui.pushStyleColor(ImGuiCol.HeaderActive, COL_ACCENT_SOFT);
+        ImGui.pushStyleColor(ImGuiCol.PopupBg, COL_POPUP_BG);
+        ImGui.pushStyleColor(ImGuiCol.CheckMark, COL_ACCENT);
+
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 6f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameRounding, 4f);
+        ImGui.pushStyleVar(ImGuiStyleVar.FramePadding, compact ? 6f : 8f, compact ? 3f : 4f);
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 4f, compact ? 4f : 6f);
+        ImGui.pushStyleVar(ImGuiStyleVar.PopupRounding, 6f);
+    }
+
+    private static void popTheme() {
+        ImGui.popStyleVar(6);
+        ImGui.popStyleColor(17);
+    }
+
+    private static int rgba(int r, int g, int b, int a) {
+        return ((a & 0xFF) << 24) | ((b & 0xFF) << 16) | ((g & 0xFF) << 8) | (r & 0xFF);
+    }
+}

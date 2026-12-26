@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M1
+
+- PASS 协议、Bridge 单测和双端包检查，26.4.1 无 WE 真实客户端连接无 WE 的专用服并解析多人界面；服务端类、动态库日志及目录未发现 UI 加载或 native 提取。
+- 变更范围为 settings.gradle bridge/build.gradle common/build.gradle common/src/main fabric/build.gradle fabric/src/main fabric/src/clientTest protocol/src tools/multiplayer/fabric_check.py。日志在 build.log、bridge/build.log 和 build/multiplayer/。证据为 build/multiplayer/fabric-link-vseia3q5/server-vm.log 和 build/clientTest/link/OpenGL。M0 首次 Spigot+WE 保存等待超时，整次脚本 FAIL，02:33:44 服端日志确认三维度最终均已保存。后续独立测试服使用非同步区块写入。M2 接入实际握手并检查权限。
+- Git 分支 main。本条随 M1 提交，按阶段正常推送并校验 origin/main，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M0
 
 - PASS 1.20.1 同一 Bridge 在 Spigot 3871、Paper 196 分别读取 WE 7.2.20（Java 17）、FAWE 2.11.0（Java 21）本人 Actor 和 24 格选区，2 项单测通过。
