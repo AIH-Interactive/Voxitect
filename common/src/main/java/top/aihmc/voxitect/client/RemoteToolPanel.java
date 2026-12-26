@@ -3,8 +3,10 @@ package top.aihmc.voxitect.client;
 import imgui.ImGui;
 import imgui.flag.ImGuiStyleVar;
 import imgui.type.ImInt;
+import imgui.type.ImString;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Objects;
 import top.aihmc.voxitect.protocol.Tool;
 
 /** Remote advanced tool selector, parameter controls, and guidance. Independent of WorldEdit classes. */
@@ -14,6 +16,8 @@ final class RemoteToolPanel {
 
     private final int[] sliderBuf = new int[1];
     private final ImInt seedBuf = new ImInt();
+    private final ImString formulaBuf = new ImString(512);
+    private String lastSyncedFormula;
 
     RemoteToolPanel() {}
 
@@ -113,7 +117,7 @@ final class RemoteToolPanel {
             return editor.allowed("region.set") || editor.allowed("region.replace");
         }
         return switch (t) {
-            case FILTER, DRAW, LINE, WALLS, PAINT, NOISE, GRADIENT, FLOOD, SCULPT, PATH, SCATTER -> true;
+            case FILTER, DRAW, LINE, WALLS, PAINT, NOISE, GRADIENT, FLOOD, SCULPT, PATH, SCATTER, EXPRESSION -> true;
             default -> false;
         };
     }
@@ -126,7 +130,7 @@ final class RemoteToolPanel {
         if (editor.tools.standardBox()) {
             return editor.allowed("region.replace");
         }
-        return t == Tool.NOISE || t == Tool.GRADIENT;
+        return t == Tool.NOISE || t == Tool.GRADIENT || t == Tool.EXPRESSION;
     }
 
     String primaryBlockLabel(Tool t) {
@@ -134,6 +138,7 @@ final class RemoteToolPanel {
             case FILTER -> "筛选方块 (Alt 取样)";
             case NOISE -> "方块 A (Alt 取样)";
             case GRADIENT -> "起始方块 (Alt 取样)";
+            case EXPRESSION -> "正值方块 (>0, Alt 取样)";
             default -> "目标方块 (Alt 取样)";
         };
     }
@@ -142,6 +147,7 @@ final class RemoteToolPanel {
         return switch (t) {
             case NOISE -> "方块 B (Shift+Alt 取样)";
             case GRADIENT -> "目标方块 (Shift+Alt 取样)";
+            case EXPRESSION -> "负值方块 (<0, Shift+Alt 取样)";
             default -> "替换源方块 (Shift+Alt 取样)";
         };
     }
@@ -155,6 +161,7 @@ final class RemoteToolPanel {
         boolean enabled = !editor.busy && (!editor.hasDraft() || editor.steps > 0 && t.stroke());
 
         boolean hasAny = t.group == Tool.Group.SELECT
+                || t.group == Tool.Group.ADVANCED
                 || hasAbove(t)
                 || hasRadius(t)
                 || hasHeight(t)
@@ -170,6 +177,9 @@ final class RemoteToolPanel {
         }
 
         RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "工具参数");
+        if (t.group == Tool.Group.ADVANCED && editor.box == null) {
+            RemotePanel.textWrappedColored(RemotePanel.COL_WARNING, "请先选择区域，再使用高级工具。");
+        }
         if (!enabled) {
             ImGui.beginDisabled(true);
         }
@@ -206,8 +216,56 @@ final class RemoteToolPanel {
                 tools.above = slider("##rm_above", tools.above, 0, 128, "上延 %d", availW);
             }
 
+            if (t == Tool.EXPRESSION) {
+                if (!Objects.equals(tools.formula, lastSyncedFormula)) {
+                    formulaBuf.set(tools.formula == null ? "" : tools.formula);
+                    lastSyncedFormula = tools.formula;
+                }
+                RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "表达式 (0 跳过)");
+                ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+                try {
+                    ImGui.setNextItemWidth(availW);
+                    if (ImGui.inputText("##rm_formula", formulaBuf)) {
+                        tools.formula = formulaBuf.get();
+                        lastSyncedFormula = tools.formula;
+                    }
+                } finally {
+                    ImGui.popStyleVar();
+                }
+                RemotePanel.textWrappedColored(
+                        RemotePanel.COL_TEXT_MUTED,
+                        "变量: x y z / dx dy dz / d r noise");
+            }
+
             if (hasRadius(t)) {
-                tools.radius = slider("##rm_radius", tools.radius, 0, 32, "半径 %d", availW);
+                int maxRadius = t == Tool.EXPRESSION ? 31 : 32;
+                tools.radius = slider("##rm_radius", tools.radius, 0, maxRadius, "半径 %d", availW);
+            }
+
+            if (t == Tool.EXPRESSION) {
+                tools.scale = slider("##rm_scale", tools.scale, 1, 1024, "缩放 %d", availW);
+            }
+
+            if (t == Tool.FLUID) {
+                if (ImGui.checkbox("岩浆模式##rm_lava", tools.lava)) {
+                    tools.lava = !tools.lava;
+                    if (tools.lava) {
+                        tools.renew = false;
+                    }
+                }
+                tools.fluidSteps = slider("##rm_fsteps", tools.fluidSteps, 1, 64, "步数 %d", availW);
+                tools.reach = slider("##rm_freach", tools.reach, 1, 7, "扩散 %d", availW);
+                if (ImGui.checkbox("放置源头##rm_fsource", tools.source)) {
+                    tools.source = !tools.source;
+                }
+                if (!tools.lava) {
+                    if (ImGui.checkbox("无限水源##rm_frenew", tools.renew)) {
+                        tools.renew = !tools.renew;
+                    }
+                }
+                if (ImGui.checkbox("仅支撑面##rm_fsupport", tools.supported)) {
+                    tools.supported = !tools.supported;
+                }
             }
 
             if (hasHeight(t)) {
@@ -285,7 +343,7 @@ final class RemoteToolPanel {
                 }
             }
 
-            if (t.minimum > 0 && !tools.standardBox()) {
+            if ((t.minimum > 0 && !tools.standardBox()) || t == Tool.FLUID) {
                 if (ImGui.checkbox("面外放置##rm_onface", tools.onFace)) {
                     tools.onFace = !tools.onFace;
                 }
@@ -320,11 +378,15 @@ final class RemoteToolPanel {
             String pts = tools.points.size() + " / 最少 " + t.minimum;
             int color = tools.points.size() >= t.minimum ? RemotePanel.COL_SUCCESS : RemotePanel.COL_TEXT_SECONDARY;
             RemotePanel.keyValueRow("控制点", pts, color);
+        } else if (t == Tool.FLUID) {
+            String pts = tools.points.isEmpty() ? "0 (选区源头)" : tools.points.size() + " 个";
+            int color = tools.points.isEmpty() ? RemotePanel.COL_TEXT_SECONDARY : RemotePanel.COL_SUCCESS;
+            RemotePanel.keyValueRow("流体源点", pts, color);
         }
 
         float halfW = Math.max(60f, (availW - 4f) * 0.5f);
         String submitLabel = t.group == Tool.Group.SELECT ? "应用选区##rm_submit" : "生成预览##rm_submit";
-        if (t.minimum > 0) {
+        if (t.minimum > 0 || t == Tool.FLUID) {
             if (RemotePanel.actionButton(compact ? "清空点##rm_pts_clear" : "清空控制点##rm_pts_clear",
                     halfW, !editor.busy && !tools.points.isEmpty())) {
                 tools.reset();
@@ -349,6 +411,10 @@ final class RemoteToolPanel {
         String guide;
         if (tools.standardBox()) {
             guide = "左键点击或拖选长方体，拖动彩轴调整；Alt 取样。";
+        } else if (t == Tool.EXPRESSION) {
+            guide = "左键按住拖动画笔，空点点击“生成预览”作用于全选区；按 Enter 确认写入。";
+        } else if (t == Tool.FLUID) {
+            guide = "左键点击布点，空点读取选区现有源头。自然流动可能越界且不计入撤销。";
         } else if (t.minimum == 0) {
             guide = t.group == Tool.Group.SELECT
                     ? "基于当前选区执行，点击上方按钮应用选区。"
@@ -431,7 +497,7 @@ final class RemoteToolPanel {
         return (t.group == Tool.Group.BRUSH && t != Tool.FLOOD)
                 || t.group == Tool.Group.TERRAIN
                 || t == Tool.DRAW || t == Tool.ERASE || t == Tool.LINE
-                || t == Tool.PATH || t == Tool.SCATTER;
+                || t == Tool.PATH || t == Tool.SCATTER || t == Tool.EXPRESSION;
     }
 
     private static boolean hasHeight(Tool t) {
@@ -443,7 +509,7 @@ final class RemoteToolPanel {
     }
 
     private static boolean hasSeed(Tool t) {
-        return t == Tool.NOISE || t == Tool.SCATTER || t == Tool.STAMP || t == Tool.PAINT;
+        return t == Tool.NOISE || t == Tool.SCATTER || t == Tool.STAMP || t == Tool.PAINT || t == Tool.EXPRESSION;
     }
 
     private static boolean supportsFreehand(Tool t) {
@@ -465,6 +531,7 @@ final class RemoteToolPanel {
     private static boolean supportsWithin(Tool t) {
         return t == Tool.WAND
                 || (t.group != Tool.Group.SELECT
+                        && t.group != Tool.Group.ADVANCED
                         && t != Tool.WALLS && t != Tool.HOLLOW
                         && t != Tool.CUT && t != Tool.MOVE && t != Tool.STACK);
     }

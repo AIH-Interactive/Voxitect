@@ -29,6 +29,7 @@ public class RemoteProbe {
             case "remoteedit" -> new RemoteProbe();
             case "remoteroad" -> new RemoteRoadProbe();
             case "remotelibrary" -> new RemoteLibraryProbe();
+            case "remoteadvanced" -> new RemoteAdvancedProbe();
             default -> null;
         };
     }

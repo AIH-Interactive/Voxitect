@@ -243,6 +243,7 @@ def check_edits(player, platform, engine, session, revision, directory):
     check_tools(call, sample)
     print("BRIDGE_TOOLS PASS", platform, engine, flush=True)
     check_library(call, sample, platform, player, directory / "plugins" / engine / "schematics")
+    check_advanced(call, sample, player)
     call(10, 7, {"a": "2,64,2", "b": "2,64,2"})
     call(20, 7, {"tool": "region.set", "block": "diamond_block"})
     player.command("deop " + PLAYER)
@@ -443,6 +444,94 @@ def check_library(call, sample, platform, player, original_root):
     print("BRIDGE_LIBRARY PASS", len(full), "bytes, three chunks", flush=True)
 
 
+def check_advanced(call, sample, player):
+    def row(page, position):
+        entries = (page[f"row{i}"].split("|") for i in range(int(page["rows"])))
+        return next(r for r in entries if int(r[0]) == position)
+
+    def action(page, position, name="seek", expected=31):
+        return call(31, expected, {"action": name, "position": str(position), "version": page["version"]})[0]
+
+    def change(x, block):
+        player.command(f"setblock {x} 90 4 minecraft:{block}")
+        player.poll(lambda kind, body: kind == 0x64 and b"90" in body)
+        sample(block, f"{x},90,4")
+
+    call(10, 7, {"a": "4,90,4", "b": "6,90,4"})
+    brush = {"tool": "EXPRESSION", "radius": "1", "block": "yellow_concrete", "from": "blue_concrete"}
+    call(20, 6, {**brush, "formula": "java.lang.Runtime()"})
+    call(20, 6, {**brush, "formula": "1 / 0"})
+    call(20, 6, {**brush, "formula": "1", "scale": "0"})
+    first, _ = call(20, 7, {**brush, "formula": "dx == 0 ? -1 : 1"})
+    assert first["changes"] == "3" and first["steps"] == "1", first
+    stroke, _ = call(20, 7, {**brush, "formula": "d == 0 ? -1 : 0"}, points=[(6, 90, 4), (7, 90, 4)])
+    assert stroke["changes"] == "3" and stroke["steps"] == "2", stroke
+    call(23, 7)
+    call(23, 7, {"redo": "true"})
+    sample("air", "5,90,4")
+    call(21, 27)
+    sample("yellow_concrete", "4,90,4")
+    sample("blue_concrete", "5,90,4")
+    sample("blue_concrete", "6,90,4")
+    sample("air", "7,90,4")
+    page, _ = call(31, 31)
+    pos = int(page["cursor"])
+    latest = row(page, pos)
+    assert latest[1:] == ["表达式笔刷", "3", "false", "true"], page
+    action(page, pos + 1, "reverse", 6)
+    change(4, "glass")
+    inverse = action(page, pos, "reverse", 7)
+    assert inverse["changes"] == "2" and "冲突跳过 1 格" in inverse["status"], inverse
+    change(5, "obsidian")
+    done, _ = call(21, 27)
+    assert "1 / 1" in done["status"] and "冲突跳过 2 格" in done["status"], done
+    sample("glass", "4,90,4")
+    sample("obsidian", "5,90,4")
+    sample("air", "6,90,4")
+    page, _ = call(31, 31)
+    end = int(page["cursor"])
+    assert row(page, end)[1] == "独立恢复", page
+    undo = action(page, end - 1)
+    sample("blue_concrete", "6,90,4")
+    redo = action(undo, end)
+    sample("air", "6,90,4")
+    empty = action(redo, end - 1, "reverse", 7)
+    assert empty["changes"] == "0" and "冲突跳过 3 格" in empty["status"], empty
+    call(21, 27)
+    same, _ = call(31, 31)
+    assert same["cursor"] == same["total"] == str(end)
+    player.command("/set iron_block")
+    player.poll(lambda kind, body: kind == 0x64 and b"3" in body)
+    sample("iron_block", "6,90,4")
+    stale = action(same, end - 1, expected=6)
+    assert "历史已变化" in stale["status"], stale
+    fresh, _ = call(31, 31)
+    final = int(fresh["cursor"])
+    assert row(fresh, final)[4] == "false"
+    back = action(fresh, final - 2)
+    assert "撤销 2 步" in back["status"], back
+    sample("blue_concrete", "6,90,4")
+    forward = action(back, final)
+    assert "重做 2 步" in forward["status"], forward
+    sample("iron_block", "6,90,4")
+    print("HISTORY PASS conflicts=2 allSkipped=3 external=stale undo=2 redo=2", flush=True)
+
+    call(10, 7, {"a": "4,91,4", "b": "6,91,4"})
+    fluid = {"tool": "FLUID", "steps": "1", "source": "true", "supported": "true"}
+    call(20, 6, {**fluid, "steps": "65"}, points=[(5, 91, 4)])
+    call(20, 6, fluid, points=[(7, 91, 4)])
+    water, _ = call(20, 7, fluid, points=[(5, 91, 4)])
+    assert water["changes"] == "3" and "自然流动" in water["status"], water
+    sample("air", "5,91,4")
+    call(21, 27)
+    sample("water", "5,91,4")
+    history, _ = call(31, 31)
+    assert row(history, int(history["cursor"]))[1:3] == ["流体模拟", "3"]
+    call(24, 27)
+    sample("air", "5,91,4")
+    print("ADVANCED PASS expression=3 stroke=2 fluid=3 bounded=true", flush=True)
+
+
 def check_guest_library(observer, session, revision):
     def attempt(op, sequence, expected, body):
         observer.send(0x0d, packet(op, sequence, session, revision, body))
@@ -462,6 +551,10 @@ def check_guest_library(observer, session, revision):
     own = attempt(42, 12, 42, {**entry, "path": "私人副本"})
     assert own["serverOK"] == "true", own
     attempt(44, 13, 44, {"id": own["id"], "version": own["version"]})
+    attempt(20, 14, 6, {"tool": "EXPRESSION", "formula": "1"})
+    attempt(20, 15, 6, {"tool": "FLUID"})
+    attempt(31, 16, 6, {"action": "reverse", "position": "1", "version": "1"})
+    print("ADVANCED_GUEST PASS expression fluid reverse denied", flush=True)
     print("GUEST_LIBRARY PASS isolated private, shared read, no exports or world changes", flush=True)
 
 

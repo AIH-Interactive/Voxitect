@@ -18,6 +18,7 @@ import java.util.function.Supplier;
 public final class Endpoint {
     private final String instance = UUID.randomUUID().toString();
     private final Map<UUID, Session> sessions = new HashMap<>();
+    final Map<UUID, Reversals> reversals = new HashMap<>();
     final Map<UUID, ServerLibrary.Binding> clipboards = new HashMap<>();
     final LibraryConfig config;
 
@@ -65,6 +66,7 @@ public final class Endpoint {
         sessions.remove(player);
         budgets.remove(player);
         clipboards.remove(player);
+        reversals.remove(player);
     }
 
     public boolean active(UUID player) {

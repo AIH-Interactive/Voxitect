@@ -13,7 +13,9 @@ import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.Samples;
 
+import java.util.ArrayList;
 import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
@@ -24,6 +26,9 @@ final class Draft {
     final Set<String> permissions;
     final Map<Cell, BaseBlock> before = new LinkedHashMap<>();
     final Map<Cell, BaseBlock> after = new LinkedHashMap<>();
+    String detail = "";
+    int conflicts;
+    int masked;
     Runnable validateSource;
     ClipboardHolder copyAfterWrite;
     private final Mask mask;
@@ -105,6 +110,10 @@ final class Draft {
         });
     }
 
+    boolean allows(Cell point) {
+        return mask == null || mask.test(Engine.vector(point));
+    }
+
     void put(Engine engine, Cell point, BlockState state) {
         put(engine, point, state.toBaseBlock());
     }
@@ -114,7 +123,7 @@ final class Draft {
         if (old.equals(block)) {
             after.remove(point);
         } else {
-            if (mask != null && !mask.test(Engine.vector(point))) return;
+            if (!allows(point)) return;
             after.put(point, block);
             if (after.size() > limit) throw new IllegalArgumentException("超过引擎本次修改上限 " + limit + " 格");
         }
@@ -130,6 +139,11 @@ final class Draft {
         return samples;
     }
 
+    String report() {
+        if (!tool.equals("history.reverse")) return detail;
+        return " · 冲突跳过 " + conflicts + " 格 · 遮罩跳过 " + masked + " 格";
+    }
+
     private void validate(Engine engine, Session session) {
         permissions.forEach(session::require);
         if (validateSource != null) validateSource.run();
@@ -140,10 +154,21 @@ final class Draft {
             var point = entry.getKey();
             engine.peer.check(point);
             var vector = Engine.vector(point);
+            if (tool.equals("history.reverse") && !after.containsKey(point)) continue;
             if (!engine.peer.actor().getWorld().getFullBlock(vector).equals(entry.getValue())) {
+                if (tool.equals("history.reverse")) {
+                    after.remove(point);
+                    conflicts++;
+                    continue;
+                }
                 throw new IllegalStateException("方块已变化 · " + point + "，请重新预览");
             }
-            if (after.containsKey(point) && mask != null && !mask.test(vector)) {
+            if (after.containsKey(point) && !allows(point)) {
+                if (tool.equals("history.reverse")) {
+                    after.remove(point);
+                    masked++;
+                    continue;
+                }
                 throw new IllegalStateException("遮罩已变化，请重新预览");
             }
         }
@@ -151,7 +176,7 @@ final class Draft {
 
     Message confirm(Engine engine, Session session) {
         validate(engine, session);
-        if (after.isEmpty()) return session.state(Op.RESULT, "没有需要修改的方块");
+        if (after.isEmpty()) return session.state(Op.RESULT, "没有需要修改的方块" + report());
         var queue = engine.peer.jobs().fastEdit();
         if (queue != null) session.host.checkCapacity();
         var edit = engine.local.createEditSession(engine.peer.actor());
@@ -166,7 +191,7 @@ final class Draft {
             } finally {
                 remember(engine, edit);
             }
-            return complete(engine, session, result);
+            return complete(engine, session, edit, result);
         }
         try {
             return session.host.submit(engine.peer, session, before.keySet(), queue, () -> write(edit), (result, error) -> {
@@ -175,7 +200,7 @@ final class Draft {
                     System.getLogger("Voxitect").log(System.Logger.Level.ERROR, "FAWE edit failed", error);
                     return session.state(Op.ERROR, "FAWE 写入中断，请检查世界与历史");
                 }
-                return complete(engine, session, result);
+                return complete(engine, session, edit, result);
             }, "FAWE 正在执行 · " + after.size() + " 格");
         } catch (IllegalStateException rejected) {
             edit.close();
@@ -183,19 +208,28 @@ final class Draft {
         }
     }
 
-    private record WriteResult(int written, String reason) {}
+    private record WriteResult(List<Reversals.Change> changes, String reason) {}
 
     private WriteResult write(EditSession edit) {
-        int written = 0;
+        var changes = new ArrayList<Reversals.Change>();
         String reason = "";
         try (edit) {
             for (var entry : after.entrySet()) {
-                if (edit.setBlock(Engine.vector(entry.getKey()), entry.getValue())) written++;
+                var point = entry.getKey();
+                var vector = Engine.vector(point);
+                var old = before.get(point);
+                if (tool.equals("history.reverse") && !edit.getFullBlock(vector).equals(old)) {
+                    conflicts++;
+                    continue;
+                }
+                if (edit.setBlock(vector, entry.getValue())) {
+                    changes.add(new Reversals.Change(point, old, entry.getValue()));
+                }
             }
         } catch (MaxChangedBlocksException reached) {
             reason = " · 已达到引擎上限";
         }
-        return new WriteResult(written, reason);
+        return new WriteResult(changes, reason);
     }
 
     private static void remember(Engine engine, EditSession edit) {
@@ -206,11 +240,12 @@ final class Draft {
         }
     }
 
-    private Message complete(Engine engine, Session session, WriteResult result) {
-        int written = result.written();
+    private Message complete(Engine engine, Session session, EditSession edit, WriteResult result) {
+        int written = result.changes().size();
+        session.history.saved.add(session, this, edit, result.changes(), engine.peer.jobs().fastEdit() != null);
         if (copyAfterWrite != null && written > 0) engine.local.setClipboard(copyAfterWrite);
         String reason = result.reason();
         if (written != after.size() && reason.isEmpty()) reason = " · 其余方块未通过引擎检查";
-        return session.state(Op.RESULT, "已写入 " + written + " / " + after.size() + " 格" + reason);
+        return session.state(Op.RESULT, "已写入 " + written + " / " + after.size() + " 格" + reason + report());
     }
 }

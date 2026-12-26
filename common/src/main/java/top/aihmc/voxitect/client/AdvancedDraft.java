@@ -1,6 +1,7 @@
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
+import top.aihmc.voxitect.protocol.FluidSpread;
 import top.aihmc.voxitect.world.AdvancedOps;
 import top.aihmc.voxitect.world.ShapeOps;
 
@@ -8,7 +9,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 final class AdvancedDraft {
-    record Saved(AdvancedOps.Expression formula, AdvancedOps.Fluid fluid, List<BlockVector3> points,
+    record Saved(AdvancedOps.Expression formula, FluidSpread.Options fluid, List<BlockVector3> points,
                  boolean useFilter, ShapeOps.Filter filter, boolean onFace) {}
 
     private final EditorState editor;
@@ -56,7 +57,7 @@ final class AdvancedDraft {
 
     Saved snapshot() {
         return new Saved(new AdvancedOps.Expression(formula, seed, scale, radius, positive, negative),
-                new AdvancedOps.Fluid(lava, steps, reach, source, renew, supported), List.copyOf(points),
+                new FluidSpread.Options(lava, steps, reach, source, renew, supported), List.copyOf(points),
                 useFilter, useFilter ? editor.shape.filter() : ShapeOps.Filter.ANY, onFace);
     }
 

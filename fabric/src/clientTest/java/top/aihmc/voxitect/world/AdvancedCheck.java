@@ -4,6 +4,7 @@ import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockType;
 import com.sk89q.worldedit.world.block.BlockTypes;
+import top.aihmc.voxitect.protocol.FluidSpread;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -115,7 +116,7 @@ public final class AdvancedCheck {
             }
         }
         for (boolean lava : List.of(false, true)) {
-            var options = new AdvancedOps.Fluid(lava, lava ? 2 : 3, 7, true, false, true);
+            var options = new FluidSpread.Options(lava, lava ? 2 : 3, 7, true, false, true);
             var preview = AdvancedOps.fluid(ctx, selection, options, List.of(a), ShapeOps.Filter.ANY);
             int count = lava ? 13 : 25;
             check(preview.changes() == count && preview.note().contains("越界") && is(ctx, a, BlockTypes.AIR), preview);

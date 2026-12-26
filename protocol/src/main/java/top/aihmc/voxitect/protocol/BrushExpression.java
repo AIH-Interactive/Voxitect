@@ -1,19 +1,17 @@
-package top.aihmc.voxitect.world;
-
-import com.sk89q.worldedit.math.BlockVector3;
+package top.aihmc.voxitect.protocol;
 
 import java.util.List;
 
 /** A bounded arithmetic grammar. No host language, namespaced lookups, strings or callbacks. */
-final class BrushExpression {
-    record Input(BlockVector3 p, BlockVector3 center, double radius, double noise) {
+public final class BrushExpression {
+    public record Input(Cell p, Cell center, double radius, double noise) {
         double dx() { return p.x() - center.x(); }
         double dy() { return p.y() - center.y(); }
         double dz() { return p.z() - center.z(); }
     }
 
     @FunctionalInterface
-    interface Value {
+    public interface Value {
         double get(Input input);
     }
 
@@ -27,7 +25,7 @@ final class BrushExpression {
         this.source = source;
     }
 
-    static Value compile(String text) {
+    public static Value compile(String text) {
         if (text.isBlank() || text.length() > 512) {
             throw new IllegalArgumentException("表达式需要 1–512 个字符");
         }
@@ -165,7 +163,7 @@ final class BrushExpression {
             case "dx" -> Input::dx;
             case "dy" -> Input::dy;
             case "dz" -> Input::dz;
-            case "d" -> v -> v.p.toVector3().distance(v.center.toVector3());
+            case "d" -> v -> Math.sqrt(v.dx() * v.dx() + v.dy() * v.dy() + v.dz() * v.dz());
             case "r" -> Input::radius;
             case "n", "noise" -> Input::noise;
             case "pi" -> v -> Math.PI;

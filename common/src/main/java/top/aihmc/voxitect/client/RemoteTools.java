@@ -30,6 +30,14 @@ final class RemoteTools {
     int seed = 42;
     int count = 2;
     int turns;
+    String formula = "(x + z) % 2 == 0 ? 1 : -1";
+    int scale = 16;
+    int fluidSteps = 4;
+    int reach = 7;
+    boolean lava;
+    boolean source = true;
+    boolean renew;
+    boolean supported = true;
     private boolean drawing;
 
     RemoteTools(RemoteEditor editor) {
@@ -55,7 +63,11 @@ final class RemoteTools {
         tool = choice;
         chance = choice == Tool.SCATTER || choice == Tool.STAMP ? 35 : 100;
         radius = choice.group == Tool.Group.BRUSH || choice.group == Tool.Group.TERRAIN ? 2 : 0;
-        onFace = choice.readsClipboard() || choice == Tool.DRAW;
+        if (choice == Tool.EXPRESSION) {
+            radius = 3;
+            if (editor.from.equals("minecraft:air")) editor.from = "minecraft:black_concrete";
+        }
+        onFace = choice.readsClipboard() || choice == Tool.DRAW || choice == Tool.FLUID;
         freehand = false;
         within = false;
         turns = 0;
@@ -97,7 +109,11 @@ final class RemoteTools {
     }
 
     boolean press(Cell p, Cell face) {
-        if (p == null || !canChoose(tool) || tool.minimum == 0) return false;
+        if (p == null || !canChoose(tool) || tool.minimum == 0 && tool.group != Tool.Group.ADVANCED) return false;
+        if (tool.group == Tool.Group.ADVANCED && editor.box == null) {
+            editor.status = "请先选择区域";
+            return false;
+        }
         if (collectStroke() || tool.minimum == 1 || tool == Tool.BOX && points.size() >= 2) reset();
         drawing = true;
         point(p, face);
@@ -124,7 +140,8 @@ final class RemoteTools {
     }
 
     boolean canSubmit() {
-        return canChoose(tool) && points.size() >= tool.minimum && (!within || editor.box != null);
+        return canChoose(tool) && points.size() >= tool.minimum
+                && (editor.box != null || !within && tool.group != Tool.Group.ADVANCED);
     }
 
     void submit() {
@@ -149,6 +166,17 @@ final class RemoteTools {
         fields.put("curve", bezier && !freehand ? "bezier" : "line");
         fields.put("within", Boolean.toString(within));
         fields.put("skipAir", Boolean.toString(skipAir));
+        if (tool == Tool.EXPRESSION) {
+            fields.put("formula", formula);
+            fields.put("scale", Integer.toString(scale));
+        } else if (tool == Tool.FLUID) {
+            fields.put("steps", Integer.toString(fluidSteps));
+            fields.put("reach", Integer.toString(reach));
+            fields.put("lava", Boolean.toString(lava));
+            fields.put("source", Boolean.toString(source));
+            fields.put("renew", Boolean.toString(renew));
+            fields.put("supported", Boolean.toString(supported));
+        }
         byte[] data = PathPoints.encode(points);
         editor.send(tool.group == Tool.Group.SELECT ? Op.SELECT : Op.PREVIEW, fields, data);
     }

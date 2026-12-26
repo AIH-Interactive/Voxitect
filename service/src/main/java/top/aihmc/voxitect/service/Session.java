@@ -28,6 +28,7 @@ final class Session {
     Draft draft;
     final Strokes strokes = new Strokes();
     final ServerLibrary library;
+    final History history;
 
     Session(Endpoint host, Peer peer, String server, Set<String> grants) {
         this.host = host;
@@ -36,6 +37,7 @@ final class Session {
         this.server = server;
         this.grants = grants;
         library = new ServerLibrary(this, peer, host.config);
+        history = new History(host.reversals.computeIfAbsent(peer.id(), ignored -> new Reversals()));
     }
 
     boolean current(Peer peer) {
@@ -177,7 +179,7 @@ final class Session {
             case PREVIEW -> {
                 draft = preview(engine, request);
                 revision++;
-                yield state(Op.STATE, "预览 " + draft.after.size() + " 格 · Enter 确认");
+                yield state(Op.STATE, "预览 " + draft.after.size() + " 格 · Enter 确认" + draft.detail);
             }
             case STEP -> {
                 draft = strokes.move(engine, Boolean.parseBoolean(request.get("redo", "false")));
@@ -195,6 +197,7 @@ final class Session {
                 invalidateDraft();
                 yield state(Op.STATE, "已取消预览");
             }
+            case HISTORY -> history.handle(engine, this, request);
             case UNDO, REDO -> {
                 if (draft != null) throw new IllegalStateException("请先确认或取消当前预览");
                 host.checkIdle(world, null);
@@ -221,7 +224,8 @@ final class Session {
                 || gesture.tool() == Tool.STACK) {
             return Clipboards.prepare(engine, this, gesture);
         }
-        var next = new Painting(engine, this, gesture).plan();
+        var next = gesture.tool().group == Tool.Group.ADVANCED
+                ? Advanced.plan(engine, this, gesture) : new Painting(engine, this, gesture).plan();
         return gesture.tool().stroke() ? strokes.append(engine, next) : next;
     }
 

@@ -1,13 +1,12 @@
-package top.aihmc.voxitect.world;
+package top.aihmc.voxitect.protocol;
 
-import com.sk89q.worldedit.math.BlockVector3;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.*;
 
 class BrushExpressionTest {
     private final BrushExpression.Input input = new BrushExpression.Input(
-            BlockVector3.at(-3, -2, 4), BlockVector3.at(0, -2, 0), 5, 0.61);
+            new Cell(-3, -2, 4), new Cell(0, -2, 0), 5, 0.61);
 
     private double evaluate(String text) {
         return BrushExpression.compile(text).get(input);

@@ -61,6 +61,7 @@ final class RemotePanel {
 
     private final RemoteToolPanel toolPanel = new RemoteToolPanel();
     private final RemoteLibraryPanel libraryPanel = new RemoteLibraryPanel();
+    private final RemoteHistoryPanel historyPanel = new RemoteHistoryPanel();
     private final BlockPicker blockPicker = new BlockPicker();
     private final BlockPicker fromPicker = new BlockPicker();
     private final ImString blockBuf = new ImString(160);
@@ -118,6 +119,7 @@ final class RemotePanel {
                 if (inspectorVisible) {
                     drawInspectorPanel(editor, vpX + vpW - sideW, bodyY, sideW, bodyH, compact);
                 }
+                historyPanel.draw(editor, vpX, bodyY, vpW, bodyH, compact);
             }
 
             drawStatusBar(editor, vpX, vpY + vpH - STATUS_H, vpW, compact);
@@ -377,6 +379,11 @@ final class RemotePanel {
         if (editor.steps > 0) {
             keyValueRow("笔迹步数", editor.cursor + " / " + editor.steps, COL_ACCENT_TEXT);
         }
+        if ("FLUID".equals(editor.preview)) {
+            textWrappedColored(COL_WARNING, "自然流动可越界，不计入撤销");
+        } else if ("history.reverse".equals(editor.preview)) {
+            textWrappedColored(COL_ACCENT_TEXT, statusText(editor));
+        }
 
         float availW = ImGui.getContentRegionAvailX();
         float halfW = Math.max(60f, (availW - 4f) * 0.5f);
@@ -411,6 +418,14 @@ final class RemotePanel {
         } else if (showRedo) {
             if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", availW, editor.canHistory(true))) {
                 editor.history(true);
+            }
+        }
+        if (editor.timeline.available()) {
+            if (actionButton("历史列表##rm_hist_list", availW, editor.timeline.ready())) {
+                editor.timeline.refresh();
+            }
+            if (editor.timeline.error != null && !editor.timeline.error.isBlank()) {
+                textWrappedColored(COL_DANGER, editor.timeline.error.trim());
             }
         }
     }
@@ -550,15 +565,23 @@ final class RemotePanel {
         ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 10f, 3f);
         try {
             if (ImGui.begin(STATUS_ID, CHROME_FLAGS)) {
-                textColored(editor.busy ? COL_WARNING : COL_TEXT_PRIMARY, statusText(editor));
+                boolean reversePreview = "history.reverse".equals(editor.preview);
+                int statusCol = editor.busy || reversePreview ? COL_WARNING : COL_TEXT_PRIMARY;
+                textColored(statusCol, statusText(editor));
                 ImGui.sameLine(0f, 10f);
-                textColored(COL_TEXT_SECONDARY, "维度: " + safe(editor.dimension));
+                if (reversePreview) {
+                    textColored(COL_ACCENT_TEXT, "独立恢复预览 · Enter 确认 / Esc 取消");
+                } else {
+                    textColored(COL_TEXT_SECONDARY, "维度: " + safe(editor.dimension));
+                }
 
                 String hint = editor.library.visible
                         ? "Esc 返回编辑 · 点击条目加载预览"
-                        : compact
-                                ? "左键拖选 · Alt取样 · B俯视 · Esc取消"
-                                : "左键拖选 · Alt取样 · 中键平移 · 右键环视 · Ctrl+Z/Y撤销重做 · Esc取消/退出";
+                        : reversePreview
+                                ? "核对跳过与预览后按 Enter 确认"
+                                : compact
+                                        ? "左键拖选 · Alt取样 · B俯视 · Esc取消"
+                                        : "左键拖选 · Alt取样 · 中键平移 · 右键环视 · Ctrl+Z/Y撤销重做 · Esc取消/退出";
                 float hintW = ImGui.calcTextSizeX(hint);
                 float rightX = w - hintW - 12f;
                 if (rightX > ImGui.getCursorPosX() + 16f) {

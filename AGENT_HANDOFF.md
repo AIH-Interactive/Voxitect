@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M6
+
+- PASS 102 项单测与双包验证。单机 OpenGL 回归通过。Fabric 26.4.1 无 WE 客户端 OpenGL 和 Vulkan 实测 149 格表达式，预览与确认间再检查冲突，独立恢复 147 格、保留外部修改 2 格，水流三步 25 格。1.20.1 Spigot + WE 和 Paper + FAWE 均通过拒绝越权、两步定位、外部命令使列表过期及全跳过不记账。
+- 变更范围为 common/src fabric/src protocol/src service/src tools/multiplayer。日志在 build.log、bridge/build.log 和 build/multiplayer/。截图 build/clientTest/remoteadvanced/{OpenGL,Vulkan}/{expression,history,reverse,fluid}.png。独立恢复须保有原权限、引擎记录与本次连接的成功写入明细，每人最近 16 笔、累计 262144 格。单机首次 OpenGL 资源加载退出 0xC0000005，无错误转储，增加 JVM 库日志后功能与正常退出均通过，初次原因未确认。下一步 M7 核对正式版矩阵、双玩家同服与安装文档。
+- Git 分支 main。本条随 M6 提交，按更新后的用户要求先本地提交，全部完成后整理再统一推送，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M5
 
 - PASS 98 项单测和双包验证。Fabric 26.4.1 无 WE 客户端 OpenGL 与 Vulkan 实测本地、个人和公共库，双向同名冲突各自重试、服务器曲线铺路 309 格和本地 144 格粘贴撤销。单机实读 16,783,479 字节 / 262,656 格。1.20.1 插件服三片传输、访客隔离、只读原库与旧引擎状态拒绝通过。 Paper + WE 与 Spigot + FAWE 通过原引擎命令重新加载导出文件。

@@ -2,6 +2,9 @@ package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BlockTypes;
+import top.aihmc.voxitect.protocol.BrushExpression;
+import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.FluidSpread;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -16,12 +19,12 @@ public final class AdvancedOps {
         }
     }
 
-    public record Fluid(boolean lava, int steps, int reach, boolean source, boolean renew, boolean supported) {
-        public Fluid {
-            if (steps < 1 || steps > 64 || reach < 1 || reach > 7) {
-                throw new IllegalArgumentException("流体步数 1–64，横向衰减上限 1–7");
-            }
-        }
+    private static Cell cell(BlockVector3 p) {
+        return new Cell(p.x(), p.y(), p.z());
+    }
+
+    private static BlockVector3 point(Cell p) {
+        return BlockVector3.at(p.x(), p.y(), p.z());
     }
 
     private AdvancedOps() {}
@@ -45,7 +48,8 @@ public final class AdvancedOps {
                     continue;
                 }
                 var origin = brush == null ? center : brush.get(p).center();
-                double value = expression.get(new BrushExpression.Input(p, origin, formula.radius, field.noise(p)));
+                double value = expression.get(new BrushExpression.Input(cell(p), cell(origin),
+                        formula.radius, field.noise(p)));
                 if (value > 0) {
                     plan.put(p, positive.applyBlock(p));
                     a++;
@@ -58,10 +62,10 @@ public final class AdvancedOps {
         }
     }
 
-    public static Edits.Preview fluid(EditContext ctx, Selections.Snapshot selection, Fluid options,
+    public static Edits.Preview fluid(EditContext ctx, Selections.Snapshot selection, FluidSpread.Options options,
                                       List<BlockVector3> points, ShapeOps.Filter filter) throws Exception {
         var region = Selections.require(ctx, selection);
-        var type = options.lava ? BlockTypes.LAVA : BlockTypes.WATER;
+        var type = options.lava() ? BlockTypes.LAVA : BlockTypes.WATER;
         var level = type.<Integer>getProperty("level");
         var sources = new ArrayList<BlockVector3>(points);
         try (var edit = ctx.open()) {
@@ -75,16 +79,17 @@ public final class AdvancedOps {
                     }
                 }
             }
-            var simulation = FluidSpread.solve(sources, options, p -> {
+            var simulation = FluidSpread.solve(sources.stream().map(AdvancedOps::cell).toList(), options, cell -> {
+                var p = point(cell);
                 if (!region.contains(p) || !plan.condition().test(p) || !Edits.allowed(edit, p)) {
                     return false;
                 }
                 var block = plan.read(p);
                 return block.getBlockType().getMaterial().isAir() || block.getBlockType() == type;
-            }, p -> plan.inHeight(p) && plan.read(p).getBlockType().getMaterial().isMovementBlocker());
+            }, p -> plan.inHeight(point(p)) && plan.read(point(p)).getBlockType().getMaterial().isMovementBlocker());
             int full = 0;
             for (var item : simulation.levels().entrySet()) {
-                var p = item.getKey();
+                var p = point(item.getKey());
                 var previous = plan.read(p);
                 int strength = item.getValue();
                 if (previous.getBlockType() == type) {
@@ -95,7 +100,7 @@ public final class AdvancedOps {
                 }
                 plan.put(p, type.getDefaultState().with(level, strength).toBaseBlock());
             }
-            return plan.offer(options.lava ? "熔岩模拟" : "水流模拟", "有限扩散 " + simulation.steps() + " 步 · 源头 "
+            return plan.offer(options.lava() ? "熔岩模拟" : "水流模拟", "有限扩散 " + simulation.steps() + " 步 · 源头 "
                     + full + " 格 · 仅写选区内。之后自然流动可越界，不计入本次撤销。");
         }
     }

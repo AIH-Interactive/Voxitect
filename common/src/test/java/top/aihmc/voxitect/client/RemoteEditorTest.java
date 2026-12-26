@@ -23,6 +23,10 @@ class RemoteEditorTest {
         var editor = new RemoteEditor(state("use"), () -> true, sent::add, java.nio.file.Path.of("blueprints"));
         editor.history(false);
         editor.select(new Cell(1, 2, 3), new Cell(4, 5, 6), "box");
+        assertFalse(editor.tools.allowed(top.aihmc.voxitect.protocol.Tool.EXPRESSION));
+        assertFalse(editor.tools.allowed(top.aihmc.voxitect.protocol.Tool.FLUID));
+        assertFalse(editor.timeline.available());
+        editor.timeline.refresh();
         editor.analyze();
         editor.fill(false);
         editor.confirm();

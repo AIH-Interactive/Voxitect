@@ -33,10 +33,13 @@ public enum Tool {
     STAMP(Group.PATH, "蓝图散布", "clipboard.paste", 1),
     CUT(Group.CLIPBOARD, "剪切", "clipboard.cut", 0),
     MOVE(Group.CLIPBOARD, "移动", "region.move", 1),
-    PASTE(Group.CLIPBOARD, "粘贴", "clipboard.paste", 1);
+    PASTE(Group.CLIPBOARD, "粘贴", "clipboard.paste", 1),
+    EXPRESSION(Group.ADVANCED, "表达式笔刷", "brush.expression", 0),
+    FLUID(Group.ADVANCED, "流体模拟", "fluid.simulate", 0);
 
     public enum Group {
-        SELECT("选区"), DRAW("建造"), BRUSH("笔刷"), TERRAIN("地形"), PATH("路径与散布"), CLIPBOARD("剪贴板");
+        SELECT("选区"), DRAW("建造"), BRUSH("笔刷"), TERRAIN("地形"), PATH("路径与散布"), CLIPBOARD("剪贴板"),
+        ADVANCED("高级");
 
         public final String label;
 
@@ -58,7 +61,7 @@ public enum Tool {
     }
 
     public boolean stroke() {
-        return this == DRAW || this == ERASE || group == Group.BRUSH || group == Group.TERRAIN;
+        return this == DRAW || this == ERASE || this == EXPRESSION || group == Group.BRUSH || group == Group.TERRAIN;
     }
 
     public boolean readsClipboard() {

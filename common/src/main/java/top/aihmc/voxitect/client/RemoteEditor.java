@@ -20,6 +20,7 @@ public final class RemoteEditor {
     final RemoteGizmo gizmo = new RemoteGizmo();
     final RemoteTools tools = new RemoteTools(this);
     final RemoteLibrary library;
+    final RemoteHistory timeline = new RemoteHistory(this);
     List<Cell> members = List.of();
     int cursor;
     int steps;
@@ -134,7 +135,7 @@ public final class RemoteEditor {
 
     boolean canConfirm() {
         if (!hasDraft() || busy || steps > 0 && cursor == 0) return false;
-        if (preview.startsWith("region.")) return allowed(preview);
+        if (preview.startsWith("region.") || preview.equals("history.reverse")) return allowed(preview);
         return tools.allowed(Tool.parse(preview));
     }
 
@@ -143,6 +144,7 @@ public final class RemoteEditor {
             case "" -> "";
             case "region.set" -> "填充";
             case "region.replace" -> "替换";
+            case "history.reverse" -> "独立恢复";
             default -> Tool.parse(preview).label;
         };
     }
@@ -256,6 +258,7 @@ public final class RemoteEditor {
                 pointStep = null;
             }
         }
+        timeline.receive(response, lastOp);
         library.receive(response, lastOp);
         switch (response.op()) {
             case MATERIALS -> catalog(response);
