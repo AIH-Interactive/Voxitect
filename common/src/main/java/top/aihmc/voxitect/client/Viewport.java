@@ -70,7 +70,13 @@ final class Viewport {
             drag = Drag.NONE;
             previous = null;
         }
-        if (active && inside && !overUi) {
+        if (!active) {
+            editor.gizmo.cancel();
+        }
+        boolean captured = editor.gizmo.update(client.gameRenderer.mainCamera(), io.getDisplaySizeX(),
+                io.getDisplaySizeY(), new Gizmo.Point(x, y), active && inside && !overUi && drag == Drag.NONE,
+                ImGui.isMouseClicked(0), ImGui.isMouseDown(0));
+        if (active && inside && !overUi && !captured) {
             Vec3 ray = ray(client, io, x, y);
             editor.focus = pick(client, editor, ray);
             if (drag == Drag.NONE && io.getMouseWheel() != 0) {
@@ -125,9 +131,19 @@ final class Viewport {
                     GizmoStyle.stroke(0xFF34D399, 2)).setAlwaysOnTop();
             endpoint(editor.clip.landing, 0xFFFFD78A);
         }
+        var building = editor.file.bounds();
+        if (building != null) {
+            Gizmos.cuboid(bounds(building.min(), building.max()).inflate(.006),
+                    GizmoStyle.stroke(editor.preview == null ? 0xFFF59E0B : 0xFF34D399, 2));
+            endpoint(editor.file.location(), 0xFFFFD78A);
+        }
         if (editor.preview != null) {
             for (var sample : editor.preview.samples()) {
-                int tint = sample.state().equals("minecraft:air") ? 0xFFFB7185 : 0xFF34D399;
+                boolean clearing = sample.state().equals("minecraft:air");
+                if (building != null && !clearing) {
+                    continue;
+                }
+                int tint = clearing ? 0xFFFB7185 : 0xFF34D399;
                 Gizmos.cuboid(bounds(sample.point(), sample.point()).inflate(.003),
                         GizmoStyle.strokeAndFill(tint, 1, tint & 0x3FFFFFFF)).setAlwaysOnTop();
             }

@@ -38,6 +38,11 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
+    public Layer layer() {
+        return editor.file.layer();
+    }
+
+    @Override
     public void added() {
         editor.refresh();
     }
@@ -74,9 +79,14 @@ public final class VoxitectScreen extends Screen implements EditorView {
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
+            editor.library.beginFrame(minecraft);
             panel.draw(editor, renderer);
+            if (editor.tool == EditorState.Tool.LIBRARY) {
+                editor.library.endFrame(minecraft);
+            }
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
             viewport.frame(minecraft, editor, io);
+            GizmoOverlay.draw(editor.gizmo);
         });
         boolean wantsText = focused && io.getWantTextInput();
         if (textInput != wantsText) {

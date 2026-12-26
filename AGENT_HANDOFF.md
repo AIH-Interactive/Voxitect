@@ -1,5 +1,18 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-26 · 首版 F6 与必验 Gizmo
+
+- main 本地 37b831b（快捷栏）、13ff843（F6）、本次 Gizmo 相关 Gizmo、GizmoControls、GizmoOverlay、EditorState、Viewport、VoxitectScreen、Box、实机拖动和单测。用户要求仅按阶段本地提交，未推送，保留 .codex/、Axiom授权机制分析.md、本地 docs。进度、版本和首版用法在 docs/开发进程.md。
+- PASS　F6 独立文件、原点及目标、实际 GPU 深度与半透明模型，Vulkan/OpenGL 都确认 164 格、撤销零残留，原剪贴板不变。29 项单测。必验 Gizmo 在 Vulkan 俯视和 OpenGL 斜视实测沿轴、Esc 中止当前拖动、六面中的 Z 面、剪贴板与蓝图平移、旋转和实际写入回读。修复 OpenGL 斜视中旋转环边缘命中 X 轴的问题。见 build.log、build/clientTest/{placement,gizmo}。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 按 docs/Voxitect开发计划书.md 继续 F7–F12，F10 还需路径点 Gizmo、用户混凝土公路。全部完成后根据用户要求核对有无引用或照抄 Axiom、补项目主 README 使用说明。不能改 refs，服务器接入另立计划。
+
+## IN_PROGRESS · 2026-12-26 · 阶段Ⅱ F5、快捷栏
+
+- main 本地 f14a232 后为 c5adb6d（F5），本次用户补充快捷栏涉及 VoxitectClient 和 GraphicsCheck。按用户决定仅本地提交，保留 .codex/、Axiom授权机制分析.md 与本地 docs。验收截图及日志见 build/clientTest/{library,hotbar} 和 build.log。
+- PASS　23 项单测、包隔离。10 份独立图库样本，四种格式、损坏与规模限制、真实纹理、选区保存、旧图转换和文件夹浏览。Vulkan 41 ms、OpenGL 38 ms 首图。已修复图集 ID 使用和起拖首帧位移。OpenGL 二级目录与拖动量验证通过。Vulkan 快捷栏、选中框、副手槽和持物提示隐藏，退出恢复主副手物品。生命周期测试 SKIPPED (Prohibited by user policy)。
+- Vulkan 资源加载也有一次进世界前返回 0xC0000005，无 JVM 栈，开启系统与 GC 日志后功能验证通过，无法归因。动态方块实体等不在静态缩略图中。物品栏旁观模式单独验收 MANUAL/PENDING。
+- 下一步 F6 至 F12。详见 docs/Voxitect开发计划书.md，含 F10 用户公路要求、F12 范围和最终新增的 Axiom 依赖、代码、素材核对。服务器实现留到下一份计划。
+
 ## IN_PROGRESS · 2026-12-26 · 阶段Ⅱ F4 与用户增补
 
 - main 本地 df7959c 后为 b96e3cc（独立鸟瞰相机）、eaf352f（F4 剪贴板）、06a9bd5（WE 可选判断），本次选材涉及 BlockCatalog、BlockPicker、ImGuiMesh、ImGuiRenderer、VoxitectScreen、相关面板和 fabric 的单人世界测试模组。按用户约定分阶段本地提交，不推送。保留 .codex/ 与 Axiom授权机制分析.md。

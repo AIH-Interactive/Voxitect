@@ -1,0 +1,159 @@
+package top.aihmc.voxitect.client;
+
+import com.sk89q.worldedit.math.BlockVector3;
+import net.minecraft.client.Camera;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix4f;
+import top.aihmc.voxitect.world.Box;
+import top.aihmc.voxitect.world.ClipboardOps;
+
+/** A handle owns the pointer until release, including when it crosses a panel. */
+final class GizmoControls {
+    private enum Mode { BOX, CLIPBOARD, BLUEPRINT }
+    private record Target(Mode mode, Box box, BlockVector3 pivot, int turns) {
+        Vec3 center() {
+            if (box == null) {
+                return new Vec3(pivot.x() + .5, pivot.y() + .5, pivot.z() + .5);
+            }
+            var min = box.min();
+            var size = box.size();
+            return new Vec3(min.x() + size.x() * .5, min.y() + size.y() * .5, min.z() + size.z() * .5);
+        }
+    }
+
+    private record Grab(Target target, Gizmo.Layout layout, Gizmo.Part part, Gizmo.Point start,
+                        Box previousDraft, boolean previewed) {}
+
+    private final EditorState editor;
+    private Grab grab;
+    private int amount;
+    Gizmo.Layout layout;
+    Gizmo.Part hover;
+
+    GizmoControls(EditorState editor) {
+        this.editor = editor;
+    }
+
+    boolean dragging() {
+        return grab != null;
+    }
+
+    private Target target() {
+        if (!editor.showGuides || editor.busy()) {
+            return null;
+        }
+        if ((editor.tool == EditorState.Tool.SELECT || editor.tool == EditorState.Tool.SHIFT)
+                && editor.frame() != null && (editor.frameDraft != null || editor.selection.cuboid())) {
+            return new Target(Mode.BOX, editor.frame(), null, 0);
+        }
+        if (editor.tool == EditorState.Tool.CLIPBOARD && editor.clip.action != ClipboardOps.Mode.CUT
+                && editor.clip.landing != null) {
+            return new Target(Mode.CLIPBOARD, null, editor.clip.landing, editor.clip.turns);
+        }
+        if (editor.file.active() && editor.file.landing != null) {
+            return new Target(Mode.BLUEPRINT, null, editor.file.landing, editor.file.turns);
+        }
+        return null;
+    }
+
+    boolean update(Camera camera, float width, float height, Gizmo.Point cursor, boolean available,
+                   boolean pressed, boolean down) {
+        var target = target();
+        if (target == null) {
+            layout = null;
+            hover = null;
+            grab = null;
+            return false;
+        }
+        layout = Gizmo.project(camera.getViewRotationProjectionMatrix(new Matrix4f()), camera.position(),
+                width, height, target.center(), target.box, target.mode != Mode.BOX);
+        if (grab != null) {
+            hover = grab.part;
+            move(cursor);
+            if (!down) {
+                var previous = grab;
+                grab = null;
+                if (amount != 0 || previous.previewed && editor.preview == null) {
+                    recalculate(previous.target);
+                }
+            }
+            return true;
+        }
+        hover = available && layout != null ? layout.pick(cursor) : null;
+        if (hover != null && pressed) {
+            grab = new Grab(target, layout, hover, cursor, editor.frameDraft, editor.preview != null);
+            amount = 0;
+            return true;
+        }
+        return false;
+    }
+
+    private void move(Gizmo.Point cursor) {
+        var part = grab.part;
+        int next = part == Gizmo.Part.TURN ? grab.layout.turns(grab.start, cursor)
+                : grab.layout.axes().get(part.axis).motion(cursor.minus(grab.start));
+        if (next == amount) {
+            return;
+        }
+        try {
+            apply(grab.target, part, next);
+            amount = next;
+            editor.error = null;
+            editor.status = part.label() + " · " + (part == Gizmo.Part.TURN ? next * 90 + "°" : next + " 格");
+        } catch (IllegalArgumentException invalid) {
+            editor.error = invalid.getMessage();
+        }
+    }
+
+    private void apply(Target target, Gizmo.Part part, int value) {
+        if (target.mode == Mode.BOX) {
+            var next = part.side == 0 ? target.box.shift(Gizmo.vector(part.axis, value))
+                    : Gizmo.resize(target.box, part, value);
+            editor.setBox(next.first(), next.second());
+            return;
+        }
+        int turns = target.turns;
+        var landing = target.pivot;
+        if (part == Gizmo.Part.TURN) {
+            turns = Math.floorMod(turns + value, 4);
+        } else {
+            landing = landing.add(Gizmo.vector(part.axis, value));
+            Box.checkCoordinates(landing);
+        }
+        editor.invalidateEdit();
+        if (target.mode == Mode.CLIPBOARD) {
+            editor.clip.landing = landing;
+            editor.clip.turns = turns;
+        } else {
+            editor.file.landing = landing;
+            editor.file.turns = turns;
+        }
+    }
+
+    private void recalculate(Target target) {
+        if (target.mode == Mode.CLIPBOARD) {
+            editor.clip.preview();
+        } else if (target.mode == Mode.BLUEPRINT) {
+            editor.file.preview();
+        }
+    }
+
+    boolean cancel() {
+        if (grab == null) {
+            return false;
+        }
+        var previous = grab;
+        grab = null;
+        editor.error = null;
+        editor.status = "已取消本次手柄拖动";
+        if (previous.target.mode == Mode.BOX) {
+            editor.frameDraft = previous.previousDraft;
+        } else {
+            apply(previous.target, previous.part, 0);
+            if (previous.previewed) {
+                recalculate(previous.target);
+            }
+        }
+        return true;
+    }
+}

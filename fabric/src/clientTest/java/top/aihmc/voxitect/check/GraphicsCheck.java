@@ -12,6 +12,9 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.InteractionHand;
+import net.minecraft.world.item.ItemStack;
+import net.minecraft.world.item.Items;
 import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
@@ -19,11 +22,15 @@ import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.sdl.SDLVideo;
+import top.aihmc.voxitect.client.EditorProbe;
+import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.VoxitectScreen;
 import top.aihmc.voxitect.fabric.IntegratedWorldAccess;
 import top.aihmc.voxitect.world.Box;
 import top.aihmc.voxitect.world.EditContext;
 import top.aihmc.voxitect.world.Selections;
+import top.aihmc.voxitect.world.LibraryCheck;
+import top.aihmc.voxitect.world.PlacementCheck;
 import top.aihmc.voxitect.world.MaterialCheck;
 
 import java.io.IOException;
@@ -37,7 +44,10 @@ public final class GraphicsCheck implements ClientModInitializer {
     private enum Step {
         CREATE, SELECT, OPEN, READ, LOOK, DRAG, RELEASE, FOCUS, TYPE, SCALE, WIDE, CLOSE, VERIFY,
         COMMAND, PANEL, CAPTURE, ANALYSIS, SCROLL, RESULTS, TOP, ZOOM, PAN, PAN_END, RETURN, RESTORE,
-        GRID, FILTER, CHOOSE, PICKED, PREVIEW, COMMITTED, FINISH
+        GRID, FILTER, CHOOSE, PICKED, PREVIEW, COMMITTED, FINISH,
+        TILES, DETAIL, ORBIT, MAGNIFY, DETAIL_END, FOLDERS, HOUSES, LOFT, NESTED, HOTBAR, HUD_RETURN,
+        PLACE_BUTTON, SET_TRANSFORM, LAND, ROTATE_FILE, MIRROR_FILE, GHOST, WRITE_FILE, BEFORE_UNDO, UNDONE,
+        HANDLES, AIM, PRESS, SLIDE, DROP, VERIFY_GRIP, CLIP_TOOL, CLIP_LANDING, FILE_LANDING, HANDLE_DONE
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -52,6 +62,8 @@ public final class GraphicsCheck implements ClientModInitializer {
     private Vec3 playerPosition;
     private Vec3 cameraPosition;
     private int coordinateY;
+    private int gestureIndex;
+    private GizmoProbe.Gesture gesture;
 
     @Override
     public void onInitializeClient() {
@@ -120,7 +132,14 @@ public final class GraphicsCheck implements ClientModInitializer {
                                 }
                             }
                         }
+                        case "hotbar" -> {
+                            var player = server.getPlayerList().getPlayer(context.actor().getUniqueId());
+                            player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(Items.DIAMOND_BLOCK));
+                            player.setItemInHand(InteractionHand.OFF_HAND, new ItemStack(Items.GOLD_BLOCK));
+                        }
                         case "selection" -> SelectionCheck.run(context);
+                        case "library" -> LibraryCheck.run(context);
+                        case "placement", "gizmo" -> PlacementCheck.setup(context);
                         case "palette" -> PaletteCheck.checkServer(context);
                         case "clipboard" -> ClipboardCheck.run(context, server.overworld());
                         case "material" -> {
@@ -161,7 +180,12 @@ public final class GraphicsCheck implements ClientModInitializer {
             case PANEL -> {
                 require(client.gui.screen() instanceof VoxitectScreen, "Editor not active");
                 require(handsHidden(client), "Hands active inside editor");
-                if (STORY.equals("camera")) {
+                if (STORY.equals("hotbar")) {
+                    checkItems(client);
+                    operation = screenshot(client, "editing");
+                    key(client, InputConstants.KEY_B, 'b');
+                    step = Step.HOTBAR;
+                } else if (STORY.equals("camera")) {
                     playerPosition = client.player.position();
                     yaw = client.player.getYRot();
                     move(client, 556, 352);
@@ -171,12 +195,252 @@ public final class GraphicsCheck implements ClientModInitializer {
                     int toolY = switch (STORY) {
                         case "material", "palette" -> 242;
                         case "clipboard" -> 318;
+                        case "library", "placement" -> 356;
                         default -> 168;
                     };
                     click(client, 24, toolY);
-                    step = Step.CAPTURE;
+                    step = switch (STORY) {
+                        case "library", "placement" -> Step.TILES;
+                        case "gizmo" -> Step.HANDLES;
+                        default -> Step.CAPTURE;
+                    };
                 }
                 waitTicks = 8;
+            }
+            case HANDLES -> {
+                GizmoProbe.start(client, "OpenGL".equals(System.getProperty("voxitect.test.backend")));
+                step = Step.AIM;
+                waitTicks = 6;
+            }
+            case AIM -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                gesture = GizmoProbe.gesture(client, gestureIndex);
+                move(client, gesture.x(), gesture.y());
+                step = Step.PRESS;
+                waitTicks = 3;
+            }
+            case PRESS -> {
+                operation = screenshot(client, gesture.name());
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                step = Step.SLIDE;
+                waitTicks = 3;
+            }
+            case SLIDE -> {
+                move(client, gesture.endX(), gesture.endY());
+                step = Step.DROP;
+                waitTicks = 4;
+            }
+            case DROP -> {
+                GizmoProbe.held(client, gestureIndex);
+                if (gestureIndex == 1) {
+                    operation = screenshot(client, "height");
+                    key(client, InputConstants.KEY_ESCAPE, 27);
+                }
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                step = Step.VERIFY_GRIP;
+                waitTicks = 5;
+            }
+            case VERIFY_GRIP -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                GizmoProbe.verify(client, gestureIndex);
+                switch (gestureIndex++) {
+                    case 2 -> {
+                        key(client, InputConstants.KEY_RETURN, 13);
+                        step = Step.CLIP_TOOL;
+                    }
+                    case 4 -> {
+                        key(client, InputConstants.KEY_ESCAPE, 27);
+                        click(client, 24, 356);
+                        step = Step.FILE_LANDING;
+                    }
+                    case 6 -> {
+                        operation = screenshot(client, "transformed");
+                        key(client, InputConstants.KEY_RETURN, 13);
+                        step = Step.HANDLE_DONE;
+                    }
+                    default -> step = Step.AIM;
+                }
+                waitTicks = 7;
+            }
+            case CLIP_TOOL -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                click(client, 24, 318);
+                step = Step.CLIP_LANDING;
+                waitTicks = 6;
+            }
+            case CLIP_LANDING -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                GizmoProbe.clipboard(client);
+                step = Step.AIM;
+                waitTicks = 6;
+            }
+            case FILE_LANDING -> {
+                if (!EditorProbe.loaded(client)) {
+                    return;
+                }
+                GizmoProbe.file(client);
+                step = Step.AIM;
+                waitTicks = 6;
+            }
+            case HANDLE_DONE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = world.submit(ctx -> {
+                    PlacementCheck.after(ctx);
+                    return null;
+                });
+                System.out.println("GIZMO_CHECK PASS selection, escape while dragging, resize, clipboard, blueprint");
+                step = Step.FINISH;
+            }
+            case HOTBAR -> {
+                checkItems(client);
+                operation = screenshot(client, "overhead");
+                key(client, InputConstants.KEY_ESCAPE, 27);
+                step = Step.HUD_RETURN;
+                waitTicks = 8;
+            }
+            case HUD_RETURN -> {
+                checkItems(client);
+                require(client.gui.screen() == null && !handsHidden(client), "Failed to return from editor");
+                operation = screenshot(client, "restored");
+                System.out.println("HOTBAR_CHECK PASS same items in both hands and selected slot 0");
+                step = Step.FINISH;
+            }
+            case TILES -> {
+                if (!EditorProbe.loaded(client)) {
+                    return;
+                }
+                step = Step.DETAIL;
+                waitTicks = 18;
+            }
+            case DETAIL -> {
+                operation = screenshot(client, "catalog");
+                click(client, 160, 195);
+                step = STORY.equals("placement") ? Step.PLACE_BUTTON : Step.ORBIT;
+                waitTicks = 5;
+            }
+            case PLACE_BUTTON -> {
+                operation = screenshot(client, "selected");
+                click(client, 1155, 303);
+                step = Step.SET_TRANSFORM;
+                waitTicks = 6;
+            }
+            case SET_TRANSFORM -> {
+                key(client, InputConstants.KEY_B, 'b');
+                move(client, 640, 360);
+                step = Step.LAND;
+                waitTicks = 7;
+            }
+            case LAND -> {
+                operation = screenshot(client, "hover");
+                click(client, 640, 360);
+                step = Step.ROTATE_FILE;
+                waitTicks = 8;
+            }
+            case ROTATE_FILE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "initial");
+                click(client, 1110, 498);
+                step = Step.MIRROR_FILE;
+                waitTicks = 6;
+            }
+            case MIRROR_FILE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                click(client, 1080, 531);
+                step = Step.GHOST;
+                waitTicks = 7;
+            }
+            case GHOST -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = screenshot(client, "aligned");
+                EditorProbe.checkGhost(client);
+                step = Step.WRITE_FILE;
+                waitTicks = 7;
+            }
+            case WRITE_FILE -> {
+                operation = CompletableFuture.allOf(screenshot(client, "ghost"), world.submit(ctx -> {
+                    PlacementCheck.before(ctx);
+                    return null;
+                }));
+                step = Step.BEFORE_UNDO;
+            }
+            case BEFORE_UNDO -> {
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.UNDONE;
+                waitTicks = 15;
+            }
+            case UNDONE -> {
+                if (!EditorProbe.ready(client)) {
+                    return;
+                }
+                operation = CompletableFuture.allOf(screenshot(client, "placed"), world.submit(ctx -> {
+                    PlacementCheck.after(ctx);
+                    return null;
+                }));
+                step = Step.CAPTURE;
+                waitTicks = 9;
+            }
+            case ORBIT -> {
+                operation = screenshot(client, "detail");
+                EditorProbe.detail(client, false);
+                move(client, 1098, 373);
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                step = Step.MAGNIFY;
+                waitTicks = 5;
+            }
+            case MAGNIFY -> {
+                move(client, 1176, 403);
+                client.mouseHandler.onScroll(client.getWindow().handle(), 0, 1);
+                step = Step.DETAIL_END;
+                waitTicks = 5;
+            }
+            case DETAIL_END -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                operation = screenshot(client, "orbit");
+                EditorProbe.detail(client, true);
+                click(client, 188, 88);
+                step = Step.FOLDERS;
+                waitTicks = 8;
+            }
+            case FOLDERS -> {
+                EditorProbe.folder(client);
+                operation = screenshot(client, "folders");
+                click(client, 1182, 527);
+                step = Step.HOUSES;
+                waitTicks = 4;
+            }
+            case HOUSES -> {
+                click(client, 241, 152);
+                step = Step.LOFT;
+                waitTicks = 4;
+            }
+            case LOFT -> {
+                click(client, 103, 152);
+                step = Step.NESTED;
+                waitTicks = 5;
+            }
+            case NESTED -> {
+                EditorProbe.nested(client);
+                operation = CompletableFuture.allOf(screenshot(client, "nested"), world.submit(context -> {
+                    LibraryCheck.verify(context);
+                    return null;
+                }));
+                step = Step.FINISH;
             }
             case TOP -> {
                 var camera = client.gameRenderer.mainCamera();
@@ -371,6 +635,13 @@ public final class GraphicsCheck implements ClientModInitializer {
                 client.stop();
             }
         }
+    }
+
+    private static void checkItems(Minecraft client) {
+        var player = client.player;
+        require(player.getInventory().getSelectedSlot() == 0
+                && player.getMainHandItem().is(Items.DIAMOND_BLOCK)
+                && player.getOffhandItem().is(Items.GOLD_BLOCK), "Selected slot or held items changed");
     }
 
     private static boolean handsHidden(Minecraft client) {

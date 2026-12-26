@@ -64,6 +64,7 @@ final class WorldPanel {
     private final SelectionPanel selectionPanel = new SelectionPanel();
     private final MaterialPanel materialPanel = new MaterialPanel();
     private final ClipboardPanel clipboardPanel = new ClipboardPanel();
+    private final LibraryPanel libraryPanel = new LibraryPanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -114,6 +115,9 @@ final class WorldPanel {
 
             float centerLeft = vpX + RAIL_W;
             float centerRight = vpX + vpW - (inspectorVisible ? rightW : 0f);
+            if (editor.tool == EditorState.Tool.LIBRARY && !editor.file.active()) {
+                libraryPanel.drawBrowser(editor, renderer, centerLeft, bodyY, centerRight - centerLeft, bodyH, compact);
+            }
             if (editor.hasDraft()) {
                 drawConfirmBar(editor, renderer, centerLeft, centerRight, vpY + vpH - STATUS_H - 8f, compact);
             }
@@ -182,8 +186,10 @@ final class WorldPanel {
                         if (ImGui.menuItem(confirmTitle, "Enter", false, editor.canConfirm())) {
                             editor.confirm();
                         }
-                        String cancelTitle = editor.preview != null ? "取消预览" : "取消草稿";
-                        if (ImGui.menuItem(cancelTitle, "Esc", false, !busy && editor.hasDraft())) {
+                        String cancelTitle = editor.file.active()
+                                ? "返回图库"
+                                : (editor.preview != null ? "取消预览" : "取消草稿");
+                        if (ImGui.menuItem(cancelTitle, "Esc", false, !busy && (editor.hasDraft() || editor.file.active()))) {
                             editor.cancel();
                         }
                     } finally {
@@ -448,6 +454,7 @@ final class WorldPanel {
             case SELECT, SHIFT -> selectionPanel.draw(editor, renderer, compact);
             case MATERIAL -> materialPanel.draw(editor, renderer, compact);
             case CLIPBOARD -> clipboardPanel.draw(editor, renderer, compact);
+            case LIBRARY -> libraryPanel.drawInspector(editor, renderer, compact);
             case HISTORY -> drawHistorySection(editor, compact);
             default -> drawCoordinateSection(editor);
         }
@@ -478,6 +485,7 @@ final class WorldPanel {
             case SHIFT -> "平移选框: 左键拖动仅平移选区边界";
             case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
             case CLIPBOARD -> "剪贴板: 复制/剪切/移动/副本/粘贴，左键点击方块顶面定落点";
+            case LIBRARY -> "蓝图库: 浏览、预览并保存/转换 WorldEdit 蓝图";
             case HISTORY -> "历史: 撤销/重做 WorldEdit 历史并查看本次结果";
             default -> tool.label;
         };

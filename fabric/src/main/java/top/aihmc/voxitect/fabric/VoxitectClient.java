@@ -5,9 +5,11 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.DeltaTracker;
@@ -15,11 +17,13 @@ import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import top.aihmc.voxitect.client.EditorView;
 import top.aihmc.voxitect.client.ImGuiRenderer;
 import top.aihmc.voxitect.client.VoxitectScreen;
 
 public final class VoxitectClient implements ClientModInitializer {
+    private static final RenderStateDataKey<EditorView.Layer> PREVIEW = RenderStateDataKey.create();
     private ImGuiRenderer renderer;
 
     @Override
@@ -28,19 +32,21 @@ public final class VoxitectClient implements ClientModInitializer {
                 new KeyMapping("key.voxitect.open", InputConstants.KEY_Y, KeyMapping.Category.MISC));
         // Vanilla targets the player's line of sight. Only show the viewport hit while editing.
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !editing());
-        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> new HudElement() {
-            @Override
-            public void update(DeltaTracker delta) {
-                original.update(delta);
-            }
-
-            @Override
-            public void extractRenderState(GuiGraphicsExtractor graphics) {
-                if (!editing()) {
-                    original.extractRenderState(graphics);
-                }
+        LevelExtractionEvents.END_EXTRACTION.register(context -> {
+            var screen = Minecraft.getInstance().gui.screen();
+            context.levelState().setData(PREVIEW, screen instanceof EditorView editor ? editor.layer() : null);
+        });
+        LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
+            var layer = context.levelState().getData(PREVIEW);
+            if (layer != null) {
+                layer.submit(context.poseStack(), context.submitNodeCollector(), context.levelState().cameraRenderState.pos);
             }
         });
+        hideInEditor(VanillaHudElements.CROSSHAIR);
+        hideInEditor(VanillaHudElements.HOTBAR);
+        hideInEditor(VanillaHudElements.HELD_ITEM_TOOLTIP);
+        hideInEditor(VanillaHudElements.SPECTATOR_MENU);
+        hideInEditor(VanillaHudElements.SPECTATOR_TOOLTIP);
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (open.consumeClick()) {
                 if (client.gui.screen() == null && client.player != null) {
@@ -51,6 +57,22 @@ public final class VoxitectClient implements ClientModInitializer {
         ClientLifecycleEvents.CLIENT_STOPPING.register(client -> {
             if (renderer != null) {
                 renderer.close();
+            }
+        });
+    }
+
+    private static void hideInEditor(Identifier layer) {
+        HudElementRegistry.replaceElement(layer, original -> new HudElement() {
+            @Override
+            public void update(DeltaTracker delta) {
+                original.update(delta);
+            }
+
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor graphics) {
+                if (!editing()) {
+                    original.extractRenderState(graphics);
+                }
             }
         });
     }

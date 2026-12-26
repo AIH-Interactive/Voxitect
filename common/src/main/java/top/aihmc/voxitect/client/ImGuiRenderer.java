@@ -44,7 +44,11 @@ public final class ImGuiRenderer implements AutoCloseable {
     private final Minecraft client;
     private final ImGuiContext context;
     private final ImGuiIO io;
+    private record Model(BlueprintMesh.Projection projection, float zoom) {}
+
+    private static final int MODEL_BASE = 1 << 28;
     private static final int ITEM_BASE = 1 << 29;
+    private final List<Model> models = new ArrayList<>();
     private final List<ItemStack> items = new ArrayList<>();
     final BlockCatalog blocks = new BlockCatalog();
     private final List<TextureResources> textures = new ArrayList<>();
@@ -127,6 +131,11 @@ public final class ImGuiRenderer implements AutoCloseable {
         return io;
     }
 
+    long model(BlueprintMesh mesh, float yaw, float pitch, float zoom) {
+        models.add(new Model(mesh.project(yaw, pitch), zoom));
+        return MODEL_BASE + models.size() - 1L;
+    }
+
     long item(BlockCatalog.Entry block) {
         if (!block.hasIcon()) {
             throw new IllegalArgumentException("No inventory representation for " + block.id());
@@ -146,6 +155,7 @@ public final class ImGuiRenderer implements AutoCloseable {
             float density = (float) client.getWindow().getGuiScale() / scale;
             io.setDisplayFramebufferScale(density, density);
             items.clear();
+            models.clear();
             ImGui.newFrame();
             draw.run();
             ImGui.render();
@@ -161,8 +171,8 @@ public final class ImGuiRenderer implements AutoCloseable {
             ImGuiMesh mesh = ImGuiMesh.snapshot(data, list);
             for (int cmd = 0; cmd < data.getCmdListCmdBufferSize(list); cmd++) {
                 int count = data.getCmdListCmdBufferElemCount(list, cmd);
-                ImVec4 rect = data.getCmdListCmdBufferClipRect(list, cmd);
-                ScreenRectangle clip = ImGuiMesh.clip(rect.x, rect.y, rect.z, rect.w, scale, width, height);
+                ImVec4 scissor = data.getCmdListCmdBufferClipRect(list, cmd);
+                ScreenRectangle clip = ImGuiMesh.clip(scissor.x, scissor.y, scissor.z, scissor.w, scale, width, height);
                 if (count == 0 || clip == null) {
                     continue;
                 }
@@ -172,6 +182,22 @@ public final class ImGuiRenderer implements AutoCloseable {
                     int base = data.getCmdListCmdBufferVtxOffset(list, cmd);
                     for (int i = first; i < first + count; i += 6) {
                         inventoryItem(graphics, items.get(handle - ITEM_BASE), mesh.quad(i, base, scale), clip);
+                    }
+                    continue;
+                }
+                if (handle >= MODEL_BASE) {
+                    var model = models.get(handle - MODEL_BASE);
+                    int first = data.getCmdListCmdBufferIdxOffset(list, cmd);
+                    int base = data.getCmdListCmdBufferVtxOffset(list, cmd);
+                    for (int i = first; i < first + count; i += 6) {
+                        var rect = mesh.quad(i, base, scale);
+                        var area = ImGuiMesh.clip(rect.x(), rect.y(), rect.x() + rect.width(),
+                                rect.y() + rect.height(), 1, width, height);
+                        var visible = area == null ? null : area.intersection(clip);
+                        if (visible != null) {
+                            gui.addGuiElement(new BlueprintMesh.Draw(model.projection, model.zoom, rect,
+                                    BlueprintMesh.texture(client), visible));
+                        }
                     }
                     continue;
                 }

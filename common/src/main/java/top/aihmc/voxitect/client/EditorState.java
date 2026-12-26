@@ -25,7 +25,7 @@ final class EditorState {
         INSPECT("取点", "grid"), HAND("查看", "hand"),
         SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
         MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
-        CLIPBOARD("剪贴板", "copy");
+        CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library");
 
         final String label;
         final String icon;
@@ -37,8 +37,11 @@ final class EditorState {
     }
 
     final EditorCamera camera = new EditorCamera();
+    final GizmoControls gizmo = new GizmoControls(this);
     Vec3 focus;
     private final WorldAccess world;
+    final LibraryState library;
+    final FileDraft file = new FileDraft(this);
     private CompletableFuture<?> pending;
     EditContext.Info info;
     Selections.Snapshot selection;
@@ -64,6 +67,7 @@ final class EditorState {
 
     EditorState(WorldAccess world) {
         this.world = world;
+        library = new LibraryState(this, world);
     }
 
     boolean busy() {
@@ -169,6 +173,8 @@ final class EditorState {
         }
         if (tool == Tool.INSPECT) {
             pick(point);
+        } else if (tool == Tool.LIBRARY && file.active()) {
+            file.drag(point.add(0, 1, 0));
         } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
             invalidateEdit();
             clip.landing = point.add(0, 1, 0);
@@ -203,7 +209,9 @@ final class EditorState {
     }
 
     void releasePoint() {
-        if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
+        if (!busy() && file.active() && file.landing != null) {
+            file.preview();
+        } else if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
             clip.preview();
         }
     }
@@ -233,6 +241,8 @@ final class EditorState {
             status = next.label;
             if (tool == Tool.CLIPBOARD) {
                 clip.read();
+            } else if (tool == Tool.LIBRARY) {
+                library.refresh();
             }
         }
     }
@@ -330,7 +340,8 @@ final class EditorState {
     }
 
     boolean canConfirm() {
-        return !busy() && hasDraft() && error == null && (preview == null || preview.changes() > 0);
+        return !busy() && !gizmo.dragging() && hasDraft() && error == null
+                && (preview == null || preview.changes() > 0);
     }
 
     void confirm() {
@@ -344,7 +355,10 @@ final class EditorState {
             stats = null;
             run(ctx -> ctx.edits().confirm(ctx, id), result -> {
                 applied(result);
-                if (tool == Tool.CLIPBOARD && clip.action == ClipboardOps.Mode.CUT && !result.partial()) {
+                if (file.active() && !result.partial()) {
+                    file.clear();
+                    tool = Tool.INSPECT;
+                } else if (tool == Tool.CLIPBOARD && clip.action == ClipboardOps.Mode.CUT && !result.partial()) {
                     run(ClipboardOps::inspect, info -> clip.info = info);
                 } else if (tool == Tool.CLIPBOARD && !result.partial()) {
                     clip.landing = null;
@@ -365,12 +379,16 @@ final class EditorState {
     }
 
     boolean cancel() {
-        if (busy() || !hasDraft() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
+        if (gizmo.cancel()) {
+            return true;
+        }
+        if (busy() || !hasDraft() && !file.active() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
         }
         if (tool == Tool.CLIPBOARD) {
             clip.landing = null;
         }
+        file.clear();
         invalidateEdit();
         error = null;
         draft = null;
@@ -382,6 +400,7 @@ final class EditorState {
     }
 
     void close() {
+        library.close();
         if (pending != null) {
             pending.cancel(false);
         }

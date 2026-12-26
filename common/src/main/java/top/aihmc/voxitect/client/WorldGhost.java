@@ -1,0 +1,59 @@
+package top.aihmc.voxitect.client;
+
+import com.mojang.blaze3d.vertex.PoseStack;
+import com.sk89q.worldedit.math.BlockVector3;
+import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.SubmitNodeCollector;
+import net.minecraft.client.renderer.rendertype.RenderTypes;
+import net.minecraft.client.renderer.texture.OverlayTexture;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.util.LightCoordsUtil;
+import net.minecraft.world.phys.Vec3;
+import org.joml.Matrix3f;
+import org.joml.Vector3f;
+import top.aihmc.voxitect.world.Placement;
+
+/** One extraction snapshot. The render callback never reads the live editor or the world. */
+record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement) implements EditorView.Layer {
+    static Matrix3f rotation(Placement placement) {
+        return new Matrix3f().rotationY((float) (-placement.turns() * Math.PI / 2))
+                .scale(placement.mirrorX() ? -1 : 1, 1, placement.mirrorZ() ? -1 : 1);
+    }
+
+    @Override
+    public void submit(PoseStack poses, SubmitNodeCollector output, Vec3 camera) {
+        var target = placement.target();
+        var rotation = rotation(placement);
+        boolean reverse = rotation.determinant() < 0;
+        poses.pushPose();
+        try {
+            // Subtract the camera in double precision before copying the result to the float pose.
+            poses.translate(target.x() + 0.5 - camera.x, target.y() + 0.5 - camera.y, target.z() + 0.5 - camera.z);
+            var pass = RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
+            output.submitCustomGeometry(poses, pass, (pose, consumer) -> {
+                var v = new Vector3f();
+                var normal = new Vector3f();
+                for (var face : mesh.faces) {
+                    var delta = face.point().subtract(origin);
+                    var quad = face.quad();
+                    var d = quad.direction();
+                    rotation.transform(normal.set(d.getStepX(), d.getStepY(), d.getStepZ()));
+                    for (int i = 0; i < 4; i++) {
+                        int index = reverse ? 3 - i : i;
+                        var vertex = quad.position(index);
+                        v.set(delta.x() + vertex.x() - 0.5f, delta.y() + vertex.y() - 0.5f,
+                                delta.z() + vertex.z() - 0.5f);
+                        rotation.transform(v);
+                        long uv = quad.packedUV(index);
+                        consumer.addVertex(pose, v).setColor(0x99000000 | face.color())
+                                .setUv(UVPair.unpackU(uv), UVPair.unpackV(uv))
+                                .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightCoordsUtil.FULL_BRIGHT)
+                                .setNormal(pose, normal);
+                    }
+                }
+            });
+        } finally {
+            poses.popPose();
+        }
+    }
+}
