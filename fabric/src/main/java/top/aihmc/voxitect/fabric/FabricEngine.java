@@ -22,8 +22,18 @@ final class FabricEngine {
 
     private FabricEngine() {}
 
+    static java.nio.file.Path blueprintRoot() {
+        var we = com.sk89q.worldedit.WorldEdit.getInstance();
+        return we.getWorkingDirectoryPath(we.getConfiguration().saveDir);
+    }
+
     static void start() {
-        endpoint = new Endpoint();
+        try {
+            endpoint = new Endpoint(FabricLoader.getInstance().getConfigDir().resolve("voxitect"));
+        } catch (IllegalStateException unavailable) {
+            endpoint = null;
+            System.getLogger("Voxitect").log(System.Logger.Level.ERROR, "Remote editing unavailable", unavailable);
+        }
     }
 
     static void stop() {
@@ -31,7 +41,7 @@ final class FabricEngine {
     }
 
     static Message offer() {
-        return endpoint.offer();
+        return endpoint == null ? Message.of(Message.Op.OFFER, 0, 0, 0, Map.of()) : endpoint.offer();
     }
 
     static void leave(ServerPlayer player) {
@@ -45,7 +55,12 @@ final class FabricEngine {
     }
 
     static void handle(ServerPlayer player, Message request) {
-        if (endpoint != null) FabricHost.send(player, endpoint.request(peer(player), request));
+        if (endpoint == null) {
+            FabricHost.send(player, Message.of(Message.Op.ERROR, request.request(), 0, 0,
+                    Map.of("status", "服务器配置不可用，请检查 Voxitect 的 blueprints.properties")));
+        } else {
+            FabricHost.send(player, endpoint.request(peer(player), request));
+        }
     }
 
     private static Peer peer(ServerPlayer player) {

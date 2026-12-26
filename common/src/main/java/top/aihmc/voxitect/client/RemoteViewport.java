@@ -75,6 +75,17 @@ final class RemoteViewport {
     }
 
     void frame(Minecraft client, RemoteEditor editor, ImGuiIO io) {
+        if (editor.library.visible) {
+            drag = Drag.NONE;
+            resetToolDrag(editor);
+            editor.gizmo.cancel();
+            if (editor.tools.collecting()) {
+                editor.tools.reset();
+            }
+            editor.hover = null;
+            hoverFace = null;
+            return;
+        }
         boolean overUi = ImGui.isWindowHovered(ImGuiHoveredFlags.AnyWindow)
                 || ImGui.isAnyItemActive()
                 || ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup)

@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-27 · 多人 M5
+
+- PASS 98 项单测和双包验证。Fabric 26.4.1 无 WE 客户端 OpenGL 与 Vulkan 实测本地、个人和公共库，双向同名冲突各自重试、服务器曲线铺路 309 格和本地 144 格粘贴撤销。单机实读 16,783,479 字节 / 262,656 格。1.20.1 插件服三片传输、访客隔离、只读原库与旧引擎状态拒绝通过。 Paper + WE 与 Spigot + FAWE 通过原引擎命令重新加载导出文件。
+- 变更范围为 bridge/src common/src fabric/src protocol/src service/src tools/multiplayer。日志在 build.log、bridge/build.log 和 build/multiplayer/。单机第一次 OpenGL 点击位置过时，修正重置按钮坐标后核对两后端。区块保存等待约 106 秒，栈在 build/multiplayer/library-stack.txt，IOWorker 写 RegionFile。多人 OpenGL 初版模型假色，改为资源包模型，已核对 Vulkan 实机图 build/clientTest/remotelibrary/Vulkan/{private,partial,sweep}.png。远程支持纯方块 Sponge v1–v3 读取，含实体或群系数据和 MCEdit 需先在单机处理。下一步 M6 完成表达式、有限步流体及历史。
+- Git 分支 main。本条随 M5 提交，按更新后的用户要求先本地提交，全部完成后整理再统一推送，实际哈希见本地 docs/开发进程.md。保留原有未跟踪目录与分析文件。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M4
 
 - PASS 87 项单测和双包检查。26.4.1 专用服零 native，无 WE 客户端 OpenGL / Vulkan 铺设 9×16 贝塞尔和 9×3 手绘道路、逐笔预览、地形。1.20.1 插件服四组合验证高级编辑，Spigot + WE 另验圆柱、椭球、凸体、多边形和套索。Paper + FAWE 与 Spigot + WE 均拒绝预览后撤权的写入。

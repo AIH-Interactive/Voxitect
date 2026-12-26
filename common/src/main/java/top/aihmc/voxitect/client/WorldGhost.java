@@ -39,15 +39,17 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
                 var v = new Vector3f();
                 var normal = new Vector3f();
                 for (var face : mesh.faces) {
-                    var delta = face.point().subtract(origin);
+                    var point = face.point();
+                    float dx = point.x() - origin.x();
+                    float dy = point.y() - origin.y();
+                    float dz = point.z() - origin.z();
                     var quad = face.quad();
                     var d = quad.direction();
                     rotation.transform(normal.set(d.getStepX(), d.getStepY(), d.getStepZ()));
                     for (int i = 0; i < 4; i++) {
                         int index = reverse ? 3 - i : i;
                         var vertex = quad.position(index);
-                        v.set(delta.x() + vertex.x() - 0.5f, delta.y() + vertex.y() - 0.5f,
-                                delta.z() + vertex.z() - 0.5f);
+                        v.set(dx + vertex.x() - 0.5f, dy + vertex.y() - 0.5f, dz + vertex.z() - 0.5f);
                         rotation.transform(v);
                         // Surface painting shares the original terrain's depth. Lift only the preview face.
                         if (painting) {

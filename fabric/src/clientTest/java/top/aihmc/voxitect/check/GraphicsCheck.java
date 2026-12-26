@@ -1311,7 +1311,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             case FOLDERS -> {
                 EditorProbe.folder(client);
                 operation = screenshot(client, "folders");
-                click(client, 1182, 527);
+                click(client, 1182, 558);
                 step = Step.HOUSES;
                 waitTicks = 4;
             }

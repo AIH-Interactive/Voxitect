@@ -28,17 +28,14 @@ public final class Access {
             String node = "worldedit.history." + action;
             if (we.test(node + ".self") || we.test(node)) grants.add(action);
         }
-        if (local.test("blueprint.list") && we.test("worldedit.schematic.list")) grants.add("blueprint.list");
-        boolean read = local.test("blueprint.read")
-                && (we.test("worldedit.schematic.load") || we.test("worldedit.clipboard.load"));
-        boolean write = local.test("blueprint.save")
-                && (we.test("worldedit.schematic.save") || we.test("worldedit.clipboard.save"));
-        if (read) grants.add("blueprint.read");
-        if (write) grants.add("blueprint.save");
-        if (local.test("blueprint.delete") && we.test("worldedit.schematic.delete")) grants.add("blueprint.delete");
-        if (read && local.test("blueprint.download")) grants.add("blueprint.download");
-        if (write && local.test("blueprint.publish")) grants.add("blueprint.publish");
-        if (local.test("blueprint.upload") && (write || read)) grants.add("blueprint.upload");
+        for (String node : List.of("blueprint.list", "blueprint.read", "blueprint.save", "blueprint.delete",
+                "blueprint.upload", "blueprint.download", "blueprint.publish")) {
+            if (local.test(node)) grants.add(node);
+        }
+        if (we.test("worldedit.schematic.list")) grants.add("schematic.list");
+        if (we.test("worldedit.schematic.load") || we.test("worldedit.clipboard.load")) grants.add("schematic.load");
+        if (we.test("worldedit.schematic.save") || we.test("worldedit.clipboard.save")) grants.add("schematic.save");
+        if (we.test("worldedit.schematic.load.other")) grants.add("schematic.load.other");
         if (local.test("admin")) grants.add("admin");
         if (grants.contains("region.set")) {
             if (local.test("brush.expression")) grants.add("brush.expression");

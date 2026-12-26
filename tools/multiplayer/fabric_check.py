@@ -1,8 +1,11 @@
 """Run one real client against an isolated Fabric dedicated server on Windows."""
+import gzip
 import json
 import os
 from pathlib import Path
 import queue
+import random
+import struct
 import shutil
 import socket
 import subprocess
@@ -23,6 +26,14 @@ def run(story, backend):
         port = listener.getsockname()[1]
     directory = Path(tempfile.mkdtemp(prefix=f"fabric-{story}-", dir=LAB))
     print("Isolated fixture", directory, flush=True)
+    if story == "remotelibrary":
+        local = ROOT / "build/clientTest" / story / backend / "config/voxitect/blueprints/道路"
+        local.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(ROOT / "examples/roads/concrete-road-9x16.schem", local / "标准段.schem")
+        raw = gzip.decompress((ROOT / "examples/roads/concrete-road-9x3.schem").read_bytes())
+        marker = b"\x0a\x00\x08Metadata"
+        extra = b"\x07\x00\x07Fixture" + struct.pack(">i", 43000) + random.Random(2026).randbytes(43000)
+        (local / "混凝土短路.schem").write_bytes(gzip.compress(raw.replace(marker, marker + extra), mtime=0))
     mods = directory / "mods"
     mods.mkdir()
     bundle, = (ROOT / "fabric/build/libs").glob("voxitect-*-universal.jar")

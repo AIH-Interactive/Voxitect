@@ -1,7 +1,7 @@
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
-import top.aihmc.voxitect.world.BlueprintLibrary;
+import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.world.Edits;
 import top.aihmc.voxitect.world.Placement;
 
@@ -25,14 +25,16 @@ final class CandidateGhost {
         if (last == null || last.samples().isEmpty()) {
             return null;
         }
-        var voxels = last.samples().stream().filter(s -> !s.state().equals("minecraft:air"))
-                .map(s -> new BlueprintLibrary.Voxel(s.point(), s.state())).toList();
-        if (voxels.isEmpty()) {
+        var samples = last.samples().stream().filter(s -> !s.state().equals("minecraft:air")).toList();
+        if (samples.isEmpty()) {
             return null;
         }
+        var voxels = samples.stream()
+                .map(s -> new BlueprintMesh.Voxel(new Cell(s.point().x(), s.point().y(), s.point().z()), s.state()))
+                .toList();
         try {
             var mesh = new BlueprintMesh(client, voxels);
-            var origin = voxels.getFirst().point();
+            var origin = samples.getFirst().point();
             ghost = new WorldGhost(mesh, origin, new Placement(origin, 0, false, false), true);
             complete = mesh.missing == 0;
             if (!complete) {

@@ -138,6 +138,15 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (editor.library.visible) {
+            if (!textInput && !popup && !event.repeat() && event.isEscape()) {
+                if (!editor.busy) {
+                    editor.library.visible = false;
+                }
+                return true;
+            }
+            return key(event, true);
+        }
         if (!textInput && !popup && !event.repeat()) {
             if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
                     && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {

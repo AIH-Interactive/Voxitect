@@ -18,6 +18,26 @@ import java.util.function.Supplier;
 public final class Endpoint {
     private final String instance = UUID.randomUUID().toString();
     private final Map<UUID, Session> sessions = new HashMap<>();
+    final Map<UUID, ServerLibrary.Binding> clipboards = new HashMap<>();
+    final LibraryConfig config;
+
+    public Endpoint(java.nio.file.Path directory) {
+        config = LibraryConfig.open(directory);
+    }
+
+    boolean authorized(Peer peer, Session session) {
+        return sessions.get(peer.id()) == session && session.current(peer)
+                && session.grants.equals(Access.grants(peer.actor()::hasPermission, peer.permission()));
+    }
+
+    void reserve(int bytes) {
+        long total = bytes;
+        for (var session : sessions.values()) total += session.library.reserved();
+        if (total > Runtime.getRuntime().maxMemory() / 4) {
+            throw new IllegalStateException("服务端传输内存不足，请稍后重试");
+        }
+    }
+
     private record Pending(String world, Set<Cell> cells) {}
 
     private final Map<UUID, Pending> pending = new HashMap<>();
@@ -44,6 +64,7 @@ public final class Endpoint {
     public void leave(UUID player) {
         sessions.remove(player);
         budgets.remove(player);
+        clipboards.remove(player);
     }
 
     public boolean active(UUID player) {
@@ -146,10 +167,11 @@ public final class Endpoint {
     public Message refresh(Peer peer) {
         var session = sessions.get(peer.id());
         if (session == null) return null;
-        if (session.current(peer) && session.grants.equals(Access.grants(peer.actor()::hasPermission, peer.permission()))) {
+        session.library.reserved();
+        if (authorized(peer, session)) {
             return null;
         }
-        leave(peer.id());
+        sessions.remove(peer.id());
         return session.reply(Op.INVALIDATE, "世界或权限已变更，请重新打开编辑器");
     }
 

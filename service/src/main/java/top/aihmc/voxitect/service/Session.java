@@ -27,6 +27,7 @@ final class Session {
     Selection selection;
     Draft draft;
     final Strokes strokes = new Strokes();
+    final ServerLibrary library;
 
     Session(Endpoint host, Peer peer, String server, Set<String> grants) {
         this.host = host;
@@ -34,6 +35,7 @@ final class Session {
         world = peer.dimension();
         this.server = server;
         this.grants = grants;
+        library = new ServerLibrary(this, peer, host.config);
     }
 
     boolean current(Peer peer) {
@@ -54,6 +56,7 @@ final class Session {
         fields.put("maxY", Integer.toString(peer.actor().getWorld().getMaxY()));
         fields.put("frame", Integer.toString(Message.LIMIT));
         fields.put("grants", String.join(",", grants));
+        library.describe(fields);
         fields.put("status", status);
         if (selection != null) selection.describe(fields);
         return selectionState(op, fields);
@@ -129,6 +132,14 @@ final class Session {
         if (!opened) return reply(Op.ERROR, "请先打开编辑器");
         if (request.op() == Op.MATERIALS) return materials(request);
         engine.requireCurrentWorld();
+        switch (request.op()) {
+            case LIST, MODEL, LOAD, SAVE, DELETE, BEGIN, CHUNK, ACK, FINISH, ABORT -> {
+                return library.handle(engine, request);
+            }
+            default -> {
+                if (library.reserved() != 0) throw new IllegalStateException("蓝图传输进行中");
+            }
+        }
         var current = Selection.read(engine);
         if (!Objects.equals(selection, current)) {
             selection = current;

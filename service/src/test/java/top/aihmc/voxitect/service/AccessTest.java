@@ -10,7 +10,11 @@ class AccessTest {
     @Test
     void exclusivePermissionsDoNotGrantEditRights() {
         var admin = Access.grants(ignored -> false, ignored -> true);
-        assertEquals(Set.of("use", "admin"), admin);
+        assertTrue(admin.containsAll(Access.PUBLIC));
+        assertTrue(admin.contains("admin"));
+        assertFalse(admin.contains("region.set"));
+        assertFalse(admin.contains("schematic.save"));
+        assertFalse(admin.contains("brush.expression"));
         assertTrue(Access.grants(ignored -> true, ignored -> false).isEmpty());
     }
 
@@ -19,7 +23,8 @@ class AccessTest {
         var we = Set.of("worldedit.region.set", "worldedit.history.undo.self",
                 "worldedit.schematic.list", "worldedit.clipboard.save", "worldedit.schematic.load");
         var grants = Access.grants(we::contains, Access.PUBLIC::contains);
-        assertEquals(Set.of("use", "region.set", "undo", "blueprint.list", "blueprint.read", "blueprint.save"), grants);
+        assertTrue(grants.containsAll(Access.PUBLIC));
+        assertTrue(grants.containsAll(Set.of("region.set", "undo", "schematic.list", "schematic.load", "schematic.save")));
         assertFalse(grants.contains("region.replace"));
         assertFalse(grants.contains("blueprint.publish"));
         assertFalse(grants.contains("brush.expression"));

@@ -30,7 +30,6 @@ import static com.sk89q.worldedit.extent.clipboard.io.BuiltInClipboardFormat.SPO
 
 /** WorldEdit readers and registry lookups execute in the integrated server's request. */
 public final class BlueprintLibrary {
-    private static final int MAX_FILE = 16 << 20;
     public static final int MODEL_LIMIT = 8192;
 
     public record Voxel(BlockVector3 point, String state) {}
@@ -59,14 +58,17 @@ public final class BlueprintLibrary {
         }
     }
 
+    private static long availableHeap() {
+        var runtime = Runtime.getRuntime();
+        return runtime.maxMemory() - runtime.totalMemory() + runtime.freeMemory();
+    }
+
     private static byte[] contents(Path file) throws IOException {
-        try (var input = Files.newInputStream(file)) {
-            var bytes = input.readNBytes(MAX_FILE + 1);
-            if (bytes.length > MAX_FILE) {
-                throw new IOException("超出蓝图文件上限 16 MiB");
-            }
-            return bytes;
+        long size = Files.size(file);
+        if (size > Integer.MAX_VALUE - 8 || size > availableHeap()) {
+            throw new IOException("当前 Java 堆或字节数组无法容纳此蓝图文件");
         }
+        return Files.readAllBytes(file);
     }
 
     private static Revision revision(Entry entry, byte[] bytes) {
@@ -86,9 +88,9 @@ public final class BlueprintLibrary {
     private static CompoundTag preflight(byte[] bytes) throws IOException {
         CompoundTag root;
         try {
-            root = NbtIo.readCompressed(new ByteArrayInputStream(bytes), NbtAccounter.create(32L << 20));
+            root = NbtIo.readCompressed(new ByteArrayInputStream(bytes), NbtAccounter.create(availableHeap()));
         } catch (NbtAccounterException limit) {
-            throw new IOException("超出 NBT 计量或嵌套上限", limit);
+            throw new IOException("蓝图所需内存不足或 NBT 嵌套过深", limit);
         } catch (ZipException | EOFException corrupt) {
             throw new IOException("蓝图压缩数据损坏或不完整", corrupt);
         }
@@ -100,10 +102,14 @@ public final class BlueprintLibrary {
         if (volume == 0) {
             throw new IOException("蓝图损坏，尺寸无效");
         }
-        if (volume > Selections.MAX_CELLS) {
-            throw new IOException("超出蓝图体积上限 " + Selections.MAX_CELLS + " 格");
-        }
+        checkCapacity(volume);
         return tag;
+    }
+
+    private static void checkCapacity(long volume) throws IOException {
+        if (volume > Integer.MAX_VALUE - 8 || volume * Integer.BYTES > availableHeap()) {
+            throw new IOException("当前 Java 堆或 WorldEdit 剪贴板无法容纳此蓝图");
+        }
     }
 
     private static Source read(EditContext ctx, Entry entry) throws IOException {
@@ -209,7 +215,8 @@ public final class BlueprintLibrary {
                              ClipboardOps.Options options, String name, Entry overwrite) throws Exception {
         authorize(ctx, "save");
         Selections.permission(ctx, "clipboard.copy");
-        var region = Selections.require(ctx, selection);
+        var region = Selections.forExport(ctx, selection);
+        checkCapacity(selection.bounds().volume());
         try (var edit = ctx.open()) {
             var clip = ClipboardOps.capture(edit, region, origin, options).getClipboard();
             return write(ctx, clip, name, overwrite, null);

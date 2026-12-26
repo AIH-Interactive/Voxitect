@@ -28,6 +28,7 @@ public class RemoteProbe {
         return switch (story) {
             case "remoteedit" -> new RemoteProbe();
             case "remoteroad" -> new RemoteRoadProbe();
+            case "remotelibrary" -> new RemoteLibraryProbe();
             default -> null;
         };
     }

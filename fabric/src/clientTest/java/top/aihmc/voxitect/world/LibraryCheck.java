@@ -53,6 +53,11 @@ public final class LibraryCheck {
         meta.putInt("WEOffsetX", -2);
         meta.putInt("WEOffsetY", 0);
         meta.putInt("WEOffsetZ", -1);
+        if (data.length > 262144) {
+            var payload = new byte[16 << 20];
+            new java.util.Random(472).nextBytes(payload);
+            meta.putByteArray("Fixture", payload);
+        }
         tag.put("Metadata", meta);
         var palette = new CompoundTag();
         palette.putInt("minecraft:air", 0);
@@ -105,7 +110,10 @@ public final class LibraryCheck {
         named(root.resolve("03-wall.schematic"), wall);
         Files.writeString(root.resolve("04-damaged.schem"), "invalid data");
         sponge(root.resolve("05-empty.schem"), 2, 2, 2, 2, new byte[8]);
-        named(root.resolve("06-oversize.schem"), dimensions(512, 512, 2));
+        named(root.resolve("06-empty-side.schem"), dimensions(512, 512, 0));
+        byte[] moreThanOldLimit = new byte[513 * 512];
+        Arrays.fill(moreThanOldLimit, (byte) 1);
+        sponge(root.resolve("08-wide.schem"), 2, 513, 1, 512, moreThanOldLimit);
         byte[] large = new byte[21 * 21 * 21];
         Arrays.fill(large, (byte) 1);
         sponge(root.resolve("07-dense.schem"), 2, 21, 21, 21, large);
@@ -189,7 +197,7 @@ public final class LibraryCheck {
         } catch (IOException expected) {
             BlueprintLibrary.check(ctx, model.revision());
         }
-        for (var invalid : List.of("04-damaged.schem", "06-oversize.schem")) {
+        for (var invalid : List.of("04-damaged.schem", "06-empty-side.schem")) {
             try {
                 BlueprintLibrary.inspect(ctx, find(ctx, invalid));
                 throw new IllegalStateException("Bad file accepted " + invalid);
@@ -198,6 +206,11 @@ public final class LibraryCheck {
             }
         }
         check(BlueprintLibrary.inspect(ctx, find(ctx, "05-empty.schem")).blocks() == 0, "air");
+        var wide = find(ctx, "08-wide.schem");
+        check(wide.size() > 16L << 20, "file fixture");
+        var large = BlueprintLibrary.inspect(ctx, wide);
+        check(large.blocks() == 513 * 512 && large.voxels().isEmpty(), "unlimited singleplayer");
+        System.out.println("LARGE_LIBRARY PASS " + wide.size() + " bytes, " + large.blocks() + " blocks");
         var dense = BlueprintLibrary.inspect(ctx, find(ctx, "07-dense.schem"));
         check(dense.blocks() == 9261 && dense.voxels().isEmpty(), "model budget");
         var index = BlueprintLibrary.index(ctx);

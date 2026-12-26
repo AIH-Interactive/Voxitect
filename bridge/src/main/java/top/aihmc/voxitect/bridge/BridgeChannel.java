@@ -18,11 +18,12 @@ import java.util.Map;
 final class BridgeChannel implements Listener, PluginMessageListener {
     private final VoxitectBridge plugin;
     private final Backend backend;
-    private final Endpoint endpoint = new Endpoint();
+    private final Endpoint endpoint;
 
     BridgeChannel(VoxitectBridge plugin, Backend backend) {
         this.plugin = plugin;
         this.backend = backend;
+        endpoint = new Endpoint(plugin.getDataFolder().toPath());
     }
 
     void register() {

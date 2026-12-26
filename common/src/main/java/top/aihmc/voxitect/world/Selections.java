@@ -126,14 +126,19 @@ public final class Selections {
         return read(ctx);
     }
 
-    public static Region require(EditContext ctx, Snapshot expected) throws IncompleteRegionException {
+    static Region forExport(EditContext ctx, Snapshot expected) throws IncompleteRegionException {
         if (expected == null || expected.bounds() == null || !expected.equals(read(ctx))) {
             throw new IllegalStateException("选区未完成或已变化，请刷新");
         }
+        return ctx.session().getSelection(ctx.world());
+    }
+
+    public static Region require(EditContext ctx, Snapshot expected) throws IncompleteRegionException {
+        var region = forExport(ctx, expected);
         if (expected.bounds().volume() > MAX_CELLS) {
             throw new IllegalArgumentException("选区外框超过 " + MAX_CELLS + " 格，请缩小范围");
         }
-        return ctx.session().getSelection(ctx.world());
+        return region;
     }
 
     public static Distribution analyze(EditContext ctx, Snapshot expected) throws IncompleteRegionException {

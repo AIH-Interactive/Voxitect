@@ -19,6 +19,7 @@ public final class RemoteEditor {
     final EditorCamera camera = new EditorCamera();
     final RemoteGizmo gizmo = new RemoteGizmo();
     final RemoteTools tools = new RemoteTools(this);
+    final RemoteLibrary library;
     List<Cell> members = List.of();
     int cursor;
     int steps;
@@ -52,7 +53,7 @@ public final class RemoteEditor {
     long revision;
     boolean busy;
 
-    public RemoteEditor(Message state, BooleanSupplier current, Consumer<Message> sender) {
+    public RemoteEditor(Message state, BooleanSupplier current, Consumer<Message> sender, java.nio.file.Path localRoot) {
         this.current = current;
         this.sender = sender;
         session = state.session();
@@ -61,6 +62,7 @@ public final class RemoteEditor {
         dimension = state.require("world");
         engine = state.require("engine");
         permissions = permissions(state);
+        library = new RemoteLibrary(this, state, localRoot);
         revision = state.revision();
         snapshot(state);
     }
@@ -76,6 +78,10 @@ public final class RemoteEditor {
 
     boolean active() {
         return current.getAsBoolean();
+    }
+
+    public void tick() {
+        library.tick();
     }
 
     public void start() {
@@ -250,6 +256,7 @@ public final class RemoteEditor {
                 pointStep = null;
             }
         }
+        library.receive(response, lastOp);
         switch (response.op()) {
             case MATERIALS -> catalog(response);
             case ANALYZE -> distribution = response.require("distribution");

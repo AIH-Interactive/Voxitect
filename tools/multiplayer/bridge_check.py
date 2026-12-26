@@ -1,10 +1,12 @@
 """Exercise Bridge with a real loopback 1.20.1 server and a protocol 763 player."""
+import gzip
 import hashlib
 import io
 import json
 import os
 from pathlib import Path
 import queue
+import random
 import shutil
 import socket
 import struct
@@ -96,6 +98,9 @@ def handshake(player, platform):
     player.send(0x0d, packet(4, 2, session, revision))
     _, revision, fields, _ = response(player, 7)
     assert "region.set" in fields["grants"].split(","), fields
+    assert fields["library"] == "1"
+    assert int(fields["maxBytes"]) == (1024 if platform == "Paper" else 16 << 20)
+    assert int(fields["maxCells"]) == (150 if platform == "Paper" else 262144)
     player.send(0x0d, packet(4, 3, 0, revision))
     response(player, 6)
     print("BRIDGE_HANDSHAKE PASS", platform, fields["engine"], flush=True)
@@ -147,7 +152,7 @@ class Player:
         self.sock.close()
 
 
-def inspect(player, platform, engine):
+def inspect(player, platform, engine, directory):
     player.poll(lambda kind, _: kind == 0x3c)
     for command, expected in [("/pos1 2,64,2", b"2"), ("/pos2 4,65,5", b"24")]:
         player.command(command)
@@ -159,10 +164,10 @@ def inspect(player, platform, engine):
             raise AssertionError((part, message))
     print("ACTOR_CHECK PASS", platform, engine, PLAYER_ID, flush=True)
     session, revision = handshake(player, platform)
-    check_edits(player, platform, engine, session, revision)
+    check_edits(player, platform, engine, session, revision, directory)
 
 
-def check_edits(player, platform, engine, session, revision):
+def check_edits(player, platform, engine, session, revision, directory):
     sequence = 4
     previous = None
     scheduled = time.monotonic()
@@ -237,6 +242,7 @@ def check_edits(player, platform, engine, session, revision):
     print("BRIDGE_EDITS PASS", platform, engine, flush=True)
     check_tools(call, sample)
     print("BRIDGE_TOOLS PASS", platform, engine, flush=True)
+    check_library(call, sample, platform, player, directory / "plugins" / engine / "schematics")
     call(10, 7, {"a": "2,64,2", "b": "2,64,2"})
     call(20, 7, {"tool": "region.set", "block": "diamond_block"})
     player.command("deop " + PLAYER)
@@ -320,6 +326,145 @@ def check_tools(call, sample):
     call(22, 7)
 
 
+def check_library(call, sample, platform, player, original_root):
+    def page(scope, **args):
+        fields, _ = call(40, 40, {"scope": scope, **args})
+        return [fields[f"row{i}"].split("\t") for i in range(min(16, int(fields["total"]) - int(fields["start"])))]
+
+    def ref(row):
+        return {"id": row[0], "version": row[1]}
+
+    def pull(result):
+        token = result["token"]
+        payload = bytearray()
+        for i in range((int(result["size"]) + 19455) // 19456):
+            fields, chunk = call(52, 51, {"token": token, "index": str(i)})
+            assert fields["index"] == str(i) and 0 < len(chunk) <= 19456
+            payload.extend(chunk)
+        assert len(payload) == int(result["size"])
+        assert hashlib.sha256(payload).hexdigest() == result["hash"]
+        call(53, 53, {"token": token})
+        return bytes(payload)
+
+    def push(data, *, missing=False, corrupt=False, expected=43, **options):
+        fields = {"purpose": "load", "size": str(len(data)),
+                  "hash": "0" * 64 if corrupt else hashlib.sha256(data).hexdigest(), **options}
+        result, _ = call(50, 52, fields)
+        token = result["token"]
+        if missing:
+            call(51, 6, {"token": token, "index": "1"}, payload=data[19456:38912])
+            return
+        for i in range(0, len(data), 19456):
+            result, _ = call(51, 52, {"token": token, "index": str(i // 19456)}, payload=data[i:i+19456])
+            assert int(result["index"]) == i // 19456 + 1
+        return call(53, 6 if corrupt else expected, {"token": token})[0]
+
+    if platform == "Paper":
+        original, = page("engine")
+        assert original[2] == "Existing/road.schem" and original[5] == "false", original
+        call(41, 41, ref(original))
+        call(44, 6, ref(original))
+        call(42, 6, {"scope": "engine", "path": "Existing/road"})
+        print("READ_ONLY_ENGINE PASS", flush=True)
+    else:
+        call(40, 6, {"scope": "engine"})
+    assert not page("private")
+    call(42, 6, {"path": "../escape"})
+    destination = {"path": "道路/混凝土", "to": "both"}
+    saved, _ = call(42, 42, destination)
+    assert saved["serverOK"] == "true", saved
+    snapshot = pull(saved)
+    assert len(snapshot) > 60
+    duplicate, _ = call(42, 42, destination)
+    assert duplicate["serverOK"] == "false" and "同名" in duplicate["server"], duplicate
+    assert pull(duplicate) == snapshot
+    call(42, 6, {"to": "local", "retryHash": "0" * 64})
+    retry, _ = call(42, 42, {"to": "local", "retryHash": saved["hash"]})
+    assert pull(retry) == snapshot
+    assert page("private", all="false")[0][2] == "道路"
+    row, = page("private", all="false", folder="道路")
+    assert row[2] == "道路/混凝土.schem" and row[5] == "true"
+    model, samples = call(41, 41, ref(row))
+    assert model["size"] == "9,1,16" and model["format"] == "2", model
+    assert b"gray_concrete" in samples and b"white_concrete" in samples
+    published, _ = call(42, 42, {**ref(row), "scope": "public", "path": "市政/公路"})
+    assert published["serverOK"] == "true"
+    call(43, 43, ref(row))
+    fields, _ = call(20, 7, {"tool": "PASTE"}, points=[(-4, 73, 0)])
+    assert fields["changes"] == "144"
+    call(21, 27)
+    sample("white_concrete", "0,73,0")
+    call(24, 27)
+    sample("air", "0,73,0")
+    replace = {"path": row[2], "replace": row[0], "previous": row[1]}
+    fresh, _ = call(42, 42, replace)
+    assert fresh["serverOK"] == "true" and fresh["version"] != row[1], fresh
+    call(43, 6, ref(row))
+    call(44, 6, ref(row))
+    call(20, 6, {"tool": "PASTE"}, points=[(0, 71, 0)])
+    call(44, 44, {"id": fresh["id"], "version": fresh["version"]})
+    data = (ROOT / "examples/roads/concrete-road-9x3.schem").read_bytes()
+    # Add incompressible, ignored metadata to a valid block-only Sponge file.
+    raw = gzip.decompress(data)
+    marker = b"\x0a\x00\x08Metadata"
+    padding = random.Random(154).randbytes(43000)
+    extra = b"\x07\x00\x07Fixture" + struct.pack(">i", len(padding)) + padding
+    full = gzip.compress(raw.replace(marker, marker + extra), mtime=0)
+    assert len(full) > 2 * 19456
+    push(full, missing=True)
+    push(full, corrupt=True)
+    assert not page("private")
+    push(full)
+    assert not page("private")
+    fields, _ = call(20, 7, {"tool": "PASTE"}, points=[(0, 73, 0)])
+    assert fields["changes"] == "27"
+    call(21, 27)
+    sample("white_concrete", "0,73,0")
+    sample("gray_concrete", "-4,73,0")
+    call(24, 27)
+    sample("air", "0,73,0")
+    unknown = gzip.compress(raw.replace(b"minecraft:gray_concrete", b"minecraft:xxxx_concrete"))
+    rejected = push(unknown, expected=6)
+    assert "不支持" in rejected["status"] or "不匹配" in rejected["status"], rejected
+    uploaded = push(full, purpose="save", path="道路/短路", expected=42)
+    assert uploaded["serverOK"] == "true"
+    downloaded, _ = call(42, 42, {**ref(page("private")[0]), "to": "local"})
+    assert pull(downloaded) == full
+    # Import Voxitect's serialized bytes with the installed engine's own command and reader.
+    original_root.mkdir(exist_ok=True, parents=True)
+    (original_root / "voxitect-export.schem").write_bytes(snapshot)
+    player.command("/schem load voxitect-export.schem")
+    reply = player.poll(lambda kind, body: kind == 0x64 and b"voxitect-export" in body)
+    print("SCHEM_COMMAND", reply[:300], flush=True)
+    fields, _ = call(20, 7, {"tool": "PASTE"}, points=[(-4, 73, 0)])
+    assert fields["changes"] == "144", fields
+    call(22, 7)
+    print("ENGINE_IMPORT PASS Sponge v2", flush=True)
+    print("BRIDGE_LIBRARY PASS", len(full), "bytes, three chunks", flush=True)
+
+
+def check_guest_library(observer, session, revision):
+    def attempt(op, sequence, expected, body):
+        observer.send(0x0d, packet(op, sequence, session, revision, body))
+        _, _, result, _ = response(observer, expected)
+        return result
+    assert attempt(40, 4, 40, {"scope": "private"})["total"] == "0"
+    public = attempt(40, 5, 40, {"scope": "public"})
+    row = public["row0"].split("\t")
+    assert row[2] == "市政/公路.schem" and row[5] == "false", row
+    entry = {"id": row[0], "version": row[1]}
+    assert attempt(41, 6, 41, entry)["size"] == "9,1,16"
+    attempt(43, 7, 6, entry)
+    attempt(44, 8, 6, entry)
+    attempt(42, 9, 6, {**entry, "to": "local"})
+    attempt(42, 10, 6, {**entry, "scope": "public", "path": "侵占"})
+    attempt(50, 11, 6, {"purpose": "load", "size": "5", "hash": "0" * 64})
+    own = attempt(42, 12, 42, {**entry, "path": "私人副本"})
+    assert own["serverOK"] == "true", own
+    attempt(44, 13, 44, {"id": own["id"], "version": own["version"]})
+    print("GUEST_LIBRARY PASS isolated private, shared read, no exports or world changes", flush=True)
+
+
 def prepare(platform, engine, port):
     if os.getenv("VOXITECT_ACCEPT_EULA") != "true":
         raise RuntimeError("Accept the Minecraft EULA for the local test server before using this fixture")
@@ -334,6 +479,13 @@ def prepare(platform, engine, port):
         engine_jar = "DfjpjdP5.jar" if engine == "WorldEdit" else "CyUQUWfI.jar"
         shutil.copy2(CACHE / engine_jar, plugins / f"{engine}.jar")
     if platform == "Paper":
+        config = plugins / "VoxitectBridge"
+        config.mkdir()
+        (config / "blueprints.properties").write_text(
+            "engine-read-only=true\nmax-file-bytes=1024\nmax-cells=150\n")
+        old = plugins / engine / "schematics/Existing"
+        old.mkdir(parents=True)
+        shutil.copy2(ROOT / "examples/roads/concrete-road-9x3.schem", old / "road.schem")
         server = CACHE / "paper-1.20.1.jar"
         original = LAB / "buildtools-1.20.1/work/minecraft_server.1.20.1.jar"
         if original.exists():
@@ -392,7 +544,7 @@ def run(platform, engine):
                     assert "Install WorldEdit" in fields["status"], fields
                     print("MISSING_ENGINE PASS", flush=True)
                 else:
-                    inspect(player, platform, engine)
+                    inspect(player, platform, engine, directory)
                     observer = Player(port, "VoxitectGuest")
                     try:
                         observer.poll(lambda kind, _: kind == 0x3c)
@@ -410,6 +562,7 @@ def run(platform, engine):
                         _, _, result, _ = response(observer, 6)
                         assert "权限" in result["status"], result
                         print("GUEST_PERMISSIONS PASS", sorted(grants), flush=True)
+                        check_guest_library(observer, guest_session, guest_revision)
                     finally:
                         observer.close()
             finally:

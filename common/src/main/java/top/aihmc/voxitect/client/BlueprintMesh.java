@@ -2,7 +2,6 @@ package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
-import com.sk89q.worldedit.math.BlockVector3;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
@@ -20,7 +19,7 @@ import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix3f;
 import org.joml.Vector3f;
-import top.aihmc.voxitect.world.BlueprintLibrary.Voxel;
+import top.aihmc.voxitect.protocol.Cell;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -30,7 +29,8 @@ import java.util.List;
 /** Static baked faces from the current resource pack, shared between the tile and inspector. */
 final class BlueprintMesh {
     static final int MAX_FACES = 16384;
-    record Face(BlockVector3 point, BakedQuad quad, int color) {}
+    record Voxel(Cell point, String state) {}
+    record Face(Cell point, BakedQuad quad, int color) {}
     final List<Face> faces = new ArrayList<>();
     final int missing;
     private Projection tile;
@@ -40,7 +40,7 @@ final class BlueprintMesh {
         var models = client.getModelManager().getBlockStateModelSet();
         var registry = client.level.registryAccess().lookupOrThrow(Registries.BLOCK);
         var palette = new HashMap<String, BlockState>();
-        var states = new HashMap<BlockVector3, BlockState>();
+        var states = new HashMap<Cell, BlockState>();
         int skipped = 0;
         for (var voxel : voxels) {
             var state = palette.get(voxel.state());
@@ -77,7 +77,7 @@ final class BlueprintMesh {
             for (var part : parts) {
                 append(client, state, point, part.getQuads(null));
                 for (var side : Direction.values()) {
-                    var neighbor = states.get(point.add(side.getStepX(), side.getStepY(), side.getStepZ()));
+                    var neighbor = states.get(point.offset(side.getStepX(), side.getStepY(), side.getStepZ()));
                     if (neighbor == null || !neighbor.isSolidRender() && !state.skipRendering(neighbor, side)) {
                         append(client, state, point, part.getQuads(side));
                     }
@@ -87,7 +87,7 @@ final class BlueprintMesh {
         missing = skipped;
     }
 
-    private void append(Minecraft client, BlockState state, BlockVector3 point, List<BakedQuad> quads) {
+    private void append(Minecraft client, BlockState state, Cell point, List<BakedQuad> quads) {
         for (var quad : quads) {
             var material = quad.materialInfo();
             if (!material.sprite().atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS)) {
@@ -139,11 +139,13 @@ final class BlueprintMesh {
             var rotate = new Matrix3f().rotateX((float) Math.toRadians(pitch)).rotateY((float) Math.toRadians(yaw));
             var base = faces.getFirst().point;
             for (var face : faces) {
-                var delta = face.point.subtract(base);
+                int dx = face.point.x() - base.x();
+                int dy = face.point.y() - base.y();
+                int dz = face.point.z() - base.z();
                 Vector3f[] corners = new Vector3f[4];
                 float depth = 0;
                 for (int i = 0; i < 4; i++) {
-                    var v = new Vector3f(face.quad.position(i)).add(delta.x(), delta.y(), delta.z());
+                    var v = new Vector3f(face.quad.position(i)).add(dx, dy, dz);
                     rotate.transform(v);
                     min.min(v);
                     max.max(v);

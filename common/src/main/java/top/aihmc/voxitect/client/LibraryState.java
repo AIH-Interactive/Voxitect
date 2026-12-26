@@ -2,6 +2,7 @@ package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.block.BlockStateModelSet;
+import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.world.BlueprintLibrary;
 import top.aihmc.voxitect.world.ClipboardOps;
 import top.aihmc.voxitect.world.SchematicFiles;
@@ -147,7 +148,10 @@ final class LibraryState {
             return new Tile(model, null, "超出模型上限 " + BlueprintLibrary.MODEL_LIMIT + " 格");
         }
         try {
-            var mesh = new BlueprintMesh(client, model.voxels());
+            var voxels = model.voxels().stream()
+                    .map(v -> new BlueprintMesh.Voxel(new Cell(v.point().x(), v.point().y(), v.point().z()), v.state()))
+                    .toList();
+            var mesh = new BlueprintMesh(client, voxels);
             if (mesh.faces.isEmpty()) {
                 return new Tile(model, null, "当前资源包无可绘制的静态模型");
             }

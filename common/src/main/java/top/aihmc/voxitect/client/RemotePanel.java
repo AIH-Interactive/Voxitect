@@ -41,7 +41,7 @@ final class RemotePanel {
     // D0 dark theme palette
     private static final int COL_MENU_BAR = rgba(0x14, 0x16, 0x1B, 0xF5);
     private static final int COL_PANEL_BG = rgba(0x1F, 0x22, 0x29, 0xEE);
-    private static final int COL_RAISED_BG = rgba(0x27, 0x2B, 0x33, 0xFF);
+    static final int COL_RAISED_BG = rgba(0x27, 0x2B, 0x33, 0xFF);
     private static final int COL_HOVER_BG = rgba(0x2F, 0x35, 0x41, 0xFF);
     private static final int COL_INPUT_BG = rgba(0x13, 0x15, 0x1A, 0xFF);
     private static final int COL_BORDER = rgba(0x32, 0x37, 0x42, 0xFF);
@@ -53,12 +53,14 @@ final class RemotePanel {
     static final int COL_TEXT_MUTED = rgba(0x6B, 0x72, 0x80, 0xFF);
 
     private static final int COL_ACCENT = rgba(0x3B, 0x82, 0xF6, 0xFF);
-    private static final int COL_ACCENT_SOFT = rgba(0x3B, 0x82, 0xF6, 0x38);
-    private static final int COL_ACCENT_TEXT = rgba(0x93, 0xC5, 0xFD, 0xFF);
+    static final int COL_ACCENT_SOFT = rgba(0x3B, 0x82, 0xF6, 0x38);
+    static final int COL_ACCENT_TEXT = rgba(0x93, 0xC5, 0xFD, 0xFF);
     static final int COL_SUCCESS = rgba(0x22, 0xC5, 0x5E, 0xFF);
-    private static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
+    static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
+    static final int COL_DANGER = rgba(0xEF, 0x44, 0x44, 0xFF);
 
     private final RemoteToolPanel toolPanel = new RemoteToolPanel();
+    private final RemoteLibraryPanel libraryPanel = new RemoteLibraryPanel();
     private final BlockPicker blockPicker = new BlockPicker();
     private final BlockPicker fromPicker = new BlockPicker();
     private final ImString blockBuf = new ImString(160);
@@ -104,14 +106,18 @@ final class RemotePanel {
             float bodyY = vpY + menuH;
             float bodyH = Math.max(80f, vpH - menuH - STATUS_H);
 
-            float maxSide = Math.max(176f, (vpW - (compact ? 120f : 240f)) * 0.5f);
-            float sideW = Math.min(compact ? 212f : (vpW <= 1366f ? 256f : 280f), maxSide);
+            if (editor.library.visible) {
+                libraryPanel.draw(editor, renderer, vpX, bodyY, vpW, bodyH, compact);
+            } else {
+                float maxSide = Math.max(176f, (vpW - (compact ? 120f : 240f)) * 0.5f);
+                float sideW = Math.min(compact ? 212f : (vpW <= 1366f ? 256f : 280f), maxSide);
 
-            if (toolsVisible) {
-                drawToolsPanel(editor, renderer, vpX, bodyY, sideW, bodyH, compact, onOverhead, onResetCamera);
-            }
-            if (inspectorVisible) {
-                drawInspectorPanel(editor, vpX + vpW - sideW, bodyY, sideW, bodyH, compact);
+                if (toolsVisible) {
+                    drawToolsPanel(editor, renderer, vpX, bodyY, sideW, bodyH, compact, onOverhead, onResetCamera);
+                }
+                if (inspectorVisible) {
+                    drawInspectorPanel(editor, vpX + vpW - sideW, bodyY, sideW, bodyH, compact);
+                }
             }
 
             drawStatusBar(editor, vpX, vpY + vpH - STATUS_H, vpW, compact);
@@ -177,6 +183,16 @@ final class RemotePanel {
                         }
                     } finally {
                         ImGui.endMenu();
+                    }
+                }
+
+                if (editor.library.visible) {
+                    if (ImGui.menuItem("返回编辑", "Esc", false, !editor.busy)) {
+                        editor.library.visible = false;
+                    }
+                } else {
+                    if (ImGui.menuItem("蓝图库", "", false, editor.library.ready())) {
+                        openLibrary(editor);
                     }
                 }
 
@@ -275,6 +291,10 @@ final class RemotePanel {
                 if (hasSection) {
                     ImGui.separator();
                 }
+                if (actionButton("蓝图库##rm_open_lib", ImGui.getContentRegionAvailX(), editor.library.ready())) {
+                    openLibrary(editor);
+                }
+                ImGui.separator();
                 drawViewSection(editor, compact, onOverhead, onResetCamera);
             }
         } finally {
@@ -534,9 +554,11 @@ final class RemotePanel {
                 ImGui.sameLine(0f, 10f);
                 textColored(COL_TEXT_SECONDARY, "维度: " + safe(editor.dimension));
 
-                String hint = compact
-                        ? "左键拖选 · Alt取样 · B俯视 · Esc取消"
-                        : "左键拖选 · Alt取样 · 中键平移 · 右键环视 · Ctrl+Z/Y撤销重做 · Esc取消/退出";
+                String hint = editor.library.visible
+                        ? "Esc 返回编辑 · 点击条目加载预览"
+                        : compact
+                                ? "左键拖选 · Alt取样 · B俯视 · Esc取消"
+                                : "左键拖选 · Alt取样 · 中键平移 · 右键环视 · Ctrl+Z/Y撤销重做 · Esc取消/退出";
                 float hintW = ImGui.calcTextSizeX(hint);
                 float rightX = w - hintW - 12f;
                 if (rightX > ImGui.getCursorPosX() + 16f) {
@@ -703,7 +725,12 @@ final class RemotePanel {
         ImGui.popStyleColor(17);
     }
 
-    private static int rgba(int r, int g, int b, int a) {
+    private static void openLibrary(RemoteEditor editor) {
+        String source = editor.library.canBrowse(editor.library.scope) ? editor.library.scope : "local";
+        editor.library.open(source);
+    }
+
+    static int rgba(int r, int g, int b, int a) {
         return ((a & 0xFF) << 24) | ((b & 0xFF) << 16) | ((g & 0xFF) << 8) | (r & 0xFF);
     }
 }

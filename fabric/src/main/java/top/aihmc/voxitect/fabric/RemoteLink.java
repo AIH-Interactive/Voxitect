@@ -3,6 +3,7 @@ package top.aihmc.voxitect.fabric;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
@@ -64,6 +65,7 @@ final class RemoteLink {
         if (connection != null && connection != client.getConnection()) reset(null);
         if (level != null && client.level != level) reset(client.getConnection());
         if (deadline != 0 && System.nanoTime() > deadline) fail(client, "服务端响应超时，请重新打开");
+        if (editor != null) editor.tick();
     }
 
     void open(Minecraft client) {
@@ -120,7 +122,10 @@ final class RemoteLink {
                     return;
                 }
                 long expected = session;
-                editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send);
+                var loader = FabricLoader.getInstance();
+                var root = loader.isModLoaded("worldedit") ? FabricEngine.blueprintRoot()
+                        : loader.getConfigDir().resolve("voxitect/blueprints");
+                editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send, root);
                 deadline = 0;
                 show.accept(client, editor);
                 if (editor != null) editor.start();

@@ -70,9 +70,11 @@ final class Clipboards {
         ClipboardHolder holder;
         if (g.tool().readsClipboard()) {
             holder = current(engine);
+            session.library.checkClipboard(holder);
             var previous = holder.getTransform();
             var origin = holder.getClipboard().getOrigin();
             draft.validateSource = () -> {
+                session.library.checkClipboard(holder);
                 if (current(engine) != holder || previous != holder.getTransform()
                         || !origin.equals(holder.getClipboard().getOrigin())) {
                     throw new IllegalStateException("剪贴板已变化，请重新预览");
@@ -107,6 +109,7 @@ final class Clipboards {
         var origin = clip.getOrigin();
         for (var source : clip.getRegion()) {
             var block = clip.getFullBlock(source);
+            if (block.getBlockType().getId().equals("minecraft:structure_void")) continue;
             if (g.flag("skipAir") && block.getBlockType().getMaterial().isAir()) continue;
             checkBlock(engine, verified, block);
             var offset = transform.apply(source.subtract(origin).toVector3()).round().toBlockPoint();
@@ -170,6 +173,7 @@ final class Clipboards {
                 BlockVector3 point = origin.add(column.across(), y, column.along() % size.length());
                 if (!clip.getRegion().contains(point)) continue;
                 var block = clip.getFullBlock(point);
+                if (block.getBlockType().getId().equals("minecraft:structure_void")) continue;
                 if (g.flag("skipAir") && block.getBlockType().getMaterial().isAir()) continue;
                 checkBlock(engine, verified, block);
                 var rotated = BlockTransformExtent.transform(block, rotations[column.turns()]);
