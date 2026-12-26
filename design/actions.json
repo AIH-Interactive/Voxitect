@@ -1,0 +1,482 @@
+{
+  "grid": 4,
+  "iconSize": 24,
+  "inset": 4,
+  "stroke": 1.5,
+  "png": [
+    24,
+    48
+  ],
+  "tint": {
+    "default": "#C8CEDB",
+    "hover": "#FFFFFF",
+    "pressed": "#93C5FD",
+    "selected": "#3B82F6",
+    "selectedHover": "#60A5FA",
+    "disabled": "#5D657580",
+    "focus": "#60A5FA"
+  },
+  "scene": "木梁石板屋 19×14×15 · -42,64,-18 · 东向4 西向6",
+  "sizes": [
+    [
+      1920,
+      1080
+    ],
+    [
+      1280,
+      720
+    ]
+  ],
+  "actions": [
+    {
+      "id": "select",
+      "label": "框选",
+      "page": "P02",
+      "tooltip": "选择长方体的两个角点",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "select.svg"
+    },
+    {
+      "id": "move_selection",
+      "label": "移动选框",
+      "page": "P03a",
+      "tooltip": "仅移动选区边界",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "move_selection.svg"
+    },
+    {
+      "id": "move_blocks",
+      "label": "移动建筑",
+      "page": "P03b",
+      "tooltip": "移动建筑并回填源区",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "move_blocks.svg"
+    },
+    {
+      "id": "move_anchor",
+      "label": "移动锚点",
+      "page": "P10",
+      "tooltip": "调整放置基准",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "move_anchor.svg"
+    },
+    {
+      "id": "copy",
+      "label": "复制",
+      "page": "P07",
+      "tooltip": "复制选中内容",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "copy.svg"
+    },
+    {
+      "id": "cut",
+      "label": "剪切",
+      "page": "P07",
+      "tooltip": "剪切后源区会改变",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "cut.svg"
+    },
+    {
+      "id": "paste",
+      "label": "粘贴",
+      "page": "P07",
+      "tooltip": "预览剪贴板内容",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "paste.svg"
+    },
+    {
+      "id": "rotate",
+      "label": "旋转",
+      "page": "P10",
+      "tooltip": "按轴旋转九十度",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "rotate.svg"
+    },
+    {
+      "id": "mirror",
+      "label": "镜像",
+      "page": "P10",
+      "tooltip": "沿当前轴翻转",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "mirror.svg"
+    },
+    {
+      "id": "stats",
+      "label": "统计",
+      "page": "P04",
+      "tooltip": "按类型与状态分组",
+      "location": "统计",
+      "iconOnly": true,
+      "svg": "stats.svg"
+    },
+    {
+      "id": "replace",
+      "label": "替换",
+      "page": "P05",
+      "tooltip": "只修改匹配的方块",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "replace.svg"
+    },
+    {
+      "id": "undo",
+      "label": "撤销",
+      "page": "P06b",
+      "tooltip": "撤销上次世界编辑",
+      "location": "历史",
+      "iconOnly": true,
+      "svg": "undo.svg"
+    },
+    {
+      "id": "redo",
+      "label": "重做",
+      "page": "P06b",
+      "tooltip": "重新执行已撤销的编辑",
+      "location": "历史",
+      "iconOnly": true,
+      "svg": "redo.svg"
+    },
+    {
+      "id": "confirm",
+      "label": "确认",
+      "page": "P06a",
+      "tooltip": "提交当前操作",
+      "location": "确认条",
+      "iconOnly": true,
+      "svg": "confirm.svg"
+    },
+    {
+      "id": "cancel",
+      "label": "取消",
+      "page": "P06a",
+      "tooltip": "放弃尚未提交的草稿",
+      "location": "确认条",
+      "iconOnly": true,
+      "svg": "cancel.svg"
+    },
+    {
+      "id": "library",
+      "label": "蓝图库",
+      "page": "P08",
+      "tooltip": "浏览本地蓝图",
+      "location": "蓝图库",
+      "iconOnly": true,
+      "svg": "library.svg"
+    },
+    {
+      "id": "folder",
+      "label": "文件夹",
+      "page": "P08",
+      "tooltip": "切换蓝图目录",
+      "location": "蓝图库",
+      "iconOnly": true,
+      "svg": "folder.svg"
+    },
+    {
+      "id": "search",
+      "label": "搜索",
+      "page": "P08",
+      "tooltip": "按文件名筛选",
+      "location": "蓝图库",
+      "iconOnly": true,
+      "svg": "search.svg"
+    },
+    {
+      "id": "frame",
+      "label": "取景",
+      "page": "P09",
+      "tooltip": "让完整建筑进入视野",
+      "location": "详情",
+      "iconOnly": true,
+      "svg": "frame.svg"
+    },
+    {
+      "id": "save",
+      "label": "保存",
+      "page": "P11",
+      "tooltip": "导出为现代蓝图",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "save.svg"
+    },
+    {
+      "id": "warning",
+      "label": "冲突",
+      "page": "P12",
+      "tooltip": "检查受限操作",
+      "location": "警告提示",
+      "iconOnly": false,
+      "svg": "warning.svg"
+    },
+    {
+      "id": "info",
+      "label": "信息",
+      "page": "P09",
+      "tooltip": "查看内容与格式说明",
+      "location": "详情",
+      "iconOnly": false,
+      "svg": "info.svg"
+    },
+    {
+      "id": "magic",
+      "label": "魔棒",
+      "page": "P14a",
+      "tooltip": "选择符合条件的相邻方块",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "magic.svg"
+    },
+    {
+      "id": "lasso",
+      "label": "套索",
+      "page": "P14b",
+      "tooltip": "依据视线深度选择",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "lasso.svg"
+    },
+    {
+      "id": "mask",
+      "label": "遮罩",
+      "page": "P14c",
+      "tooltip": "编辑组合筛选条件",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "mask.svg"
+    },
+    {
+      "id": "path",
+      "label": "路径",
+      "page": "P15",
+      "tooltip": "添加或调整控制点",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "path.svg"
+    },
+    {
+      "id": "shape",
+      "label": "形体",
+      "page": "P15",
+      "tooltip": "设置几何参数",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "shape.svg"
+    },
+    {
+      "id": "brush",
+      "label": "笔刷",
+      "page": "P16",
+      "tooltip": "调整笔触与间距",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "brush.svg"
+    },
+    {
+      "id": "terrain",
+      "label": "地形",
+      "page": "P16",
+      "tooltip": "编辑局部高度",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "terrain.svg"
+    },
+    {
+      "id": "stamp",
+      "label": "盖印",
+      "page": "P17",
+      "tooltip": "配置蓝图散布",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "stamp.svg"
+    },
+    {
+      "id": "ruler",
+      "label": "标尺",
+      "page": "P18",
+      "tooltip": "测量点间距离",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "ruler.svg"
+    },
+    {
+      "id": "note",
+      "label": "标注",
+      "page": "P18",
+      "tooltip": "添加视口标记",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "note.svg"
+    },
+    {
+      "id": "history",
+      "label": "历史",
+      "page": "P06b",
+      "tooltip": "查看已执行操作",
+      "location": "历史",
+      "iconOnly": true,
+      "svg": "history.svg"
+    },
+    {
+      "id": "eye",
+      "label": "显示",
+      "page": "P09",
+      "tooltip": "切换预览可见性",
+      "location": "详情",
+      "iconOnly": true,
+      "svg": "eye.svg"
+    },
+    {
+      "id": "zoom",
+      "label": "缩放",
+      "page": "P09",
+      "tooltip": "调整取景比例",
+      "location": "详情",
+      "iconOnly": true,
+      "svg": "zoom.svg"
+    },
+    {
+      "id": "grid",
+      "label": "网格",
+      "page": "P01",
+      "tooltip": "显示方块网格",
+      "location": "工作区",
+      "iconOnly": true,
+      "svg": "grid.svg"
+    },
+    {
+      "id": "lock",
+      "label": "锁定",
+      "page": "P03a",
+      "tooltip": "限定变换轴",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "lock.svg"
+    },
+    {
+      "id": "settings",
+      "label": "设置",
+      "page": "P01",
+      "tooltip": "调整当前工具选项",
+      "location": "工作区",
+      "iconOnly": true,
+      "svg": "settings.svg"
+    },
+    {
+      "id": "build",
+      "label": "建造",
+      "page": "P18",
+      "tooltip": "选择建造操作",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "build.svg"
+    },
+    {
+      "id": "paint",
+      "label": "绘制",
+      "page": "P16",
+      "tooltip": "设置目标材质",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "paint.svg"
+    },
+    {
+      "id": "measure",
+      "label": "测量",
+      "page": "P18",
+      "tooltip": "查看尺寸与距离",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "measure.svg"
+    },
+    {
+      "id": "home",
+      "label": "主页",
+      "page": "P01",
+      "tooltip": "返回工作区",
+      "location": "工作区",
+      "iconOnly": true,
+      "svg": "home.svg"
+    },
+    {
+      "id": "expand",
+      "label": "展开",
+      "page": "P08",
+      "tooltip": "展开停靠面板",
+      "location": "蓝图库",
+      "iconOnly": true,
+      "svg": "expand.svg"
+    },
+    {
+      "id": "refresh",
+      "label": "刷新",
+      "page": "P04",
+      "tooltip": "根据当前数据重新计算",
+      "location": "统计",
+      "iconOnly": true,
+      "svg": "refresh.svg"
+    },
+    {
+      "id": "filter",
+      "label": "筛选",
+      "page": "P04",
+      "tooltip": "缩小结果范围",
+      "location": "统计",
+      "iconOnly": true,
+      "svg": "filter.svg"
+    },
+    {
+      "id": "plus",
+      "label": "增加",
+      "page": "P14",
+      "tooltip": "添加选区成员",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "plus.svg"
+    },
+    {
+      "id": "minus",
+      "label": "减少",
+      "page": "P14",
+      "tooltip": "移除选区成员",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "minus.svg"
+    },
+    {
+      "id": "chevron",
+      "label": "下一级",
+      "page": "P08",
+      "tooltip": "打开嵌套目录",
+      "location": "蓝图库",
+      "iconOnly": true,
+      "svg": "chevron.svg"
+    },
+    {
+      "id": "hand",
+      "label": "平移",
+      "page": "P01",
+      "tooltip": "平移视口",
+      "location": "工作区",
+      "iconOnly": true,
+      "svg": "hand.svg"
+    },
+    {
+      "id": "eraser",
+      "label": "擦除",
+      "page": "P18",
+      "tooltip": "清除选中的方块",
+      "location": "工具栏及检查器",
+      "iconOnly": true,
+      "svg": "eraser.svg"
+    }
+  ]
+}
