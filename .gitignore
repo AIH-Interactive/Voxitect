@@ -1,0 +1,31 @@
+# Local reference repositories
+/refs/
+
+# Java and Gradle
+.gradle/
+.kotlin/
+build/
+out/
+target/
+*.class
+*.jar
+!gradle/wrapper/gradle-wrapper.jar
+*.hprof
+hs_err_pid*.log
+replay_pid*.log
+
+# Minecraft development runs
+/run/
+/runs/
+/runClient/
+/runServer/
+/logs/
+/crash-reports/
+/build.log
+
+# Local IDE metadata
+.idea/
+*.iml
+.classpath
+.project
+.settings/
