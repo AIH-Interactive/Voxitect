@@ -1,0 +1,155 @@
+package top.aihmc.voxitect.world;
+
+import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.LocalSession;
+import com.sk89q.worldedit.function.mask.Mask;
+import com.sk89q.worldedit.function.pattern.AbstractPattern;
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.world.block.BaseBlock;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.List;
+import java.util.Map;
+import java.util.Objects;
+
+/** One server-side draft per open editor. Only immutable descriptions cross to the game thread. */
+public final class Edits {
+    private static final Logger LOGGER = LoggerFactory.getLogger(Edits.class);
+    private static final int MAX_SAMPLES = 2048;
+
+    public record Sample(BlockVector3 point, String state) {}
+
+    public record Preview(long id, String name, int matched, int changes, int limit,
+                          List<Sample> samples, String note) {}
+
+    public record Result(String name, int changes, boolean partial, String message) {}
+
+    record Change(BaseBlock before, BaseBlock after) {}
+
+    @FunctionalInterface
+    interface Operation {
+        void perform(EditContext ctx, EditSession edit) throws Exception;
+    }
+
+    private record Pending(Preview preview, LocalSession session, Mask mask, Map<BlockVector3, Change> changes,
+                           Operation action) {}
+
+    private long sequence;
+    private Pending pending;
+
+    static void checkLimit(int limit, int count) {
+        int effective = limit < 0 ? Selections.MAX_CELLS : Math.min(limit, Selections.MAX_CELLS);
+        if (count > effective) {
+            throw new IllegalArgumentException("预计修改 " + count + " 格，超过本次限制 " + effective);
+        }
+    }
+
+    static boolean allowed(EditSession edit, BlockVector3 point) {
+        return edit.getMask() == null || edit.getMask().test(point);
+    }
+
+    static void check(boolean valid) {
+        if (!valid) {
+            throw new IllegalStateException("预览已失效，请检查选区、世界与限制后重新预览");
+        }
+    }
+
+    static AbstractPattern fixed(Map<BlockVector3, Change> changes) {
+        return new AbstractPattern() {
+            @Override
+            public BaseBlock applyBlock(BlockVector3 position) {
+                return Objects.requireNonNull(changes.get(position), "预览范围外的写入").after();
+            }
+        };
+    }
+
+    Preview offer(EditContext ctx, String name, int matched, Map<BlockVector3, Change> changes,
+                  String note, Operation action) {
+        var session = ctx.session();
+        int limit = session.getBlockChangeLimit();
+        checkLimit(limit, changes.size());
+        var samples = changes.entrySet().stream().limit(MAX_SAMPLES)
+                .map(e -> new Sample(e.getKey(), e.getValue().after().toImmutableState().getAsString())).toList();
+        var preview = new Preview(++sequence, name, matched, changes.size(), limit, samples, note);
+        pending = changes.isEmpty() ? null : new Pending(preview, session, session.getMask(), changes, action);
+        return preview;
+    }
+
+    public void cancel(long id) {
+        if (pending != null && pending.preview.id() == id) {
+            pending = null;
+        }
+    }
+
+    public Result confirm(EditContext ctx, long id) throws Exception {
+        Pending plan = pending;
+        check(plan != null && plan.preview.id() == id);
+        pending = null;
+        LocalSession session = ctx.session();
+        check(plan.session == session && plan.mask == session.getMask());
+        checkLimit(session.getBlockChangeLimit(), plan.changes.size());
+        String name = plan.preview.name();
+        EditSession edit = ctx.open();
+        Exception failure = null;
+        try (edit) {
+            for (var item : plan.changes.entrySet()) {
+                check(edit.getFullBlock(item.getKey()).equals(item.getValue().before()));
+            }
+            plan.action.perform(ctx, edit);
+        } catch (Exception error) {
+            if (edit.size() == 0) {
+                throw error;
+            }
+            // A thrown operation can still have a flushed prefix. Keep it reachable from WorldEdit undo.
+            failure = error;
+            LOGGER.warn("WorldEdit recorded changes during failed {}", name, error);
+        } finally {
+            if (edit.size() > 0) {
+                session.remember(edit);
+            }
+            if (edit.getBlockBag() != null) {
+                edit.getBlockBag().flushChanges();
+            }
+        }
+        int changed = 0;
+        int matched = 0;
+        for (var item : plan.changes.entrySet()) {
+            var current = ctx.world().getFullBlock(item.getKey());
+            if (!current.equals(item.getValue().before())) {
+                changed++;
+            }
+            if (current.equals(item.getValue().after())) {
+                matched++;
+            }
+        }
+        boolean partial = failure != null || matched < plan.changes.size();
+        String message = name + " · 已修改 " + changed + " 格";
+        if (partial) {
+            message += "，有 " + (plan.changes.size() - matched) + " 格与预览不同";
+            if (failure != null) {
+                message += " · " + failure.getClass().getSimpleName();
+            }
+            message += edit.size() > 0 ? "，已记录历史，可尝试撤销" : "，无可撤销记录";
+        }
+        return new Result(name, changed, partial, message);
+    }
+
+    public Result history(EditContext ctx, boolean redo) {
+        pending = null;
+        String name = redo ? "重做" : "撤销";
+        String permission = "history." + (redo ? "redo" : "undo");
+        if (!ctx.actor().hasPermission("worldedit." + permission + ".self")) {
+            Selections.permission(ctx, permission);
+        }
+        var session = ctx.session();
+        var bag = session.getBlockBag(ctx.actor());
+        var original = redo ? session.redo(bag, ctx.actor()) : session.undo(bag, ctx.actor());
+        if (bag != null) {
+            bag.flushChanges();
+        }
+        int count = original == null ? 0 : original.size();
+        return new Result(name, count, false, original == null ? "没有可" + name + "的记录"
+                : "WorldEdit 已" + name + "一笔 · " + count + " 条变化");
+    }
+}

@@ -10,6 +10,7 @@ import imgui.flag.ImGuiWindowFlags;
 import imgui.type.ImInt;
 import java.util.Locale;
 import top.aihmc.voxitect.world.EditContext;
+import top.aihmc.voxitect.world.Edits;
 
 final class WorldPanel {
     private static final String TOOLBAR_ID = "##voxitect_toolbar";
@@ -27,6 +28,13 @@ final class WorldPanel {
                     | ImGuiWindowFlags.NoSavedSettings
                     | ImGuiWindowFlags.NoScrollbar
                     | ImGuiWindowFlags.NoScrollWithMouse;
+
+    private static final int RAIL_FLAGS =
+            ImGuiWindowFlags.NoTitleBar
+                    | ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoMove
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings;
 
     private static final int INSPECTOR_FLAGS =
             ImGuiWindowFlags.NoTitleBar
@@ -53,6 +61,8 @@ final class WorldPanel {
     private static final float STATUS_H = 26f;
 
     private final PanelWidgets widgets = new PanelWidgets();
+    private final SelectionPanel selectionPanel = new SelectionPanel();
+    private final MaterialPanel materialPanel = new MaterialPanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -103,7 +113,7 @@ final class WorldPanel {
 
             float centerLeft = vpX + RAIL_W;
             float centerRight = vpX + vpW - (inspectorVisible ? rightW : 0f);
-            if (editor.draft != null) {
+            if (editor.hasDraft()) {
                 drawConfirmBar(editor, renderer, centerLeft, centerRight, vpY + vpH - STATUS_H - 8f, compact);
             }
 
@@ -157,10 +167,22 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("编辑")) {
                     try {
-                        if (ImGui.menuItem("确认参考点", "Enter", false, editor.canConfirm())) {
+                        boolean canHistory = !busy && !editor.hasDraft();
+                        if (ImGui.menuItem("撤销 (WorldEdit)", "", false, canHistory)) {
+                            editor.history(false);
+                        }
+                        if (ImGui.menuItem("重做 (WorldEdit)", "", false, canHistory)) {
+                            editor.history(true);
+                        }
+                        ImGui.separator();
+                        String confirmTitle = editor.preview != null
+                                ? "确认写入 (" + editor.preview.name() + ")"
+                                : (editor.frameDraft != null ? "确认选框" : "确认参考点");
+                        if (ImGui.menuItem(confirmTitle, "Enter", false, editor.canConfirm())) {
                             editor.confirm();
                         }
-                        if (ImGui.menuItem("取消草稿", "Esc", false, !busy && editor.draft != null)) {
+                        String cancelTitle = editor.preview != null ? "取消预览" : "取消草稿";
+                        if (ImGui.menuItem(cancelTitle, "Esc", false, !busy && editor.hasDraft())) {
                             editor.cancel();
                         }
                     } finally {
@@ -169,13 +191,23 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("选择")) {
                     try {
+                        boolean canAnalyze = canAnalyzeSelection(editor);
+                        if (ImGui.menuItem("框选工具", "", editor.tool == EditorState.Tool.SELECT, !busy)) {
+                            editor.select(EditorState.Tool.SELECT);
+                        }
+                        if (ImGui.menuItem("平移选框工具", "", editor.tool == EditorState.Tool.SHIFT, !busy)) {
+                            editor.select(EditorState.Tool.SHIFT);
+                        }
+                        if (ImGui.menuItem("分析选区方块", "", false, canAnalyze)) {
+                            analyzeSelection(editor);
+                        }
+                        ImGui.separator();
                         if (ImGui.menuItem("取悬停方块为草稿", "", false, !busy && editor.hover != null)) {
                             editor.pick(editor.hover);
                         }
                         if (ImGui.menuItem("沿用当前参考点", "", false, !busy && editor.anchor != null)) {
                             editor.pick(editor.anchor);
                         }
-                        ImGui.separator();
                         if (ImGui.menuItem("重置草稿至 (0, 64, 0)", "", false, !busy)) {
                             editor.pick(BlockVector3.at(0, 64, 0));
                         }
@@ -185,6 +217,13 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("视图")) {
                     try {
+                        if (ImGui.menuItem("俯视", "B", false, true)) {
+                            editor.overhead();
+                        }
+                        if (ImGui.menuItem("复位", "Home", false, true)) {
+                            editor.resetCamera();
+                        }
+                        ImGui.separator();
                         if (ImGui.menuItem("显示方块辅助线", "", editor.showGuides, true)) {
                             editor.showGuides = !editor.showGuides;
                         }
@@ -257,7 +296,18 @@ final class WorldPanel {
                     PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "当前工具: " + editor.tool.label);
                 }
 
+                boolean canHistory = !busy && !editor.hasDraft();
                 ImGui.sameLine(0f, compact ? 8f : 16f);
+                if (widgets.iconButton("##tb_undo", renderer.icon("undo"), false, canHistory,
+                        canHistory ? "撤销一笔 (共享 WorldEdit 历史栈)" : "忙碌或存在草稿/预览时不可撤销")) {
+                    editor.history(false);
+                }
+                ImGui.sameLine(0f, 4f);
+                if (widgets.iconButton("##tb_redo", renderer.icon("redo"), false, canHistory,
+                        canHistory ? "重做一笔 (共享 WorldEdit 历史栈)" : "忙碌或存在草稿/预览时不可重做")) {
+                    editor.history(true);
+                }
+                ImGui.sameLine(0f, 4f);
                 if (widgets.iconButton("##tb_refresh", renderer.icon("refresh"), false, !busy,
                         busy ? "正在读取世界..." : "刷新世界与选区信息")) {
                     editor.refresh();
@@ -268,6 +318,11 @@ final class WorldPanel {
                     editor.showGuides = !editor.showGuides;
                 }
                 ImGui.sameLine(0f, 4f);
+                if (widgets.iconButton("##tb_stats", renderer.icon("stats"), false, canAnalyzeSelection(editor),
+                        "分析当前选区方块分布")) {
+                    analyzeSelection(editor);
+                }
+                ImGui.sameLine(0f, 4f);
                 if (widgets.iconButton("##tb_inspector", renderer.icon("expand"), inspectorVisible, true,
                         inspectorVisible ? "收起属性检查器" : "展开属性检查器")) {
                     inspectorVisible = !inspectorVisible;
@@ -275,6 +330,17 @@ final class WorldPanel {
                 ImGui.sameLine(0f, 4f);
                 if (widgets.iconButton("##tb_help", renderer.icon("info"), helpOpen, true, "快捷键一览")) {
                     helpOpen = !helpOpen;
+                }
+
+                if (ImGui.getItemRectMaxX() - x + 76f <= w - 48f) {
+                    ImGui.sameLine(0f, 4f);
+                    if (widgets.iconButton("##tb_overhead", renderer.icon("frame"), false, true, "俯视 B")) {
+                        editor.overhead();
+                    }
+                    ImGui.sameLine(0f, 4f);
+                    if (widgets.iconButton("##tb_reset_cam", renderer.icon("home"), false, true, "复位 Home")) {
+                        editor.resetCamera();
+                    }
                 }
 
                 float exitX = Math.max(ImGui.getCursorPosX() + 8f, w - 40f);
@@ -297,14 +363,11 @@ final class WorldPanel {
         ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
         ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 8f, 8f);
         try {
-            if (ImGui.begin(RAIL_ID, CHROME_FLAGS)) {
+            if (ImGui.begin(RAIL_ID, RAIL_FLAGS)) {
                 boolean busy = editor.busy();
                 for (EditorState.Tool tool : EditorState.Tool.values()) {
-                    String tip = tool == EditorState.Tool.INSPECT
-                            ? "取点: 左键点击或拖动吸附方块格"
-                            : "查看: 左键或右键拖动旋转视角";
                     if (widgets.iconButton("##tool_" + tool.name(), renderer.icon(tool.icon),
-                            editor.tool == tool, !busy, tip)) {
+                            editor.tool == tool, !busy, toolTooltip(tool))) {
                         editor.select(tool);
                     }
                 }
@@ -326,9 +389,13 @@ final class WorldPanel {
             if (ImGui.begin(INSPECTOR_ID, INSPECTOR_FLAGS)) {
                 drawInspectorHeader();
                 ImGui.separator();
+                if (!PanelWidgets.isBlank(editor.error)) {
+                    PanelWidgets.errorBanner(editor.error);
+                    ImGui.separator();
+                }
                 drawWorldSection(editor, renderer);
                 ImGui.separator();
-                drawCoordinateSection(editor);
+                drawToolInspector(editor, compact);
                 ImGui.separator();
                 drawOptionsSection(editor);
             }
@@ -356,11 +423,6 @@ final class WorldPanel {
         PanelWidgets.keyValueRow("渲染后端", PanelWidgets.isBlank(backend) ? "未知" : backend.trim(),
                 PanelWidgets.COL_ACCENT_TEXT);
 
-        if (!PanelWidgets.isBlank(editor.error)) {
-            PanelWidgets.textColored(PanelWidgets.COL_DANGER, "读取失败");
-            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_SECONDARY, editor.error.trim());
-            return;
-        }
         EditContext.Info info = editor.info;
         if (info == null) {
             PanelWidgets.textColored(PanelWidgets.COL_WARNING, "正在读取世界与选区...");
@@ -377,6 +439,92 @@ final class WorldPanel {
                     PanelWidgets.COL_SELECTION);
         } else {
             PanelWidgets.keyValueRow("当前选区", "无选区", PanelWidgets.COL_TEXT_MUTED);
+        }
+    }
+
+    private void drawToolInspector(EditorState editor, boolean compact) {
+        switch (editor.tool) {
+            case SELECT, SHIFT -> selectionPanel.draw(editor, compact);
+            case MATERIAL -> materialPanel.draw(editor, compact);
+            case HISTORY -> drawHistorySection(editor, compact);
+            default -> drawCoordinateSection(editor);
+        }
+    }
+
+    private static void analyzeSelection(EditorState editor) {
+        if (!canAnalyzeSelection(editor)) {
+            return;
+        }
+        if (editor.tool != EditorState.Tool.SELECT && editor.tool != EditorState.Tool.SHIFT) {
+            editor.select(EditorState.Tool.SELECT);
+        }
+        editor.analyze();
+    }
+
+    private static boolean canAnalyzeSelection(EditorState editor) {
+        return !editor.busy()
+                && !editor.hasDraft()
+                && editor.selection != null
+                && editor.selection.bounds() != null;
+    }
+
+    private static String toolTooltip(EditorState.Tool tool) {
+        return switch (tool) {
+            case INSPECT -> "取点: 左键点击或拖动吸附方块格";
+            case HAND -> "查看: 左键拖动平移视角，右键拖动独立旋转视角";
+            case SELECT -> "框选: 左键点击或拖动选择长方体两角点";
+            case SHIFT -> "平移选框: 左键拖动仅平移选区边界";
+            case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
+            case HISTORY -> "历史: 撤销/重做 WorldEdit 历史并查看本次结果";
+            default -> tool.label;
+        };
+    }
+
+    private void drawHistorySection(EditorState editor, boolean compact) {
+        PanelWidgets.sectionHeader("历史与撤销");
+        PanelWidgets.textWrappedColored(
+                PanelWidgets.COL_TEXT_SECONDARY,
+                "撤销与重做共享 WorldEdit 历史栈；下方仅显示本次会话最近操作结果，非完整 WorldEdit 栈。");
+
+        boolean canHistory = !editor.busy() && !editor.hasDraft();
+        float availW = ImGui.getContentRegionAvailX();
+        float halfW = Math.max(60f, (availW - 8f) * 0.5f);
+        if (PanelWidgets.accentButton("撤销##hist_undo", halfW, canHistory)) {
+            editor.history(false);
+        }
+        ImGui.sameLine(0f, 8f);
+        if (PanelWidgets.toggleButton("重做##hist_redo", halfW, false, canHistory)) {
+            editor.history(true);
+        }
+
+        if (editor.hasDraft()) {
+            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "存在未确认的草稿或预览时不可撤销/重做");
+        }
+
+        PanelWidgets.sectionHeader("本次最近结果 (" + editor.recent.size() + ")");
+        if (editor.recent.isEmpty()) {
+            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "本次打开编辑器尚无写入或撤销记录");
+            return;
+        }
+
+        float listH = compact ? 130f : 200f;
+        try {
+            if (ImGui.beginChild("##hist_recent_list", 0f, listH, true)) {
+                int idx = 0;
+                for (Edits.Result item : editor.recent) {
+                    if (idx++ > 0) {
+                        ImGui.separator();
+                    }
+                    String header = item.partial() ? "[部分成功] " + item.name() : item.name();
+                    int color = item.partial() ? PanelWidgets.COL_WARNING : PanelWidgets.COL_ACCENT_TEXT;
+                    PanelWidgets.textWrappedColored(color, header);
+                    PanelWidgets.textWrappedColored(
+                            item.partial() ? PanelWidgets.COL_WARNING : PanelWidgets.COL_TEXT_PRIMARY,
+                            item.message());
+                }
+            }
+        } finally {
+            ImGui.endChild();
         }
     }
 
@@ -502,19 +650,35 @@ final class WorldPanel {
         try {
             if (ImGui.begin(CONFIRM_ID, CONFIRM_FLAGS)) {
                 ImGui.alignTextToFramePadding();
-                String label = compact
-                        ? "草稿 " + PanelWidgets.formatPoint(editor.draft)
-                        : "草稿参考点: " + PanelWidgets.formatPoint(editor.draft) + " · 仅本地草稿";
-                PanelWidgets.textColored(PanelWidgets.COL_SELECTION, label);
+                String suffix;
+                String okTip;
+                String cancelTip;
+                int labelColor;
+                if (editor.preview != null) {
+                    suffix = compact ? "" : " · 将写入世界";
+                    okTip = "确认写入世界 (Enter)";
+                    cancelTip = "取消预览 (Esc)";
+                    labelColor = PanelWidgets.COL_WARNING;
+                } else if (editor.frameDraft != null) {
+                    suffix = compact ? "" : " · 仅更新选区";
+                    okTip = "确认更新选区 (Enter)";
+                    cancelTip = "取消草稿 (Esc)";
+                    labelColor = PanelWidgets.COL_SELECTION;
+                } else {
+                    suffix = compact ? "" : " · 仅本地参考点";
+                    okTip = "确认参考点 (Enter)";
+                    cancelTip = "取消草稿 (Esc)";
+                    labelColor = PanelWidgets.COL_SELECTION;
+                }
+                PanelWidgets.textColored(labelColor, editor.draftLabel() + suffix);
 
                 ImGui.sameLine(0f, 10f);
-                if (widgets.iconButton("##cfm_ok", renderer.icon("confirm"), true, editor.canConfirm(),
-                        "确认参考点 (Enter)")) {
+                if (widgets.iconButton("##cfm_ok", renderer.icon("confirm"), true, editor.canConfirm(), okTip)) {
                     editor.confirm();
                 }
                 ImGui.sameLine(0f, 4f);
                 if (widgets.iconButton("##cfm_cancel", renderer.icon("cancel"), false,
-                        !editor.busy() && editor.draft != null, "取消草稿 (Esc)")) {
+                        !editor.busy() && editor.hasDraft(), cancelTip)) {
                     editor.cancel();
                 }
             }
@@ -543,8 +707,8 @@ final class WorldPanel {
                 }
 
                 String hint = compact
-                        ? "右键转向 · 左键取点 · Esc 返回"
-                        : "右键拖动转向 · 左键取点/拖动 · Enter 确认 · Esc 取消/退出";
+                        ? "滚轮缩放 · 中键平移 · 右键旋转 · B 俯视 · Home 复位"
+                        : "滚轮指向缩放 · 中键/查看左键平移 · 右键独立旋转 · B 俯视 · Home 复位 · Esc 返回";
                 float hintW = ImGui.calcTextSizeX(hint);
                 float rightX = w - hintW - 12f;
                 if (rightX > ImGui.getCursorPosX() + 16f) {
@@ -564,10 +728,13 @@ final class WorldPanel {
         ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 14f, 10f);
         try {
             if (ImGui.begin(HELP_ID, HELP_FLAGS)) {
-                PanelWidgets.keyValueRow("左键点击/拖动", "取点吸附 / 查看转向", PanelWidgets.COL_TEXT_PRIMARY);
-                PanelWidgets.keyValueRow("右键拖动", "旋转游戏视角", PanelWidgets.COL_TEXT_PRIMARY);
-                PanelWidgets.keyValueRow("Enter", "确认草稿为参考点", PanelWidgets.COL_TEXT_PRIMARY);
-                PanelWidgets.keyValueRow("Esc", "取消草稿或返回游戏", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("左键点击/拖动", "取点/框选，查看工具为平移", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("右键拖动", "独立旋转编辑器视角", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("中键拖动", "平移编辑器视角", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("滚轮", "指向位置缩放视角", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("B / Home", "俯视 / 复位视角", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("Enter", "确认参考点 / 选框 / 写入预览", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("Esc", "取消草稿或预览，或返回游戏", PanelWidgets.COL_TEXT_PRIMARY);
                 ImGui.separator();
                 if (ImGui.button("关闭##close_help", 80f, 0f)) {
                     helpOpen = false;

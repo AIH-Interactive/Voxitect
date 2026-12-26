@@ -12,6 +12,7 @@ import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.world.Difficulty;
+import net.minecraft.world.phys.Vec3;
 import net.minecraft.world.level.GameType;
 import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
@@ -20,7 +21,10 @@ import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import org.lwjgl.sdl.SDLVideo;
 import top.aihmc.voxitect.client.VoxitectScreen;
 import top.aihmc.voxitect.fabric.IntegratedWorldAccess;
+import top.aihmc.voxitect.world.Box;
 import top.aihmc.voxitect.world.EditContext;
+import top.aihmc.voxitect.world.Selections;
+import top.aihmc.voxitect.world.MaterialCheck;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -30,7 +34,12 @@ import java.util.concurrent.CompletableFuture;
 
 /** Opt-in test mod for the native client. Uses only its own new flat world. */
 public final class GraphicsCheck implements ClientModInitializer {
-    private enum Step { CREATE, SELECT, OPEN, READ, LOOK, DRAG, RELEASE, FOCUS, TYPE, SCALE, WIDE, CLOSE, VERIFY, FINISH }
+    private enum Step {
+        CREATE, SELECT, OPEN, READ, LOOK, DRAG, RELEASE, FOCUS, TYPE, SCALE, WIDE, CLOSE, VERIFY,
+        COMMAND, PANEL, CAPTURE, ANALYSIS, SCROLL, RESULTS, TOP, ZOOM, PAN, PAN_END, RETURN, RESTORE, FINISH
+    }
+
+    private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
 
     private Step step = Step.CREATE;
     private long deadline;
@@ -39,6 +48,8 @@ public final class GraphicsCheck implements ClientModInitializer {
     private CompletableFuture<?> operation = CompletableFuture.completedFuture(null);
     private int serverTick;
     private float yaw;
+    private Vec3 playerPosition;
+    private Vec3 cameraPosition;
     private int coordinateY;
 
     @Override
@@ -85,13 +96,46 @@ public final class GraphicsCheck implements ClientModInitializer {
                 var server = client.getSingleplayerServer();
                 operation = world.submit(context -> {
                     require(server.isSameThread(), "Selection outside server thread");
-                    var selector = new CuboidRegionSelector(context.world(),
-                            BlockVector3.at(-42, 64, -18), BlockVector3.at(-40, 65, -15));
-                    context.session().setRegionSelector(context.world(), selector);
+                    switch (STORY) {
+                        case "workspace" -> {
+                            var selector = new CuboidRegionSelector(context.world(),
+                                    BlockVector3.at(-42, 64, -18), BlockVector3.at(-40, 65, -15));
+                            context.session().setRegionSelector(context.world(), selector);
+                        }
+                        case "camera" -> {
+                            var foot = context.actor().getBlockIn().toVector().toBlockPoint();
+                            var a = foot.add(2, -1, -4);
+                            var b = foot.add(12, -1, 4);
+                            Selections.apply(context, new Box(a, b));
+                            try (var edit = context.open()) {
+                                for (var p : context.session().getSelection(context.world())) {
+                                    var tile = (p.x() + p.z()) % 2 == 0
+                                            ? com.sk89q.worldedit.world.block.BlockTypes.OAK_PLANKS
+                                            : com.sk89q.worldedit.world.block.BlockTypes.SPRUCE_PLANKS;
+                                    edit.setBlock(p, tile.getDefaultState());
+                                }
+                            }
+                        }
+                        case "selection" -> SelectionCheck.run(context);
+                        case "material" -> {
+                            MaterialCheck.run(context);
+                            var actor = server.getPlayerList().getPlayer(context.actor().getUniqueId());
+                            server.getCommands().performPrefixedCommand(actor.createCommandSourceStack(), "//undo");
+                        }
+                        default -> throw new IllegalArgumentException("Unknown scenario " + STORY);
+                    }
                     return server.getTickCount();
                 }).thenAccept(tick -> {
                     require(client.isSameThread(), "Result outside game thread");
                     serverTick = tick;
+                });
+                step = STORY.equals("material") ? Step.COMMAND : Step.OPEN;
+                waitTicks = 3;
+            }
+            case COMMAND -> {
+                operation = world.submit(context -> {
+                    MaterialCheck.afterCommand(context);
+                    return null;
                 });
                 step = Step.OPEN;
             }
@@ -105,8 +149,89 @@ public final class GraphicsCheck implements ClientModInitializer {
                 });
                 client.player.setXRot(35);
                 key(client, InputConstants.KEY_Y, 'y');
-                step = Step.READ;
+                step = STORY.equals("workspace") ? Step.READ : Step.PANEL;
                 waitTicks = 16;
+            }
+            case PANEL -> {
+                require(client.gui.screen() instanceof VoxitectScreen, "Editor not active");
+                require(handsHidden(client), "Hands active inside editor");
+                if (STORY.equals("camera")) {
+                    playerPosition = client.player.position();
+                    yaw = client.player.getYRot();
+                    move(client, 556, 352);
+                    key(client, InputConstants.KEY_B, 'b');
+                    step = Step.TOP;
+                } else {
+                    click(client, 24, STORY.equals("material") ? 242 : 168);
+                    step = Step.CAPTURE;
+                }
+                waitTicks = 8;
+            }
+            case TOP -> {
+                var camera = client.gameRenderer.mainCamera();
+                require(camera.xRot() == 90 && handsHidden(client), "Overhead pose failed");
+                cameraPosition = camera.position();
+                operation = screenshot(client, "overhead");
+                client.mouseHandler.onScroll(client.getWindow().handle(), 0, 2);
+                step = Step.ZOOM;
+                waitTicks = 6;
+            }
+            case ZOOM -> {
+                var eye = client.gameRenderer.mainCamera().position();
+                require(eye.y < cameraPosition.y - 1 && Math.abs(eye.x - cameraPosition.x) > 0.1, "Cursor zoom failed");
+                cameraPosition = eye;
+                operation = screenshot(client, "zoom");
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(2, 0), 1);
+                step = Step.PAN;
+                waitTicks = 4;
+            }
+            case PAN -> {
+                move(client, 641, 407);
+                step = Step.PAN_END;
+                waitTicks = 6;
+            }
+            case PAN_END -> {
+                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(2, 0), 0);
+                var camera = client.gameRenderer.mainCamera();
+                require(camera.position().distanceTo(cameraPosition) > 0.2, "No camera pan");
+                require(handsHidden(client) && client.player.position().distanceTo(playerPosition) < 0.001
+                        && client.player.getYRot() == yaw, "Hand or player leaked into camera movement");
+                operation = screenshot(client, "pan");
+                key(client, InputConstants.KEY_HOME, 0);
+                step = Step.RETURN;
+                waitTicks = 5;
+            }
+            case RETURN -> {
+                require(client.gameRenderer.mainCamera().position().distanceTo(client.player.getEyePosition()) < 0.2,
+                        "Home failed");
+                key(client, InputConstants.KEY_ESCAPE, 27);
+                step = Step.RESTORE;
+                waitTicks = 6;
+            }
+            case RESTORE -> {
+                require(client.gui.screen() == null && !handsHidden(client), "Hands did not return to vanilla");
+                operation = screenshot(client, "play");
+                System.out.println("CAMERA_CHECK PASS overhead, hands, cursor zoom, pan, player, Home and restore");
+                step = Step.FINISH;
+            }
+            case CAPTURE -> {
+                operation = screenshot(client, STORY);
+                step = STORY.equals("selection") ? Step.ANALYSIS : Step.FINISH;
+            }
+            case ANALYSIS -> {
+                click(client, 264, 45);
+                step = Step.SCROLL;
+                waitTicks = 6;
+            }
+            case SCROLL -> {
+                move(client, 1140, 370);
+                client.mouseHandler.onScroll(client.getWindow().handle(), 0, -12);
+                step = Step.RESULTS;
+                waitTicks = 8;
+            }
+            case RESULTS -> {
+                operation = screenshot(client, "distribution");
+                step = Step.FINISH;
             }
             case READ -> {
                 require(client.gui.screen() instanceof VoxitectScreen && !client.isPaused(), "Editor not active");
@@ -130,7 +255,8 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case RELEASE -> {
                 client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(3, 0), 0);
-                require(Math.abs(client.player.getYRot() - yaw) > 1, "Right drag did not rotate camera");
+                require(Math.abs(client.gameRenderer.mainCamera().yRot() - yaw) > 1
+                        && client.player.getYRot() == yaw, "Right drag did not rotate independent camera");
                 operation = screenshot(client, "rotated");
                 step = Step.FOCUS;
                 waitTicks = 4;
@@ -188,6 +314,11 @@ public final class GraphicsCheck implements ClientModInitializer {
                 client.stop();
             }
         }
+    }
+
+    private static boolean handsHidden(Minecraft client) {
+        return client.gameRenderer.gameRenderState().levelRenderState.playerRenderState
+                .firstPersonHandsAndItems.handRenderSelection == null;
     }
 
     private static void key(Minecraft client, int scanCode, int code) {

@@ -1,0 +1,102 @@
+package top.aihmc.voxitect.world;
+
+import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.WorldEdit;
+import com.sk89q.worldedit.extension.input.InputParseException;
+import com.sk89q.worldedit.function.mask.Mask;
+import com.sk89q.worldedit.function.mask.Masks;
+import com.sk89q.worldedit.function.pattern.Pattern;
+import com.sk89q.worldedit.function.pattern.TypeApplyingPattern;
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.regions.Region;
+import com.sk89q.worldedit.world.block.BaseBlock;
+
+import java.util.LinkedHashMap;
+import java.util.Map;
+
+public final class Materials {
+    public enum Mode { FILL, REPLACE, CLEAR }
+
+    public record Request(Mode mode, String source, String target, String mask, boolean preserve) {
+        public Request {
+            source = source.trim();
+            mask = mask.trim();
+            target = mode == Mode.CLEAR ? "minecraft:air" : target.trim();
+            preserve = mode == Mode.REPLACE && preserve;
+            if (mode == Mode.REPLACE && source.isEmpty()) {
+                throw new IllegalArgumentException("请选择来源状态或填写来源遮罩");
+            }
+            if (target.isEmpty()) {
+                throw new IllegalArgumentException("请填写目标材质");
+            }
+        }
+    }
+
+    private Materials() {}
+
+    static Pattern pattern(EditContext ctx, EditSession edit, String input) throws InputParseException {
+        return WorldEdit.getInstance().getPatternFactory().parseFromInput(input, ctx.parser(edit));
+    }
+
+    static Mask mask(EditContext ctx, EditSession edit, String input) throws InputParseException {
+        if (input.isBlank()) {
+            return Masks.alwaysTrue();
+        }
+        var parser = ctx.parser(edit);
+        parser.setPreferringWildcard(true);
+        return WorldEdit.getInstance().getMaskFactory().parseFromInput(input, parser);
+    }
+
+    private static Map<BlockVector3, BaseBlock> matches(EditContext ctx, EditSession edit, Region region,
+                                                         Request request) throws InputParseException {
+        Selections.permission(ctx, request.mode == Mode.REPLACE ? "region.replace" : "region.set");
+        var source = request.mode == Mode.REPLACE ? mask(ctx, edit, request.source) : Masks.alwaysTrue();
+        var local = mask(ctx, edit, request.mask);
+        Map<BlockVector3, BaseBlock> blocks = new LinkedHashMap<>();
+        int count = edit.countBlocks(region, p -> {
+            if (source.test(p) && local.test(p) && Edits.allowed(edit, p)) {
+                blocks.put(p, edit.getFullBlock(p));
+                return true;
+            }
+            return false;
+        });
+        Edits.check(count == blocks.size());
+        return blocks;
+    }
+
+    public static Edits.Preview preview(EditContext ctx, Selections.Snapshot selection, Request request)
+            throws Exception {
+        var region = Selections.require(ctx, selection);
+        try (var edit = ctx.open()) {
+            var matched = matches(ctx, edit, region, request);
+            var target = pattern(ctx, edit, request.target);
+            if (request.preserve) {
+                target = new TypeApplyingPattern(edit, target);
+            }
+            var changes = new LinkedHashMap<BlockVector3, Edits.Change>();
+            for (var item : matched.entrySet()) {
+                var next = target.applyBlock(item.getKey());
+                if (!next.equals(item.getValue())) {
+                    changes.put(item.getKey(), new Edits.Change(item.getValue(), next));
+                }
+            }
+            String name = switch (request.mode) {
+                case FILL -> "填充";
+                case REPLACE -> "替换";
+                case CLEAR -> "清空为空气";
+            };
+            return ctx.edits().offer(ctx, name, matched.size(), changes, "高亮预计变化范围，随机材质以实际结果为准",
+                    (current, writer) -> {
+                        var area = Selections.require(current, selection);
+                        Edits.check(matches(current, writer, area, request).equals(matched));
+                        pattern(current, writer, request.target);
+                        var fixed = Edits.fixed(changes);
+                        if (request.mode != Mode.REPLACE && changes.size() == area.getVolume()) {
+                            writer.setBlocks(area, fixed);
+                        } else {
+                            writer.replaceBlocks(area, changes::containsKey, fixed);
+                        }
+                    });
+        }
+    }
+}

@@ -4,8 +4,12 @@ import com.sk89q.worldedit.math.BlockVector3;
 import imgui.ImGui;
 import imgui.flag.ImGuiCol;
 import imgui.flag.ImGuiStyleVar;
+import imgui.type.ImInt;
+import imgui.type.ImString;
 import java.util.HashMap;
+import java.util.Locale;
 import java.util.Map;
+import top.aihmc.voxitect.world.Edits;
 
 /** Shared palette, tint states, and compact widgets for Voxitect client panels. */
 final class PanelWidgets {
@@ -57,6 +61,14 @@ final class PanelWidgets {
 
     static String formatPoint(BlockVector3 point) {
         return point == null ? "无" : point.x() + ", " + point.y() + ", " + point.z();
+    }
+
+    static String formatSize(BlockVector3 size) {
+        return size == null ? "无" : size.x() + " × " + size.y() + " × " + size.z();
+    }
+
+    static String formatVolume(long volume) {
+        return String.format(Locale.ROOT, "%,d 格", volume);
     }
 
     static void pushBaseTheme(boolean compact) {
@@ -113,6 +125,137 @@ final class PanelWidgets {
 
     static void sectionHeader(String title) {
         textColored(COL_TEXT_SECONDARY, title);
+    }
+
+    static void errorBanner(String error) {
+        if (isBlank(error)) {
+            return;
+        }
+        textColored(COL_DANGER, "操作提示");
+        textWrappedColored(COL_DANGER, error.trim());
+    }
+
+    static boolean accentButton(String label, float width, boolean enabled) {
+        if (!enabled) {
+            ImGui.beginDisabled(true);
+        }
+        ImGui.pushStyleColor(ImGuiCol.Button, COL_ACCENT);
+        try {
+            return ImGui.button(label, width, 0f) && enabled;
+        } finally {
+            ImGui.popStyleColor();
+            if (!enabled) {
+                ImGui.endDisabled();
+            }
+        }
+    }
+
+    static boolean toggleButton(String label, float width, boolean selected, boolean enabled) {
+        if (!enabled) {
+            ImGui.beginDisabled(true);
+        }
+        ImGui.pushStyleColor(ImGuiCol.Button, selected ? COL_ACCENT_SOFT : COL_RAISED_BG);
+        try {
+            return ImGui.button(label, width, 0f) && enabled;
+        } finally {
+            ImGui.popStyleColor();
+            if (!enabled) {
+                ImGui.endDisabled();
+            }
+        }
+    }
+
+    static boolean vec3Row(String idPrefix, ImInt x, ImInt y, ImInt z, boolean enabled, boolean[] activeOut) {
+        boolean edited = false;
+        boolean active = false;
+        if (!enabled) {
+            ImGui.beginDisabled(true);
+        }
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        try {
+            float availW = ImGui.getContentRegionAvailX();
+            float itemW = Math.max(44f, (availW - 8f) / 3f);
+
+            ImGui.setNextItemWidth(itemW);
+            edited |= ImGui.inputInt("##" + idPrefix + "_x", x, 0, 0);
+            active |= ImGui.isItemActive();
+
+            ImGui.sameLine(0f, 4f);
+            ImGui.setNextItemWidth(itemW);
+            edited |= ImGui.inputInt("##" + idPrefix + "_y", y, 0, 0);
+            active |= ImGui.isItemActive();
+
+            ImGui.sameLine(0f, 4f);
+            ImGui.setNextItemWidth(itemW);
+            edited |= ImGui.inputInt("##" + idPrefix + "_z", z, 0, 0);
+            active |= ImGui.isItemActive();
+        } finally {
+            ImGui.popStyleVar();
+            if (!enabled) {
+                ImGui.endDisabled();
+            }
+        }
+        if (activeOut != null && activeOut.length > 0) {
+            activeOut[0] |= active;
+        }
+        return edited && enabled;
+    }
+
+    static boolean textInput(String label, String id, String hint, ImString value, boolean enabled) {
+        textColored(COL_TEXT_SECONDARY, label);
+        if (!enabled) {
+            ImGui.beginDisabled(true);
+        }
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        try {
+            ImGui.setNextItemWidth(ImGui.getContentRegionAvailX());
+            return ImGui.inputTextWithHint(id, hint, value) && enabled;
+        } finally {
+            ImGui.popStyleVar();
+            if (!enabled) {
+                ImGui.endDisabled();
+            }
+        }
+    }
+
+    static void editPreviewSection(EditorState editor, boolean compact) {
+        Edits.Preview preview = editor.preview;
+        if (preview == null) {
+            return;
+        }
+        sectionHeader("修改预览 · " + preview.name());
+        keyValueRow("匹配方块", formatVolume(preview.matched()), COL_TEXT_PRIMARY);
+        keyValueRow("预计修改", formatVolume(preview.changes()),
+                preview.changes() > 0 ? COL_WARNING : COL_TEXT_MUTED);
+        String limitText = preview.limit() < 0 ? "默认上限" : formatVolume(preview.limit());
+        keyValueRow("本次限制", limitText, COL_TEXT_SECONDARY);
+
+        int shown = preview.samples().size();
+        if (preview.changes() > shown) {
+            textWrappedColored(COL_WARNING,
+                    String.format(Locale.ROOT, "视口仅高亮前 %,d 格 (共 %,d 格变化)", shown, preview.changes()));
+        }
+        if (!isBlank(preview.note())) {
+            textWrappedColored(COL_TEXT_SECONDARY, preview.note().trim());
+        }
+        if (preview.changes() == 0) {
+            textWrappedColored(COL_TEXT_MUTED, "预计无方块变化，无需写入世界");
+        }
+
+        float availW = ImGui.getContentRegionAvailX();
+        float halfW = Math.max(60f, (availW - 8f) * 0.5f);
+        String okLabel = compact ? "确认写入##edit_ok" : "确认写入 (Enter)##edit_ok";
+        String cancelLabel = compact ? "取消##edit_cancel" : "取消预览 (Esc)##edit_cancel";
+        if (accentButton(okLabel, halfW, editor.canConfirm())) {
+            editor.confirm();
+        }
+        ImGui.sameLine(0f, 8f);
+        if (toggleButton(cancelLabel, halfW, false, !editor.busy())) {
+            editor.cancel();
+        }
+        if (!compact) {
+            textWrappedColored(COL_TEXT_MUTED, "Enter 确认写入世界 · Esc 取消预览");
+        }
     }
 
     static void keyValueRow(String label, String value, int valueColor) {

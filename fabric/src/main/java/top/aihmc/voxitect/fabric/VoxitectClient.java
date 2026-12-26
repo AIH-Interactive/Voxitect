@@ -5,8 +5,14 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
+import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
+import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.client.ImGuiRenderer;
 import top.aihmc.voxitect.client.VoxitectScreen;
@@ -18,6 +24,21 @@ public final class VoxitectClient implements ClientModInitializer {
     public void onInitializeClient() {
         KeyMapping open = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.voxitect.open", InputConstants.KEY_Y, KeyMapping.Category.MISC));
+        // Vanilla targets the player's line of sight. Only show the viewport hit while editing.
+        LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !editing());
+        HudElementRegistry.replaceElement(VanillaHudElements.CROSSHAIR, original -> new HudElement() {
+            @Override
+            public void update(DeltaTracker delta) {
+                original.update(delta);
+            }
+
+            @Override
+            public void extractRenderState(GuiGraphicsExtractor graphics) {
+                if (!editing()) {
+                    original.extractRenderState(graphics);
+                }
+            }
+        });
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             while (open.consumeClick()) {
                 if (client.gui.screen() == null && client.player != null) {
@@ -30,6 +51,10 @@ public final class VoxitectClient implements ClientModInitializer {
                 renderer.close();
             }
         });
+    }
+
+    private static boolean editing() {
+        return Minecraft.getInstance().gui.screen() instanceof VoxitectScreen;
     }
 
     private void openEditor(Minecraft client) {

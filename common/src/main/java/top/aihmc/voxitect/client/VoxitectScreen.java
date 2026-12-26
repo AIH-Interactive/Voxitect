@@ -1,5 +1,6 @@
 package top.aihmc.voxitect.client;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import imgui.ImGui;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiPopupFlags;
@@ -31,6 +32,10 @@ public final class VoxitectScreen extends Screen {
         this.editor = new EditorState(world);
     }
 
+    public EditorCamera camera() {
+        return editor.camera;
+    }
+
     @Override
     public void added() {
         editor.refresh();
@@ -60,6 +65,9 @@ public final class VoxitectScreen extends Screen {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics) {
+        // Vanilla extracts a fresh hand selection before the screen on every frame.
+        var player = minecraft.gameRenderer.gameRenderState().levelRenderState.playerRenderState;
+        player.firstPersonHandsAndItems.handRenderSelection = null;
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
             io.addFocusEvent(focused);
@@ -125,6 +133,14 @@ public final class VoxitectScreen extends Screen {
     @Override
     public boolean keyPressed(KeyEvent event) {
         if (!textInput && !popup && !event.repeat()) {
+            if (event.key() == InputConstants.KEY_B) {
+                editor.overhead();
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_HOME) {
+                editor.resetCamera();
+                return true;
+            }
             if (event.isEscape()) {
                 if (!editor.busy() && !editor.cancel()) {
                     onClose();
@@ -155,9 +171,6 @@ public final class VoxitectScreen extends Screen {
     @Override
     public void removed() {
         editor.close();
-        io.clearEventsQueue();
-        io.clearInputKeys();
-        io.clearInputMouse();
-        io.addFocusEvent(false);
+        renderer.releaseInput();
     }
 }

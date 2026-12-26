@@ -1,11 +1,18 @@
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
+import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.aihmc.voxitect.world.Box;
 import top.aihmc.voxitect.world.EditContext;
+import top.aihmc.voxitect.world.Edits;
+import top.aihmc.voxitect.world.Materials;
+import top.aihmc.voxitect.world.Selections;
 import top.aihmc.voxitect.world.WorldAccess;
 
+import java.util.ArrayDeque;
+import java.util.Deque;
 import java.util.concurrent.CompletableFuture;
 import java.util.function.Consumer;
 
@@ -14,7 +21,9 @@ final class EditorState {
     private static final Logger LOGGER = LoggerFactory.getLogger(EditorState.class);
 
     enum Tool {
-        INSPECT("取点", "grid"), HAND("查看", "hand");
+        INSPECT("取点", "grid"), HAND("查看", "hand"),
+        SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
+        MATERIAL("填充与换材", "replace"), HISTORY("历史", "history");
 
         final String label;
         final String icon;
@@ -25,9 +34,22 @@ final class EditorState {
         }
     }
 
+    final EditorCamera camera = new EditorCamera();
+    Vec3 focus;
     private final WorldAccess world;
     private CompletableFuture<?> pending;
     EditContext.Info info;
+    Selections.Snapshot selection;
+    Selections.Distribution stats;
+    Edits.Preview preview;
+    final Deque<Edits.Result> recent = new ArrayDeque<>();
+    String pickedSource;
+    private long started;
+    Box frameDraft;
+    private Box dragStart;
+    private BlockVector3 dragOrigin;
+    private boolean dragFirst;
+    private boolean waitingForSecond;
     String status = "正在读取世界";
     String error;
     Tool tool = Tool.INSPECT;
@@ -50,6 +72,7 @@ final class EditorState {
             return;
         }
         error = null;
+        started = System.nanoTime();
         var request = world.submit(task);
         pending = request;
         request.whenComplete((value, failure) -> {
@@ -66,10 +89,128 @@ final class EditorState {
     }
 
     void refresh() {
-        run(EditContext::inspect, snapshot -> {
-            info = snapshot;
-            status = "世界信息已更新";
+        if (!busy()) {
+            cancel();
+            stats = null;
+            run(Selections::read, snapshot -> {
+                sync(snapshot);
+                status = "世界与选区已更新";
+            });
+        }
+    }
+
+    void sync(Selections.Snapshot snapshot) {
+        selection = snapshot;
+        info = snapshot.info();
+        stats = null;
+    }
+
+    Box frame() {
+        return frameDraft != null ? frameDraft : selection == null ? null : selection.bounds();
+    }
+
+    void analyze() {
+        if (busy() || hasDraft()) {
+            return;
+        }
+        var expected = selection;
+        stats = null;
+        run(ctx -> Selections.analyze(ctx, expected), result -> {
+            stats = result;
+            status = "已统计 " + result.states().size() + " 种完整状态";
         });
+    }
+
+    void setBox(BlockVector3 first, BlockVector3 second) {
+        updateBox(() -> new Box(first, second));
+        waitingForSecond = false;
+    }
+
+    private boolean canAdjustBox() {
+        if (frame() != null && frameDraft == null && !selection.cuboid()) {
+            error = "当前形状不能按外框平移或改尺寸";
+            return false;
+        }
+        return frame() != null;
+    }
+
+    void resize(BlockVector3 size) {
+        if (canAdjustBox()) {
+            updateBox(() -> frame().resize(size));
+        }
+    }
+
+    void shift(BlockVector3 offset) {
+        if (canAdjustBox()) {
+            updateBox(() -> frame().shift(offset));
+        }
+    }
+
+    private void updateBox(java.util.function.Supplier<Box> update) {
+        if (busy()) {
+            return;
+        }
+        try {
+            frameDraft = update.get();
+            stats = null;
+            error = null;
+            status = "选框草稿 · " + frameDraft.volume() + " 格，确认只更新选区";
+        } catch (IllegalArgumentException invalid) {
+            error = invalid.getMessage();
+        }
+    }
+
+    void point(BlockVector3 point, boolean start) {
+        if (busy()) {
+            return;
+        }
+        if (tool == Tool.INSPECT) {
+            pick(point);
+        } else if (tool == Tool.SHIFT) {
+            if (start) {
+                dragStart = canAdjustBox() ? frame() : null;
+                dragOrigin = point;
+            }
+            if (dragStart != null) {
+                updateBox(() -> dragStart.shift(point.subtract(dragOrigin)));
+            }
+        } else if (tool == Tool.SELECT) {
+            if (start) {
+                Box current = frameDraft == null && selection != null && !selection.cuboid() ? null : frame();
+                dragFirst = current != null && point.equals(current.first()) && !waitingForSecond;
+                if (waitingForSecond || dragFirst || current != null && point.equals(current.second())) {
+                    dragStart = current;
+                } else if (current == null && selection != null && selection.partial() != null) {
+                    dragStart = new Box(selection.partial(), point);
+                } else {
+                    dragStart = new Box(point, point);
+                    setBox(point, point);
+                    waitingForSecond = true;
+                    return;
+                }
+            }
+            if (dragStart != null) {
+                setBox(dragFirst ? point : dragStart.first(), dragFirst ? dragStart.second() : point);
+            }
+        }
+    }
+
+    void overhead() {
+        var box = frame();
+        if (box != null) {
+            var size = box.size();
+            var center = box.min().toVector3().add(size.toVector3().multiply(0.5));
+            camera.overhead(new Vec3(center.x(), box.max().y() + 1, center.z()),
+                    Math.max(12, Math.max(size.x(), size.z()) * 1.3));
+        } else if (focus != null) {
+            camera.overhead(focus, 20);
+        }
+        status = "俯视 · 滚轮缩放，中键平移，Home 复位";
+    }
+
+    void resetCamera() {
+        camera.reset();
+        status = "已回到玩家视角";
     }
 
     void select(Tool next) {
@@ -82,17 +223,118 @@ final class EditorState {
 
     void pick(BlockVector3 point) {
         if (!busy()) {
+            select(Tool.INSPECT);
+            error = null;
             draft = point;
             status = "已吸附方块格，确认后保留参考点";
         }
     }
 
+    void source(String id) {
+        if (!busy()) {
+            select(Tool.MATERIAL);
+            pickedSource = id;
+            status = "来源已设为 " + id;
+        }
+    }
+
+    void previewMaterial(Materials.Mode mode, String source, String target, String mask, boolean preserve) {
+        if (busy()) {
+            return;
+        }
+        invalidateEdit();
+        var expected = selection;
+        try {
+            var options = new Materials.Request(mode, source, target, mask, preserve);
+            preview(ctx -> Materials.preview(ctx, expected, options));
+        } catch (IllegalArgumentException invalid) {
+            error = invalid.getMessage();
+        }
+    }
+
+    void preview(WorldAccess.Task<Edits.Preview> prepare) {
+        if (busy()) {
+            return;
+        }
+        invalidateEdit();
+        status = "正在计算预览";
+        run(prepare, result -> {
+            preview = result;
+            status = result.name() + " · 匹配 " + result.matched() + " 格"
+                    + (result.changes() == 0 ? "，无变化" : "，预计修改 " + result.changes() + " 格")
+                    + " · " + elapsed() + " ms";
+        });
+    }
+
+    private long elapsed() {
+        return (System.nanoTime() - started) / 1_000_000;
+    }
+
+    void invalidateEdit() {
+        if (preview != null && !busy()) {
+            long id = preview.id();
+            preview = null;
+            world.submit(ctx -> {
+                ctx.edits().cancel(id);
+                return null;
+            }).exceptionally(failure -> {
+                LOGGER.debug("Discarding draft in a closed world", failure);
+                return null;
+            });
+            status = "预览已清除";
+        }
+    }
+
+    private void applied(Edits.Result result) {
+        recent.addFirst(result);
+        if (recent.size() > 50) {
+            recent.removeLast();
+        }
+        status = result.message() + " · " + elapsed() + " ms";
+        error = result.partial() ? result.message() : null;
+    }
+
+    void history(boolean redo) {
+        if (!busy() && !hasDraft()) {
+            stats = null;
+            status = redo ? "正在重做" : "正在撤销";
+            run(ctx -> ctx.edits().history(ctx, redo), this::applied);
+        }
+    }
+
+    boolean hasDraft() {
+        return draft != null || frameDraft != null || preview != null;
+    }
+
+    String draftLabel() {
+        if (preview != null) {
+            return preview.name() + " · " + preview.changes() + " 格";
+        }
+        return frameDraft != null ? "更新选框 · " + frameDraft.volume() + " 格" : "参考点 " + draft;
+    }
+
     boolean canConfirm() {
-        return !busy() && draft != null;
+        return !busy() && hasDraft() && error == null && (preview == null || preview.changes() > 0);
     }
 
     void confirm() {
-        if (canConfirm()) {
+        if (!canConfirm()) {
+            return;
+        }
+        if (preview != null) {
+            long id = preview.id();
+            status = "正在提交 " + preview.name();
+            preview = null;
+            stats = null;
+            run(ctx -> ctx.edits().confirm(ctx, id), this::applied);
+        } else if (frameDraft != null) {
+            var box = frameDraft;
+            run(ctx -> Selections.apply(ctx, box), snapshot -> {
+                sync(snapshot);
+                cancel();
+                status = "WorldEdit 选区已更新，未移动方块";
+            });
+        } else {
             anchor = draft;
             draft = null;
             status = "参考点已更新";
@@ -100,10 +342,15 @@ final class EditorState {
     }
 
     boolean cancel() {
-        if (busy() || draft == null) {
+        if (busy() || !hasDraft()) {
             return false;
         }
+        invalidateEdit();
+        error = null;
         draft = null;
+        frameDraft = null;
+        waitingForSecond = false;
+        dragStart = null;
         status = "已取消草稿";
         return true;
     }

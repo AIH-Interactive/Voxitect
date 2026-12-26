@@ -1,10 +1,12 @@
 package top.aihmc.voxitect.fabric;
 
 import com.sk89q.worldedit.fabric.FabricAdapter;
+import com.sk89q.worldedit.session.request.Request;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.server.IntegratedServer;
 import net.minecraft.server.level.ServerPlayer;
 import top.aihmc.voxitect.world.EditContext;
+import top.aihmc.voxitect.world.Edits;
 import top.aihmc.voxitect.world.WorldAccess;
 
 import java.util.UUID;
@@ -16,6 +18,7 @@ public final class IntegratedWorldAccess implements WorldAccess {
     private final IntegratedServer server;
     private final UUID playerId;
     private final String dimension;
+    private final Edits edits = new Edits();
 
     public IntegratedWorldAccess(Minecraft client) {
         this.client = client;
@@ -43,7 +46,7 @@ public final class IntegratedWorldAccess implements WorldAccess {
             return CompletableFuture.failedFuture(new IllegalStateException("当前世界已改变，请重新打开编辑器"));
         }
         CompletableFuture<T> result = new CompletableFuture<>();
-        server.execute(() -> {
+        server.execute(() -> Request.runWithRequest(() -> {
             if (result.isCancelled()) {
                 return;
             }
@@ -54,7 +57,11 @@ public final class IntegratedWorldAccess implements WorldAccess {
                     throw new IllegalStateException("玩家已离开原单人世界");
                 }
                 var actor = FabricAdapter.get().fromNativePlayer(player);
-                T value = task.run(new EditContext(actor, dimension));
+                var ctx = new EditContext(actor, dimension, edits);
+                Request.request().setWorld(ctx.world());
+                Request.request().setSession(com.sk89q.worldedit.WorldEdit.getInstance()
+                        .getSessionManager().getIfPresent(actor));
+                T value = task.run(ctx);
                 client.execute(() -> {
                     if (isCurrent()) {
                         result.complete(value);
@@ -65,7 +72,7 @@ public final class IntegratedWorldAccess implements WorldAccess {
             } catch (Exception error) {
                 client.execute(() -> result.completeExceptionally(error));
             }
-        });
+        }));
         return result;
     }
 }

@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-26 · 阶段Ⅱ F2–F3
+
+- 本地 main 已有 98e08d6、67da5f4。F3 改动为 common 的 Edits、Materials、EditContext、Selections、EditorState、Viewport 和 agy 面板，Fabric 请求作用域、原生客户端测试与限制单测。仅按阶段本地提交，保留 .codex/ 与 Axiom授权机制分析.md。具体哈希见 git log 和本地 docs/开发进程.md。
+- PASS　F2 的 12 项单测与 Vulkan 选区分析。已修复关闭游戏时屏幕清理已释放 ImGuiIO 引发的原生崩溃。F3 的 14 项单测与 OpenGL 单人世界，4 东向换材、6 西向不变、共享命令历史、遮罩、超限、拒绝过期确认、清空、部分写入回读与撤销，详见 build.log 及 build/clientTest/{selection/Vulkan,material/OpenGL}。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 下一步 F4。继续 F4–F12，双图形后端并经常查询 minecraft-dev。每阶段先公共逻辑，再按约定交给 agy 实现界面。按 docs/Voxitect开发计划书.md 中已确认的 F12 三项边界实施。
+
 ## COMPLETED · 2026-12-26 · 阶段Ⅱ F1
 
 - 已恢复。main 基线 144eecd，本次提交包含 EditorState、Viewport、VoxitectScreen、WorldPanel、PanelWidgets、ViewportTest、fabric/build.gradle 和 GraphicsCheck。按用户决定只做本地提交，保留未跟踪 .codex/ 与 Axiom授权机制分析.md。

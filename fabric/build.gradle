@@ -105,7 +105,12 @@ def checkMod = tasks.register('clientTestJar', Jar) {
         group = 'verification'
         description = "Run the packaged mod in a native ${backend} single-player world"
         mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
-        runDir = rootProject.layout.buildDirectory.dir("clientTest/workspace/${backend}")
+        def story = providers.gradleProperty('story').getOrElse('workspace')
+        if (!(story ==~ /[a-z]+/)) {
+            throw new GradleException('Use a lowercase test scenario name')
+        }
+        runDir = rootProject.layout.buildDirectory.dir("clientTest/${story}/${backend}")
+        jvmArgs.add("-Dvoxitect.test.story=${story}".toString())
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
         jvmArgs.addAll('-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
         programArgs.addAll('--graphicsBackend', backend.toUpperCase(Locale.ROOT), '--width', '1280', '--height', '720')

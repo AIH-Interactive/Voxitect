@@ -45,6 +45,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     private final List<TextureResources> textures = new ArrayList<>();
     private final Map<String, Long> icons = new HashMap<>();
     private long lastFrame;
+    private boolean closed;
 
     public ImGuiRenderer(Minecraft client) {
         this.client = client;
@@ -177,8 +178,19 @@ public final class ImGuiRenderer implements AutoCloseable {
         }
     }
 
+    void releaseInput() {
+        // Fabric can fire CLIENT_STOPPING before Minecraft disconnects and removes the screen.
+        if (!closed) {
+            io.clearEventsQueue();
+            io.clearInputKeys();
+            io.clearInputMouse();
+            io.addFocusEvent(false);
+        }
+    }
+
     @Override
     public void close() {
+        closed = true;
         textures.forEach(TextureResources::close);
         ImGui.destroyContext(context);
     }

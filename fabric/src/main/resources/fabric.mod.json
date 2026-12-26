@@ -8,6 +8,7 @@
   "contact": { "homepage": "https://github.com/aih-mc" },
   "license": "GPL-3.0-only",
   "environment": "client",
+  "mixins": ["voxitect.mixins.json"],
   "entrypoints": {
     "client": ["top.aihmc.voxitect.fabric.VoxitectClient"]
   },
