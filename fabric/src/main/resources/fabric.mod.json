@@ -1,0 +1,21 @@
+{
+  "schemaVersion": 1,
+  "id": "voxitect",
+  "version": "${version}",
+  "name": "Voxitect",
+  "description": "Visual WorldEdit tools for single-player Minecraft.",
+  "authors": ["AI Hobbyist MC"],
+  "contact": { "homepage": "https://github.com/aih-mc" },
+  "license": "GPL-3.0-only",
+  "environment": "client",
+  "entrypoints": {
+    "client": ["top.aihmc.voxitect.fabric.VoxitectClient"]
+  },
+  "depends": {
+    "minecraft": "26.4.1",
+    "java": ">=25",
+    "fabricloader": ">=0.20.1",
+    "fabric-api": "*",
+    "worldedit": ">=7.4.7-beta-01"
+  }
+}

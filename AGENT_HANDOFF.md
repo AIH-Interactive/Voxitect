@@ -1,5 +1,20 @@
 # Voxitect 交接记录
 
+## COMPLETED · 2026-12-26 · 阶段Ⅱ F1
+
+- 已恢复。main 基线 144eecd，本次提交包含 EditorState、Viewport、VoxitectScreen、WorldPanel、PanelWidgets、ViewportTest、fabric/build.gradle 和 GraphicsCheck。按用户决定只做本地提交，保留未跟踪 .codex/ 与 Axiom授权机制分析.md。
+- PASS　7 项单测、发布包检查、F1 实机 Vulkan 与 OpenGL，1280×720 和 1920×1080、GUI 2/3、右键转向、负数坐标、参考点、Esc 及选区保留。菜单高度重复由 agy 修复后已通过 OpenGL 截图确认。日志 build.log，截图 build/clientTest/workspace/{Vulkan,OpenGL}/。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 用户要求继续 F2 至 F12。下一步 F2 长方体选区与统计。详见本地 docs/开发进程.md 和 docs/Voxitect开发计划书.md，F12 三项用户决定已记录。
+
+## COMPLETED · 2026-12-26 · 阶段Ⅱ F0
+
+- 用户要求经常通过 minecraft-dev 核对 26.4.1，同时支持 Vulkan 和 OpenGL。已建 mojmap 索引。用户明确本阶段仅本地提交，功能整理后再推送。详细进度见本地 `docs/开发进程.md`，计划见 `docs/Voxitect开发计划书.md`。
+- 完成 Gradle Wrapper 与双模块构建，common 的 WorldEdit 查询、ImGui 原生 GUI 渲染、输入、agy 只读面板、语言与单测，fabric 的模组入口、内置服务器调度、打包检查及独立 clientTest。调整 .gitignore 忽略 common 测试日志。真实单人世界按 Y 打开，退出输入后 Esc 返回。
+- PASS　`:common:build :fabric:build :fabric:clientTestJar`，5 项单测，发布包资源及隔离检查。实际 `:fabric:checkVulkan`、`:fabric:checkOpenGL` 均在 RTX 5060 Laptop GPU 成功，确认原选区 24 格、输入焦点、中文、透明图标、缩放和游戏恢复。日志 `build.log`，实机截图 `build/clientTest/{Vulkan,OpenGL}/*.png`。产物 `fabric/build/libs/voxitect-0.1.0.jar`。
+- 仅验证 Windows x64 与本机微软雅黑。GUI 3 字形略软。系统输入法候选窗 MANUAL/PENDING。离线测试账号 Realms 鉴权报错不影响单机。测试完成日志去重只重新编译。生命周期测试 SKIPPED (Prohibited by user policy)。
+- Git　main，F0 之前为 fdfe448，本次随 F0 本地提交，不推送。提交哈希见 `git log -1` 和本地进度表。工作区保留用户未跟踪的 `.codex/`、`Axiom授权机制分析.md`。不改动 refs。
+- 下一步　F1 尚未开始。先按 P01/P06/P13 和计划核对编辑器输入优先级、视口命中与基础线框。公共逻辑和 Fabric 接入由 Codex 负责，界面交给 agy。显示名不可用时已验证 `gemini-4-neon-low` 可用。
+
 ## COMPLETED · Axiom 6.2.1 精细静态对照
 
 - 主文档第 5 节已记录按钮图标使用原创 SVG 自绘后转透明 PNG，核对 imgui-java 的 imageButton 入口。本阶段未制作图标资源。

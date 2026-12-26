@@ -1,0 +1,581 @@
+package top.aihmc.voxitect.client;
+
+import com.sk89q.worldedit.math.BlockVector3;
+import imgui.ImGui;
+import imgui.ImGuiViewport;
+import imgui.flag.ImGuiCol;
+import imgui.flag.ImGuiCond;
+import imgui.flag.ImGuiStyleVar;
+import imgui.flag.ImGuiWindowFlags;
+import imgui.type.ImInt;
+import java.util.Locale;
+import top.aihmc.voxitect.world.EditContext;
+
+final class WorldPanel {
+    private static final String TOOLBAR_ID = "##voxitect_toolbar";
+    private static final String RAIL_ID = "##voxitect_tool_rail";
+    private static final String INSPECTOR_ID = "属性检查器##voxitect_inspector";
+    private static final String CONFIRM_ID = "##voxitect_confirm_bar";
+    private static final String STATUS_ID = "##voxitect_status_bar";
+    private static final String HELP_ID = "快捷键一览##voxitect_help";
+
+    private static final int CHROME_FLAGS =
+            ImGuiWindowFlags.NoTitleBar
+                    | ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoMove
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings
+                    | ImGuiWindowFlags.NoScrollbar
+                    | ImGuiWindowFlags.NoScrollWithMouse;
+
+    private static final int INSPECTOR_FLAGS =
+            ImGuiWindowFlags.NoTitleBar
+                    | ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings;
+
+    private static final int CONFIRM_FLAGS =
+            ImGuiWindowFlags.NoTitleBar
+                    | ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoMove
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings
+                    | ImGuiWindowFlags.AlwaysAutoResize;
+
+    private static final int HELP_FLAGS =
+            ImGuiWindowFlags.NoResize
+                    | ImGuiWindowFlags.NoCollapse
+                    | ImGuiWindowFlags.NoSavedSettings
+                    | ImGuiWindowFlags.AlwaysAutoResize;
+
+    private static final float TOOLBAR_H = 40f;
+    private static final float RAIL_W = 48f;
+    private static final float STATUS_H = 26f;
+
+    private final PanelWidgets widgets = new PanelWidgets();
+    private final ImInt coordX = new ImInt(0);
+    private final ImInt coordY = new ImInt(64);
+    private final ImInt coordZ = new ImInt(0);
+
+    private boolean inspectorVisible = true;
+    private boolean compactInspector = false;
+    private boolean helpOpen = false;
+    private boolean layoutResetPending = true;
+    private float lastVpW = -1f;
+    private float lastVpH = -1f;
+    private boolean anyCoordActive = false;
+
+    WorldPanel() {}
+
+    void draw(EditorState editor, ImGuiRenderer renderer) {
+        ImGuiViewport vp = ImGui.getMainViewport();
+        float vpX = vp.getPosX();
+        float vpY = vp.getPosY();
+        float vpW = vp.getSizeX();
+        float vpH = vp.getSizeY();
+        if (vpW <= 0f || vpH <= 0f) {
+            return;
+        }
+
+        boolean compact = vpW < 960f || vpH < 540f;
+        if (vpW != lastVpW || vpH != lastVpH) {
+            lastVpW = vpW;
+            lastVpH = vpH;
+            layoutResetPending = true;
+        }
+
+        syncCoordinates(editor);
+
+        PanelWidgets.pushBaseTheme(compact);
+        try {
+            float menuH = drawMainMenuBar(editor);
+            float topY = vpY + menuH;
+            drawToolbar(editor, renderer, vpX, topY, vpW, compact);
+
+            float bodyY = topY + TOOLBAR_H;
+            float bodyH = Math.max(80f, vpH - menuH - TOOLBAR_H - STATUS_H);
+            drawToolRail(editor, renderer, vpX, bodyY, bodyH);
+
+            float rightW = computeInspectorWidth(vpW, compact);
+            if (inspectorVisible) {
+                drawInspector(editor, renderer, vpX + vpW - rightW, bodyY, rightW, bodyH, compact);
+            }
+
+            float centerLeft = vpX + RAIL_W;
+            float centerRight = vpX + vpW - (inspectorVisible ? rightW : 0f);
+            if (editor.draft != null) {
+                drawConfirmBar(editor, renderer, centerLeft, centerRight, vpY + vpH - STATUS_H - 8f, compact);
+            }
+
+            drawStatusBar(editor, vpX, vpY + vpH - STATUS_H, vpW, compact);
+
+            if (helpOpen) {
+                drawHelpWindow(vpX + vpW * 0.5f, vpY + vpH * 0.5f);
+            }
+            layoutResetPending = false;
+        } finally {
+            PanelWidgets.popBaseTheme();
+        }
+    }
+
+    private float computeInspectorWidth(float vpW, boolean compact) {
+        float preferred = compact ? 236f : (compactInspector || vpW <= 1366f ? 260f : 288f);
+        float maxAllowed = Math.max(200f, vpW - RAIL_W - 120f);
+        return Math.min(preferred, maxAllowed);
+    }
+
+    private void syncCoordinates(EditorState editor) {
+        if (anyCoordActive) {
+            return;
+        }
+        BlockVector3 source = editor.draft != null ? editor.draft : editor.anchor;
+        if (source != null) {
+            coordX.set(source.x());
+            coordY.set(source.y());
+            coordZ.set(source.z());
+        }
+    }
+
+    private float drawMainMenuBar(EditorState editor) {
+        float height = 26f;
+        boolean busy = editor.busy();
+        if (ImGui.beginMainMenuBar()) {
+            try {
+                height = ImGui.getWindowHeight();
+                if (ImGui.beginMenu("文件")) {
+                    try {
+                        if (ImGui.menuItem("刷新世界信息", "", false, !busy)) {
+                            editor.refresh();
+                        }
+                        ImGui.separator();
+                        if (ImGui.menuItem("返回游戏视口", "Esc", false, !busy)) {
+                            editor.exitRequested = true;
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+                if (ImGui.beginMenu("编辑")) {
+                    try {
+                        if (ImGui.menuItem("确认参考点", "Enter", false, editor.canConfirm())) {
+                            editor.confirm();
+                        }
+                        if (ImGui.menuItem("取消草稿", "Esc", false, !busy && editor.draft != null)) {
+                            editor.cancel();
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+                if (ImGui.beginMenu("选择")) {
+                    try {
+                        if (ImGui.menuItem("取悬停方块为草稿", "", false, !busy && editor.hover != null)) {
+                            editor.pick(editor.hover);
+                        }
+                        if (ImGui.menuItem("沿用当前参考点", "", false, !busy && editor.anchor != null)) {
+                            editor.pick(editor.anchor);
+                        }
+                        ImGui.separator();
+                        if (ImGui.menuItem("重置草稿至 (0, 64, 0)", "", false, !busy)) {
+                            editor.pick(BlockVector3.at(0, 64, 0));
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+                if (ImGui.beginMenu("视图")) {
+                    try {
+                        if (ImGui.menuItem("显示方块辅助线", "", editor.showGuides, true)) {
+                            editor.showGuides = !editor.showGuides;
+                        }
+                        ImGui.separator();
+                        if (ImGui.menuItem("紧凑检查器宽度", "", compactInspector, true)) {
+                            compactInspector = !compactInspector;
+                            layoutResetPending = true;
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+                if (ImGui.beginMenu("工具")) {
+                    try {
+                        for (EditorState.Tool tool : EditorState.Tool.values()) {
+                            if (ImGui.menuItem(tool.label, "", editor.tool == tool, !busy)) {
+                                editor.select(tool);
+                            }
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+                if (ImGui.beginMenu("窗口")) {
+                    try {
+                        if (ImGui.menuItem("右侧属性检查器", "", inspectorVisible, true)) {
+                            inspectorVisible = !inspectorVisible;
+                        }
+                        if (ImGui.menuItem("快捷键一览", "", helpOpen, true)) {
+                            helpOpen = !helpOpen;
+                        }
+                        ImGui.separator();
+                        if (ImGui.menuItem("重置默认布局", "", false, true)) {
+                            inspectorVisible = true;
+                            layoutResetPending = true;
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+                if (ImGui.beginMenu("帮助")) {
+                    try {
+                        if (ImGui.menuItem("快捷键一览", "", helpOpen, true)) {
+                            helpOpen = true;
+                        }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+            } finally {
+                ImGui.endMainMenuBar();
+            }
+        }
+        return height;
+    }
+
+    private void drawToolbar(EditorState editor, ImGuiRenderer renderer, float x, float y, float w, boolean compact) {
+        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
+        ImGui.setNextWindowSize(w, TOOLBAR_H, ImGuiCond.Always);
+        ImGui.pushStyleColor(ImGuiCol.WindowBg, PanelWidgets.COL_CHROME);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 8f, 4f);
+        try {
+            if (ImGui.begin(TOOLBAR_ID, CHROME_FLAGS)) {
+                boolean busy = editor.busy();
+                ImGui.alignTextToFramePadding();
+                PanelWidgets.textColored(PanelWidgets.COL_ACCENT_TEXT, "Voxitect");
+                if (!compact) {
+                    ImGui.sameLine(0f, 8f);
+                    PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "当前工具: " + editor.tool.label);
+                }
+
+                ImGui.sameLine(0f, compact ? 8f : 16f);
+                if (widgets.iconButton("##tb_refresh", renderer.icon("refresh"), false, !busy,
+                        busy ? "正在读取世界..." : "刷新世界与选区信息")) {
+                    editor.refresh();
+                }
+                ImGui.sameLine(0f, 4f);
+                if (widgets.iconButton("##tb_guides", renderer.icon("grid"), editor.showGuides, true,
+                        editor.showGuides ? "隐藏方块辅助线" : "显示方块辅助线")) {
+                    editor.showGuides = !editor.showGuides;
+                }
+                ImGui.sameLine(0f, 4f);
+                if (widgets.iconButton("##tb_inspector", renderer.icon("expand"), inspectorVisible, true,
+                        inspectorVisible ? "收起属性检查器" : "展开属性检查器")) {
+                    inspectorVisible = !inspectorVisible;
+                }
+                ImGui.sameLine(0f, 4f);
+                if (widgets.iconButton("##tb_help", renderer.icon("info"), helpOpen, true, "快捷键一览")) {
+                    helpOpen = !helpOpen;
+                }
+
+                float exitX = Math.max(ImGui.getCursorPosX() + 8f, w - 40f);
+                ImGui.sameLine(exitX);
+                if (widgets.iconButton("##tb_exit", renderer.icon("cancel"), false, !busy, "返回游戏视口 (Esc)")) {
+                    editor.exitRequested = true;
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar(2);
+            ImGui.popStyleColor();
+        }
+    }
+
+    private void drawToolRail(EditorState editor, ImGuiRenderer renderer, float x, float y, float h) {
+        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
+        ImGui.setNextWindowSize(RAIL_W, h, ImGuiCond.Always);
+        ImGui.pushStyleColor(ImGuiCol.WindowBg, PanelWidgets.COL_CHROME);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 8f, 8f);
+        try {
+            if (ImGui.begin(RAIL_ID, CHROME_FLAGS)) {
+                boolean busy = editor.busy();
+                for (EditorState.Tool tool : EditorState.Tool.values()) {
+                    String tip = tool == EditorState.Tool.INSPECT
+                            ? "取点: 左键点击或拖动吸附方块格"
+                            : "查看: 左键或右键拖动旋转视角";
+                    if (widgets.iconButton("##tool_" + tool.name(), renderer.icon(tool.icon),
+                            editor.tool == tool, !busy, tip)) {
+                        editor.select(tool);
+                    }
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar(2);
+            ImGui.popStyleColor();
+        }
+    }
+
+    private void drawInspector(
+            EditorState editor, ImGuiRenderer renderer, float x, float y, float w, float h, boolean compact) {
+        int posCond = layoutResetPending ? ImGuiCond.Always : ImGuiCond.FirstUseEver;
+        ImGui.setNextWindowPos(x, y, posCond);
+        ImGui.setNextWindowSize(w, h, ImGuiCond.Always);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, compact ? 8f : 12f, compact ? 8f : 10f);
+        try {
+            if (ImGui.begin(INSPECTOR_ID, INSPECTOR_FLAGS)) {
+                drawInspectorHeader();
+                ImGui.separator();
+                drawWorldSection(editor, renderer);
+                ImGui.separator();
+                drawCoordinateSection(editor);
+                ImGui.separator();
+                drawOptionsSection(editor);
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar();
+        }
+    }
+
+    private void drawInspectorHeader() {
+        float startX = ImGui.getCursorPosX();
+        float availW = ImGui.getContentRegionAvailX();
+        ImGui.alignTextToFramePadding();
+        PanelWidgets.textColored(PanelWidgets.COL_TEXT_PRIMARY, "属性检查器");
+        float btnW = 48f;
+        ImGui.sameLine(startX + Math.max(0f, availW - btnW));
+        if (ImGui.button("收起##hide_insp", btnW, 0f)) {
+            inspectorVisible = false;
+        }
+    }
+
+    private void drawWorldSection(EditorState editor, ImGuiRenderer renderer) {
+        PanelWidgets.sectionHeader("世界与会话");
+        String backend = renderer.backend();
+        PanelWidgets.keyValueRow("渲染后端", PanelWidgets.isBlank(backend) ? "未知" : backend.trim(),
+                PanelWidgets.COL_ACCENT_TEXT);
+
+        if (!PanelWidgets.isBlank(editor.error)) {
+            PanelWidgets.textColored(PanelWidgets.COL_DANGER, "读取失败");
+            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_SECONDARY, editor.error.trim());
+            return;
+        }
+        EditContext.Info info = editor.info;
+        if (info == null) {
+            PanelWidgets.textColored(PanelWidgets.COL_WARNING, "正在读取世界与选区...");
+            return;
+        }
+        String dim = PanelWidgets.isBlank(info.dimension()) ? "未知维度" : info.dimension().trim();
+        PanelWidgets.keyValueRow("当前维度", dim, PanelWidgets.COL_TEXT_PRIMARY);
+        PanelWidgets.keyValueRow("WorldEdit", info.hasSession() ? "已连接" : "暂无会话",
+                info.hasSession() ? PanelWidgets.COL_SUCCESS : PanelWidgets.COL_WARNING);
+
+        long volume = info.selectedVolume();
+        if (volume > 0L) {
+            PanelWidgets.keyValueRow("当前选区", String.format(Locale.ROOT, "%,d 方块", volume),
+                    PanelWidgets.COL_SELECTION);
+        } else {
+            PanelWidgets.keyValueRow("当前选区", "无选区", PanelWidgets.COL_TEXT_MUTED);
+        }
+    }
+
+    private void drawCoordinateSection(EditorState editor) {
+        PanelWidgets.sectionHeader("参考点与草稿");
+        PanelWidgets.keyValueRow("悬停方块", PanelWidgets.formatPoint(editor.hover),
+                editor.hover != null ? PanelWidgets.COL_TEXT_PRIMARY : PanelWidgets.COL_TEXT_MUTED);
+        PanelWidgets.keyValueRow("当前参考点",
+                editor.anchor != null ? PanelWidgets.formatPoint(editor.anchor) : "未设定",
+                editor.anchor != null ? PanelWidgets.COL_WARNING : PanelWidgets.COL_TEXT_MUTED);
+
+        PanelWidgets.textColored(PanelWidgets.COL_TEXT_MUTED, "草稿坐标 (仅本地，不写入世界)");
+        boolean busy = editor.busy();
+        boolean edited = false;
+        boolean activeNow = false;
+
+        if (busy) {
+            ImGui.beginDisabled(true);
+        }
+        ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
+        try {
+            float availW = ImGui.getContentRegionAvailX();
+            float labelW = 20f;
+            float inputW = Math.max(60f, availW - labelW - 4f);
+
+            ImGui.alignTextToFramePadding();
+            PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "X");
+            ImGui.sameLine(0f, 4f);
+            ImGui.setNextItemWidth(inputW);
+            edited |= ImGui.inputInt("##coord_x", coordX, 0, 0);
+            activeNow |= ImGui.isItemActive();
+
+            ImGui.alignTextToFramePadding();
+            PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "Y");
+            ImGui.sameLine(0f, 4f);
+            ImGui.setNextItemWidth(inputW);
+            edited |= ImGui.inputInt("##coord_y", coordY, 0, 0);
+            activeNow |= ImGui.isItemActive();
+
+            ImGui.alignTextToFramePadding();
+            PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "Z");
+            ImGui.sameLine(0f, 4f);
+            ImGui.setNextItemWidth(inputW);
+            edited |= ImGui.inputInt("##coord_z", coordZ, 0, 0);
+            activeNow |= ImGui.isItemActive();
+        } finally {
+            ImGui.popStyleVar();
+            if (busy) {
+                ImGui.endDisabled();
+            }
+        }
+        anyCoordActive = activeNow;
+        if (edited && !busy) {
+            editor.pick(BlockVector3.at(coordX.get(), coordY.get(), coordZ.get()));
+        }
+
+        float availW = ImGui.getContentRegionAvailX();
+        float halfW = Math.max(60f, (availW - 8f) * 0.5f);
+        boolean canConfirm = editor.canConfirm();
+        if (!canConfirm) {
+            ImGui.beginDisabled(true);
+        }
+        ImGui.pushStyleColor(ImGuiCol.Button, PanelWidgets.COL_ACCENT);
+        try {
+            if (ImGui.button("确认##insp_confirm", halfW, 0f)) {
+                editor.confirm();
+            }
+        } finally {
+            ImGui.popStyleColor();
+            if (!canConfirm) {
+                ImGui.endDisabled();
+            }
+        }
+
+        ImGui.sameLine(0f, 8f);
+        boolean canCancel = !busy && editor.draft != null;
+        if (!canCancel) {
+            ImGui.beginDisabled(true);
+        }
+        try {
+            if (ImGui.button("取消##insp_cancel", halfW, 0f)) {
+                editor.cancel();
+            }
+        } finally {
+            if (!canCancel) {
+                ImGui.endDisabled();
+            }
+        }
+    }
+
+    private void drawOptionsSection(EditorState editor) {
+        PanelWidgets.sectionHeader("视图与操作");
+        if (ImGui.checkbox("显示方块辅助线##opt_guides", editor.showGuides)) {
+            editor.showGuides = !editor.showGuides;
+        }
+        float availW = ImGui.getContentRegionAvailX();
+        float halfW = Math.max(60f, (availW - 8f) * 0.5f);
+        boolean busy = editor.busy();
+        if (busy) {
+            ImGui.beginDisabled(true);
+        }
+        try {
+            if (ImGui.button("刷新##opt_refresh", halfW, 0f)) {
+                editor.refresh();
+            }
+        } finally {
+            if (busy) {
+                ImGui.endDisabled();
+            }
+        }
+        ImGui.sameLine(0f, 8f);
+        if (ImGui.button("快捷键##opt_help", halfW, 0f)) {
+            helpOpen = !helpOpen;
+        }
+    }
+
+    private void drawConfirmBar(
+            EditorState editor, ImGuiRenderer renderer, float left, float right, float bottomY, boolean compact) {
+        float centerX = (left + right) * 0.5f;
+        ImGui.setNextWindowPos(centerX, bottomY, ImGuiCond.Always, 0.5f, 1.0f);
+        ImGui.pushStyleColor(ImGuiCol.WindowBg, PanelWidgets.COL_CHROME);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 10f, 6f);
+        try {
+            if (ImGui.begin(CONFIRM_ID, CONFIRM_FLAGS)) {
+                ImGui.alignTextToFramePadding();
+                String label = compact
+                        ? "草稿 " + PanelWidgets.formatPoint(editor.draft)
+                        : "草稿参考点: " + PanelWidgets.formatPoint(editor.draft) + " · 仅本地草稿";
+                PanelWidgets.textColored(PanelWidgets.COL_SELECTION, label);
+
+                ImGui.sameLine(0f, 10f);
+                if (widgets.iconButton("##cfm_ok", renderer.icon("confirm"), true, editor.canConfirm(),
+                        "确认参考点 (Enter)")) {
+                    editor.confirm();
+                }
+                ImGui.sameLine(0f, 4f);
+                if (widgets.iconButton("##cfm_cancel", renderer.icon("cancel"), false,
+                        !editor.busy() && editor.draft != null, "取消草稿 (Esc)")) {
+                    editor.cancel();
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar();
+            ImGui.popStyleColor();
+        }
+    }
+
+    private void drawStatusBar(EditorState editor, float x, float y, float w, boolean compact) {
+        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
+        ImGui.setNextWindowSize(w, STATUS_H, ImGuiCond.Always);
+        ImGui.pushStyleColor(ImGuiCol.WindowBg, PanelWidgets.COL_MENU_BAR);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 10f, 3f);
+        try {
+            if (ImGui.begin(STATUS_ID, CHROME_FLAGS)) {
+                if (editor.busy()) {
+                    PanelWidgets.textColored(PanelWidgets.COL_WARNING, "处理中...");
+                } else if (!PanelWidgets.isBlank(editor.error)) {
+                    PanelWidgets.textColored(PanelWidgets.COL_DANGER, "错误: " + editor.error.trim());
+                } else {
+                    String status = PanelWidgets.isBlank(editor.status) ? "就绪" : editor.status.trim();
+                    PanelWidgets.textColored(PanelWidgets.COL_TEXT_PRIMARY, status);
+                }
+
+                String hint = compact
+                        ? "右键转向 · 左键取点 · Esc 返回"
+                        : "右键拖动转向 · 左键取点/拖动 · Enter 确认 · Esc 取消/退出";
+                float hintW = ImGui.calcTextSizeX(hint);
+                float rightX = w - hintW - 12f;
+                if (rightX > ImGui.getCursorPosX() + 16f) {
+                    ImGui.sameLine(rightX);
+                    PanelWidgets.textColored(PanelWidgets.COL_TEXT_MUTED, hint);
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar(2);
+            ImGui.popStyleColor();
+        }
+    }
+
+    private void drawHelpWindow(float centerX, float centerY) {
+        ImGui.setNextWindowPos(centerX, centerY, ImGuiCond.FirstUseEver, 0.5f, 0.5f);
+        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 14f, 10f);
+        try {
+            if (ImGui.begin(HELP_ID, HELP_FLAGS)) {
+                PanelWidgets.keyValueRow("左键点击/拖动", "取点吸附 / 查看转向", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("右键拖动", "旋转游戏视角", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("Enter", "确认草稿为参考点", PanelWidgets.COL_TEXT_PRIMARY);
+                PanelWidgets.keyValueRow("Esc", "取消草稿或返回游戏", PanelWidgets.COL_TEXT_PRIMARY);
+                ImGui.separator();
+                if (ImGui.button("关闭##close_help", 80f, 0f)) {
+                    helpOpen = false;
+                }
+            }
+        } finally {
+            ImGui.end();
+            ImGui.popStyleVar();
+        }
+    }
+}

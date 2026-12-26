@@ -23,6 +23,7 @@ replay_pid*.log
 /runClient/
 /runServer/
 /logs/
+/common/logs/
 /crash-reports/
 /build.log
 

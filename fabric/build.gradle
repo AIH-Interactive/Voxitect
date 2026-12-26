@@ -1,0 +1,124 @@
+import groovy.json.JsonSlurper
+import net.fabricmc.loom.task.prod.ClientProductionRunTask
+
+import java.util.zip.ZipFile
+
+base.archivesName = 'voxitect'
+evaluationDependsOn(':common')
+
+dependencies {
+    implementation project(':common')
+    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    include("io.github.spair:imgui-java-binding:${imgui_version}") { transitive = false }
+    implementation(include("io.github.spair:imgui-java-natives-windows:${imgui_version}")) {
+        transitive = false
+    }
+}
+
+loom {
+    mods {
+        voxitect {
+            sourceSet sourceSets.main
+            sourceSet project(':common').sourceSets.main
+        }
+    }
+    runs {
+        client { runDir = '../run' }
+    }
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('fabric.mod.json') { expand(version: project.version) }
+}
+
+jar {
+    from project(':common').sourceSets.main.output
+    from rootProject.file('LICENSE')
+}
+
+def verifyPackage = tasks.register('verifyPackage') {
+    group = 'verification'
+    def archive = tasks.jar.archiveFile
+    def resources = project(':common').file('src/main/resources')
+    def commonJava = project(':common').fileTree('src/main/java') { include '**/*.java' }
+    inputs.file(archive)
+    inputs.dir(resources)
+    inputs.files(commonJava)
+    doLast {
+        commonJava.each { source ->
+            assert !(source.getText('UTF-8') =~ /net\.fabricmc\.|com\.sk89q\.worldedit\.fabric\./) : source
+        }
+        new ZipFile(archive.get().asFile).withCloseable { zip ->
+            def metadata = new JsonSlurper().parse(zip.getInputStream(zip.getEntry('fabric.mod.json')))
+            assert metadata.environment == 'client'
+            assert metadata.entrypoints.keySet() == ['client'] as Set
+            metadata.entrypoints.client.each { name ->
+                assert zip.getEntry(name.replace('.', '/') + '.class') != null
+            }
+            def names = zip.entries()*.name
+            assert !names.any { it =~ /(?i)axiom|^refs\/|\/voxitect\/check\/|^org\/lwjgl\// }
+            def bundled = metadata.jars*.file
+            assert bundled.size() == 2 && bundled.every { zip.getEntry(it) != null }
+            assert bundled.any { it.startsWith('META-INF/jars/imgui-java-binding-') }
+            assert bundled.any { it.startsWith('META-INF/jars/imgui-java-natives-windows-') }
+            resources.eachFileRecurse(groovy.io.FileType.FILES) { file ->
+                def path = resources.toPath().relativize(file.toPath()).toString().replace(File.separator, '/')
+                assert zip.getEntry(path) != null : path
+                assert zip.getInputStream(zip.getEntry(path)).bytes == file.bytes : path
+            }
+            logger.lifecycle("Verified client entrypoint, module isolation, native dependencies and {} packaged icons",
+                    names.count { it.startsWith('assets/voxitect/textures/gui/icons/') && it.endsWith('.png') })
+        }
+    }
+}
+
+check.dependsOn verifyPackage
+
+// The functional check is a separate mod. Never package its world fixture in Voxitect.
+sourceSets {
+    clientTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+
+configurations {
+    clientTestMods {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    clientTestMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    clientTestMods "maven.modrinth:worldedit:${worldedit_version}"
+}
+
+def checkMod = tasks.register('clientTestJar', Jar) {
+    archiveClassifier = 'client-test'
+    destinationDirectory = layout.buildDirectory.dir('clientTest')
+    from sourceSets.clientTest.output
+}
+
+['OpenGL', 'Vulkan'].each { backend ->
+    tasks.register("check${backend}", ClientProductionRunTask) {
+        group = 'verification'
+        description = "Run the packaged mod in a native ${backend} single-player world"
+        mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
+        runDir = rootProject.layout.buildDirectory.dir("clientTest/workspace/${backend}")
+        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+        jvmArgs.addAll('-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
+        programArgs.addAll('--graphicsBackend', backend.toUpperCase(Locale.ROOT), '--width', '1280', '--height', '720')
+        doFirst {
+            def options = runDir.file('options.txt').get().asFile
+            options.parentFile.mkdirs()
+            options.setText('''onboardAccessibility:false
+pauseOnLostFocus:false
+tutorialStep:none
+renderDistance:5
+simulationDistance:5
+guiScale:2
+''', 'UTF-8')
+        }
+    }
+}

@@ -1,0 +1,163 @@
+package top.aihmc.voxitect.client;
+
+import imgui.ImGui;
+import imgui.ImGuiIO;
+import imgui.flag.ImGuiPopupFlags;
+import imgui.flag.ImGuiKey;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.CharacterEvent;
+import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
+import net.minecraft.network.chat.Component;
+import top.aihmc.voxitect.world.WorldAccess;
+
+public final class VoxitectScreen extends Screen {
+    private final ImGuiRenderer renderer;
+    private final ImGuiIO io;
+    private final WorldAccess world;
+    private final WorldPanel panel = new WorldPanel();
+    private final EditorState editor;
+    private final Viewport viewport = new Viewport();
+    private boolean textInput;
+    private boolean focused;
+    private boolean popup;
+
+    public VoxitectScreen(ImGuiRenderer renderer, WorldAccess world) {
+        super(Component.literal("Voxitect"));
+        this.renderer = renderer;
+        this.io = renderer.io();
+        this.world = world;
+        this.editor = new EditorState(world);
+    }
+
+    @Override
+    public void added() {
+        editor.refresh();
+    }
+
+    @Override
+    public void tick() {
+        if (!world.isCurrent() || editor.exitRequested && !editor.busy()) {
+            onClose();
+        }
+    }
+
+    @Override
+    public boolean isPauseScreen() {
+        return false;
+    }
+
+    @Override
+    public void extractBackground(GuiGraphicsExtractor graphics) {
+        // Keep the world visible without the menu blur.
+    }
+
+    private int scale() {
+        // Two design pixels per game GUI unit, except at native 1:1 scale.
+        return Math.min(2, minecraft.getWindow().getGuiScale());
+    }
+
+    @Override
+    public void extractRenderState(GuiGraphicsExtractor graphics) {
+        if (focused != minecraft.isWindowActive()) {
+            focused = minecraft.isWindowActive();
+            io.addFocusEvent(focused);
+        }
+        renderer.frame(width, height, scale(), () -> {
+            panel.draw(editor, renderer);
+            popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
+            viewport.frame(minecraft, editor, io);
+        });
+        boolean wantsText = focused && io.getWantTextInput();
+        if (textInput != wantsText) {
+            textInput = wantsText;
+            minecraft.onTextInputFocusChange(this, textInput);
+        }
+    }
+
+    @Override
+    public boolean isInputCaptured() {
+        return textInput;
+    }
+
+    @Override
+    public void mouseMoved(double x, double y) {
+        io.addMousePosEvent((float) x * scale(), (float) y * scale());
+    }
+
+    private boolean mouseButton(MouseButtonEvent event, boolean down) {
+        mouseMoved(event.x(), event.y());
+        ImGuiInput.modifiers(io, event);
+        int button = ImGuiInput.button(event.button());
+        if (button >= 0) {
+            io.addMouseButtonEvent(button, down);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        return mouseButton(event, true);
+    }
+
+    @Override
+    public boolean mouseReleased(MouseButtonEvent event) {
+        return mouseButton(event, false);
+    }
+
+    @Override
+    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+        mouseMoved(x, y);
+        io.addMouseWheelEvent((float) dx, (float) dy);
+        return true;
+    }
+
+    private boolean key(KeyEvent event, boolean down) {
+        ImGuiInput.modifiers(io, event);
+        int key = ImGuiInput.key(event.key());
+        if (key != ImGuiKey.None && !event.repeat()) {
+            io.addKeyEvent(key, down);
+        }
+        return true;
+    }
+
+    @Override
+    public boolean keyPressed(KeyEvent event) {
+        if (!textInput && !popup && !event.repeat()) {
+            if (event.isEscape()) {
+                if (!editor.busy() && !editor.cancel()) {
+                    onClose();
+                }
+                return true;
+            }
+            if (event.isConfirmation()) {
+                editor.confirm();
+                return true;
+            }
+        }
+        return key(event, true);
+    }
+
+    @Override
+    public boolean keyReleased(KeyEvent event) {
+        return key(event, false);
+    }
+
+    @Override
+    public boolean charTyped(CharacterEvent event) {
+        if (textInput && event.isAllowedChatCharacter()) {
+            io.addInputCharacter(event.codepoint());
+        }
+        return true;
+    }
+
+    @Override
+    public void removed() {
+        editor.close();
+        io.clearEventsQueue();
+        io.clearInputKeys();
+        io.clearInputMouse();
+        io.addFocusEvent(false);
+    }
+}

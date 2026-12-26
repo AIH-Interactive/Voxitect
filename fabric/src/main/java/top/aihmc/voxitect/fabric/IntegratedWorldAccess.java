@@ -1,0 +1,71 @@
+package top.aihmc.voxitect.fabric;
+
+import com.sk89q.worldedit.fabric.FabricAdapter;
+import net.minecraft.client.Minecraft;
+import net.minecraft.client.server.IntegratedServer;
+import net.minecraft.server.level.ServerPlayer;
+import top.aihmc.voxitect.world.EditContext;
+import top.aihmc.voxitect.world.WorldAccess;
+
+import java.util.UUID;
+import java.util.concurrent.CompletableFuture;
+
+/** Created on the game thread for a single open editor, bound to that player and dimension. */
+public final class IntegratedWorldAccess implements WorldAccess {
+    private final Minecraft client;
+    private final IntegratedServer server;
+    private final UUID playerId;
+    private final String dimension;
+
+    public IntegratedWorldAccess(Minecraft client) {
+        this.client = client;
+        this.server = client.getSingleplayerServer();
+        if (server == null || client.player == null || !client.hasSingleplayerServer() || server.isPublished()) {
+            throw new IllegalStateException("Voxitect 仅支持未开放联机的单人世界");
+        }
+        playerId = client.player.getUUID();
+        dimension = client.player.level().dimension().identifier().toString();
+    }
+
+    @Override
+    public boolean isCurrent() {
+        return client.hasSingleplayerServer() && client.getSingleplayerServer() == server && !server.isPublished()
+                && client.player != null && client.player.getUUID().equals(playerId)
+                && client.player.level().dimension().identifier().toString().equals(dimension);
+    }
+
+    @Override
+    public <T> CompletableFuture<T> submit(Task<T> task) {
+        if (!client.isSameThread()) {
+            throw new IllegalStateException("请在客户端线程提交编辑请求");
+        }
+        if (!isCurrent()) {
+            return CompletableFuture.failedFuture(new IllegalStateException("当前世界已改变，请重新打开编辑器"));
+        }
+        CompletableFuture<T> result = new CompletableFuture<>();
+        server.execute(() -> {
+            if (result.isCancelled()) {
+                return;
+            }
+            try {
+                ServerPlayer player = server.getPlayerList().getPlayer(playerId);
+                if (server.isPublished() || player == null
+                        || !dimension.equals(player.level().dimension().identifier().toString())) {
+                    throw new IllegalStateException("玩家已离开原单人世界");
+                }
+                var actor = FabricAdapter.get().fromNativePlayer(player);
+                T value = task.run(new EditContext(actor, dimension));
+                client.execute(() -> {
+                    if (isCurrent()) {
+                        result.complete(value);
+                    } else {
+                        result.completeExceptionally(new IllegalStateException("当前世界已改变，请重新打开编辑器"));
+                    }
+                });
+            } catch (Exception error) {
+                client.execute(() -> result.completeExceptionally(error));
+            }
+        });
+        return result;
+    }
+}
