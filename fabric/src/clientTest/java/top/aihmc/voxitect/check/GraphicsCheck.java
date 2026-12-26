@@ -11,6 +11,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -26,6 +27,8 @@ import top.aihmc.voxitect.client.AdvancedProbe;
 import top.aihmc.voxitect.client.DeselectProbe;
 import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
+import top.aihmc.voxitect.client.RemoteProbe;
+import top.aihmc.voxitect.client.RemoteScreen;
 import top.aihmc.voxitect.client.RoadProbe;
 import top.aihmc.voxitect.client.ScatterProbe;
 import top.aihmc.voxitect.client.VoxitectScreen;
@@ -76,7 +79,7 @@ public final class GraphicsCheck implements ClientModInitializer {
         NOTE_REMOVE, NOTE_PATH, SAVE_TOOL, RELOAD_TOOL, RELOADED_TOOL, EXPR_CONFIRM,
         EXPR_APPLIED, HISTORY_TAB, HISTORY_MARK, HISTORY_MOVE, SEEK, SOUGHT,
         HISTORY_REDO, HISTORY_REDONE, INVERT, INVERTED, WATER_POINT, WATER_READY,
-        WATER_CANCEL
+        WATER_CANCEL, LAN_ACCESS, LAN_EDIT
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -85,6 +88,7 @@ public final class GraphicsCheck implements ClientModInitializer {
     private long deadline;
     private int waitTicks;
     private IntegratedWorldAccess world;
+    private RemoteProbe lan;
     private CompletableFuture<?> operation = CompletableFuture.completedFuture(null);
     private int serverTick;
     private float yaw;
@@ -160,6 +164,17 @@ public final class GraphicsCheck implements ClientModInitializer {
                                     BlockVector3.at(-42, 64, -18), BlockVector3.at(-40, 65, -15));
                             context.session().setRegionSelector(context.world(), selector);
                         }
+                        case "lanhost" -> {
+                            var foot = context.actor().getBlockIn().toVector().toBlockPoint();
+                            try (var edit = context.open()) {
+                                for (int x = -5; x <= 4; x++) {
+                                    for (int z = -3; z <= 3; z++) {
+                                        edit.setBlock(foot.add(x, -1, z),
+                                                com.sk89q.worldedit.world.block.BlockTypes.STONE.getDefaultState());
+                                    }
+                                }
+                            }
+                        }
                         case "camera" -> {
                             var foot = context.actor().getBlockIn().toVector().toBlockPoint();
                             var a = foot.add(2, -1, -4);
@@ -230,7 +245,12 @@ public final class GraphicsCheck implements ClientModInitializer {
             case PANEL -> {
                 require(client.gui.screen() instanceof VoxitectScreen, "Editor not active");
                 require(handsHidden(client), "Hands active inside editor");
-                if (STORY.equals("hotbar")) {
+                if (STORY.equals("lanhost")) {
+                    var server = client.getSingleplayerServer();
+                    require(world.isCurrent() && !server.isPublished(), "Expected a private world");
+                    require(server.publishServer(MinecraftServer.MultiplayerScope.LAN, true, 0), "LAN publish failed");
+                    step = Step.LAN_ACCESS;
+                } else if (STORY.equals("hotbar")) {
                     checkItems(client);
                     operation = screenshot(client, "editing");
                     key(client, InputConstants.KEY_B, 'b');
@@ -270,6 +290,22 @@ public final class GraphicsCheck implements ClientModInitializer {
                     };
                 }
                 waitTicks = 8;
+            }
+            case LAN_ACCESS -> {
+                require(client.gui.screen() == null && !world.isCurrent(), "Singleplayer editor survived publication");
+                require(world.submit(context -> true).isCompletedExceptionally(), "Stale local access was accepted");
+                require(client.isMultiplayerServer() && client.hasSingleplayerServer(), "Expected a LAN host");
+                lan = new RemoteProbe();
+                key(client, InputConstants.KEY_Y, 'y');
+                step = Step.LAN_EDIT;
+                waitTicks = 24;
+            }
+            case LAN_EDIT -> {
+                require(client.gui.screen() instanceof RemoteScreen, "Host did not authenticate with Fabric");
+                if (lan.tick(client, (RemoteScreen) client.gui.screen())) {
+                    System.out.println("LAN_HOST PASS local=invalid remote=Fabric gizmo=1 changes=63 undo=63 redo=63");
+                    step = Step.FINISH;
+                }
             }
             case BUILD -> {
                 key(client, InputConstants.KEY_B, 'b');

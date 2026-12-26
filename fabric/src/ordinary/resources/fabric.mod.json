@@ -1,0 +1,8 @@
+{
+  "schemaVersion": 1,
+  "id": "ordinary_join_check",
+  "version": "1.0.0",
+  "name": "Ordinary client join check",
+  "environment": "client",
+  "entrypoints": { "client": ["top.aihmc.voxitect.check.OrdinaryCheck"] }
+}

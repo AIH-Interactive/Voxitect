@@ -6,6 +6,8 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
+import top.aihmc.voxitect.client.PairProbe;
+import top.aihmc.voxitect.client.ProxyProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
 import top.aihmc.voxitect.client.RemoteScreen;
 
@@ -32,8 +34,23 @@ final class RemoteCheck {
     private void tick(Minecraft client) {
         if (done || !client.isRunning()) return;
         if (System.nanoTime() > deadline) throw new AssertionError("Remote login timed out");
-        if (client.player == null || !client.player.onGround() || waitTicks-- > 0) return;
+        if (client.player == null || waitTicks-- > 0) return;
+        if (requested && !saved && probe instanceof PairProbe pair && client.gui.screen() == null) {
+            if (pair.reopen()) requested = false;
+            else if (pair.changedWorld(client)) saved = true;
+        }
+        if (requested && !saved && probe instanceof ProxyProbe proxy && client.gui.screen() == null
+                && proxy.reopen(client)) {
+            requested = false;
+        }
+        if (!saved && !client.player.onGround()) return;
         if (requested) {
+            if (story.equals("bridgematrix") && client.gui.screen() == null && !saved) {
+                System.out.println("BRIDGE_CLIENT refused: no editor opened");
+                done = true;
+                client.stop();
+                return;
+            }
             if (saved) {
                 System.out.println("REMOTE_UI PASS " + story);
                 done = true;
@@ -69,7 +86,7 @@ final class RemoteCheck {
             client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
             client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
             requested = true;
-            waitTicks = 250;
+            waitTicks = probe instanceof PairProbe || probe instanceof ProxyProbe ? 35 : 250;
             return;
         }
         done = true;

@@ -1,4 +1,5 @@
-"""Run one real client against an isolated Fabric dedicated server on Windows."""
+"""Run a native game scenario against an isolated Fabric dedicated server on Windows."""
+from concurrent.futures import ThreadPoolExecutor
 import gzip
 import json
 import os
@@ -13,7 +14,54 @@ import sys
 import tempfile
 import threading
 
-from bridge_check import CACHE, LAB, PLAYER, PLAYER_ID, ROOT
+from bridge_check import CACHE, LAB, PLAYER, PLAYER_ID, ROOT, offline_id
+
+
+def paired_clients(directory, port):
+    sync = directory / "pair-sync"
+    sync.mkdir()
+    env = dict(os.environ, VOXITECT_PAIR_SYNC=str(sync))
+    env["JAVA_TOOL_OPTIONS"] = "-Dfile.encoding=UTF-8 -Dmax.bg.threads=2 -XX:ActiveProcessorCount=3"
+
+    def play(story, backend, expected):
+        # Both clients use the same prebuilt jars and separate game and Gradle work directories.
+        command = [str(ROOT / "gradlew.bat"), ":fabric:check" + backend, "-PnativeDir=native/build/platforms",
+                   "-Pstory=" + story, f"-PserverPort={port}", "--console=plain", "--max-workers=1",
+                   "-x", ":fabric:jar", "-x", ":fabric:clientTestJar"]
+        if story == "pairtwo":
+            command.extend(["--project-cache-dir", str(directory / "guest-gradle")])
+        passed = False
+        joined = False
+        with (directory / (story + ".log")).open("w", encoding="utf-8") as log:
+            with subprocess.Popen(command, cwd=ROOT, env=env, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                  text=True, encoding="utf-8", errors="replace") as client:
+                for line in client.stdout:
+                    print("[" + story + "]", line.rstrip(), flush=True)
+                    log.write(line)
+                    log.flush()
+                    if "PAIR_JOIN " + expected in line and "peers=2" in line:
+                        joined = True
+                    if "REMOTE_UI PASS " + story in line:
+                        passed = True
+                return client.wait(), joined, passed
+
+    with ThreadPoolExecutor(max_workers=2) as group:
+        owner = group.submit(play, "pairone", "OpenGL", "VoxitectCheck")
+        guest = group.submit(play, "pairtwo", "Vulkan", "VoxitectGuest")
+        results = owner.result(), guest.result()
+    if results != ((0, True, True), (0, True, True)):
+        raise RuntimeError(f"Paired client acceptance failed: {results}")
+    print("PAIR_CLIENTS PASS simultaneous distinct players OpenGL Vulkan", flush=True)
+
+
+def prepare_library(story, backend):
+    local = ROOT / "build/clientTest" / story / backend / "config/voxitect/blueprints/道路"
+    local.mkdir(parents=True, exist_ok=True)
+    shutil.copy2(ROOT / "examples/roads/concrete-road-9x16.schem", local / "标准段.schem")
+    raw = gzip.decompress((ROOT / "examples/roads/concrete-road-9x3.schem").read_bytes())
+    marker = b"\x0a\x00\x08Metadata"
+    extra = b"\x07\x00\x07Fixture" + struct.pack(">i", 43000) + random.Random(2026).randbytes(43000)
+    (local / "混凝土短路.schem").write_bytes(gzip.compress(raw.replace(marker, marker + extra), mtime=0))
 
 
 def run(story, backend):
@@ -27,13 +75,12 @@ def run(story, backend):
     directory = Path(tempfile.mkdtemp(prefix=f"fabric-{story}-", dir=LAB))
     print("Isolated fixture", directory, flush=True)
     if story == "remotelibrary":
-        local = ROOT / "build/clientTest" / story / backend / "config/voxitect/blueprints/道路"
-        local.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(ROOT / "examples/roads/concrete-road-9x16.schem", local / "标准段.schem")
-        raw = gzip.decompress((ROOT / "examples/roads/concrete-road-9x3.schem").read_bytes())
-        marker = b"\x0a\x00\x08Metadata"
-        extra = b"\x07\x00\x07Fixture" + struct.pack(">i", 43000) + random.Random(2026).randbytes(43000)
-        (local / "混凝土短路.schem").write_bytes(gzip.compress(raw.replace(marker, marker + extra), mtime=0))
+        prepare_library(story, backend)
+    if story == "pair":
+        config = directory / "config/voxitect"
+        config.mkdir(parents=True)
+        (config / "blueprints.properties").write_text(
+            "max-file-bytes=4096\nmax-cells=60\nengine-read-only=false\n", encoding="utf-8")
     mods = directory / "mods"
     mods.mkdir()
     bundle, = (ROOT / "fabric/build/libs").glob("voxitect-*-universal.jar")
@@ -51,7 +98,7 @@ def run(story, backend):
     (directory / "eula.txt").write_text("eula=true\n")
     (directory / "server.properties").write_text(
         f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
-        "view-distance=4\nsimulation-distance=3\nlevel-type=minecraft:flat\n"
+        "view-distance=4\nsimulation-distance=3\nlevel-type=minecraft:flat\nmax-players=2\n"
         'generator-settings={"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},'
         '{"block":"minecraft:stone","height":3}]}\n'
         "generate-structures=false\nspawn-protection=0\ngamemode=creative\nallow-flight=true\n"
@@ -60,6 +107,10 @@ def run(story, backend):
     (directory / "ops.json").write_text(json.dumps([
         dict(uuid=str(PLAYER_ID), name=PLAYER, level=4, bypassesPlayerLimit=False)
     ]))
+    if story == "pair":
+        # 26.4.1 uses a whitelist by default. The second player must join without operator privileges.
+        roles = [dict(name=name, uuid=str(offline_id(name))) for name in (PLAYER, "VoxitectGuest")]
+        (directory / "whitelist.json").write_text(json.dumps(roles), encoding="utf-8")
     vm_log = directory / "server-vm.log"
     command = ["java", "-Xms256m", "-Xmx1350m", "-XX:ActiveProcessorCount=3",
                "-Xlog:class+load=info,library=info:file=server-vm.log", "-jar",
@@ -89,7 +140,20 @@ def run(story, backend):
             client = [str(ROOT / "gradlew.bat"), ":fabric:check" + backend,
                       "-PnativeDir=native/build/platforms", "-Pstory=" + story, f"-PserverPort={port}",
                       "--console=plain", "--max-workers=2"]
-            subprocess.run(client, cwd=ROOT, check=True)
+            if story == "pair":
+                paired_clients(directory, port)
+            elif story == "ordinary":
+                with subprocess.Popen(client, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
+                                      text=True, encoding="utf-8", errors="replace") as guest:
+                    joined = False
+                    for line in guest.stdout:
+                        print(line.rstrip(), flush=True)
+                        if "ORDINARY_JOIN PASS" in line and str(PLAYER_ID) in line:
+                            joined = True
+                    if guest.wait() or not joined:
+                        raise AssertionError("Missing ordinary client join evidence")
+            else:
+                subprocess.run(client, cwd=ROOT, check=True)
         finally:
             if process.poll() is None:
                 process.stdin.write("stop\n")

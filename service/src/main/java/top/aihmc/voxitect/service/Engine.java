@@ -6,6 +6,7 @@ import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.extension.input.ParserContext;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.session.request.Request;
+import com.sk89q.worldedit.world.World;
 import com.sk89q.worldedit.world.block.BlockState;
 import com.sk89q.worldedit.world.block.BlockType;
 import top.aihmc.voxitect.protocol.Cell;
@@ -15,6 +16,7 @@ import java.lang.reflect.InvocationTargetException;
 import java.lang.reflect.Method;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 import java.util.function.Function;
 import java.util.regex.Pattern;
 
@@ -100,6 +102,18 @@ final class Engine {
             return state;
         } catch (InputParseException denied) {
             throw new IllegalArgumentException("服务器不支持或禁止此方块 · " + id, denied);
+        }
+    }
+
+    void prepareHistory() {
+        if (peer.jobs().fastEdit() == null) return;
+        // FAWE first scans the world's disk history on demand. Do so before the edit creates its own
+        // history file, otherwise the first remember() can include both its disk index and live change set.
+        try {
+            LocalSession.class.getMethod("loadSessionHistoryFromDisk", UUID.class, World.class)
+                    .invoke(local, peer.id(), peer.actor().getWorld());
+        } catch (ReflectiveOperationException unavailable) {
+            throw new IllegalStateException("无法加载 FAWE 本世界历史", unavailable);
         }
     }
 

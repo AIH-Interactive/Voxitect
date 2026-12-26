@@ -132,10 +132,15 @@ jobs:
           pattern: '*-*'
           path: native/build/platforms
           merge-multiple: true
-      - name: Assemble the client mod with the available libraries
-        run: ./gradlew :fabric:jar -PnativeDir=native/build/platforms --console=plain
+      - name: Assemble the universal mod and standalone server plugin
+        run: ./gradlew :fabric:jar :bridge:jar -PnativeDir=native/build/platforms --console=plain
       - uses: actions/upload-artifact@v7
         with:
           path: fabric/build/libs/voxitect-*-universal.jar
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: bridge/build/libs/voxitect-bridge-*.jar
           archive: false
           if-no-files-found: error

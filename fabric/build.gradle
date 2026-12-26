@@ -121,24 +121,37 @@ def checkMod = tasks.register('clientTestJar', Jar) {
     from sourceSets.clientTest.output
 }
 
+def ordinaryMod = tasks.register('ordinaryClientJar', Jar) {
+    archiveClassifier = 'ordinary-client-test'
+    destinationDirectory = layout.buildDirectory.dir('clientTest')
+    from(sourceSets.clientTest.output) { include 'top/aihmc/voxitect/check/OrdinaryCheck.class' }
+    from 'src/ordinary/resources'
+}
+
 ['OpenGL', 'Vulkan'].each { backend ->
     tasks.register("check${backend}", ClientProductionRunTask) {
         group = 'verification'
-        description = "Run the packaged mod in a native ${backend} single-player world"
-        mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
+        description = "Run the packaged mod in a native ${backend} game client"
         def story = providers.gradleProperty('story').getOrElse('workspace')
+        if (story == 'ordinary') {
+            mods.setFrom(ordinaryMod, configurations.clientTestMods)
+        } else {
+            mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
+        }
         if (!(story ==~ /[a-z]+/)) {
             throw new GradleException('Use a lowercase test scenario name')
         }
         runDir = rootProject.layout.buildDirectory.dir("clientTest/${story}/${backend}")
         jvmArgs.add("-Dvoxitect.test.story=${story}".toString())
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-        jvmArgs.addAll('-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
+        def paired = story in ['pairone', 'pairtwo']
+        jvmArgs.addAll(paired ? '-Xmx2G' : '-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
         programArgs.addAll('--graphicsBackend', backend.toUpperCase(Locale.ROOT), '--width', '1280', '--height', '720')
         if (providers.gradleProperty('serverPort').isPresent()) {
             int port = providers.gradleProperty('serverPort').get().toInteger()
             assert port in 1..65535
-            programArgs.addAll('--quickPlayMultiplayer', "127.0.0.1:${port}".toString(), '--username', 'VoxitectCheck')
+            def player = story == 'pairtwo' ? 'VoxitectGuest' : 'VoxitectCheck'
+            programArgs.addAll('--quickPlayMultiplayer', "127.0.0.1:${port}".toString(), '--username', player)
             jvmArgs.add('-Dvoxitect.test.remote=true')
         }
         doFirst {

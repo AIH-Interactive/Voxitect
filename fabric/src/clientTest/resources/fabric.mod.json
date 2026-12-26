@@ -4,6 +4,7 @@
   "version": "1.0.0",
   "name": "Voxitect native graphics check",
   "environment": "client",
+  "mixins": ["voxitect-check.mixins.json"],
   "entrypoints": {
     "main": ["top.aihmc.voxitect.check.PaletteFixture"],
     "client": ["top.aihmc.voxitect.check.NativeCheck"]

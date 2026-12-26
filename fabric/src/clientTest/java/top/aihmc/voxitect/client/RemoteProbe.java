@@ -18,6 +18,7 @@ import java.util.concurrent.CompletableFuture;
 public class RemoteProbe {
     protected int step;
     private int delay;
+    private int reported = -1;
     private CompletableFuture<Void> saving = CompletableFuture.completedFuture(null);
     private Cell a;
     private Cell b;
@@ -28,8 +29,12 @@ public class RemoteProbe {
         return switch (story) {
             case "remoteedit" -> new RemoteProbe();
             case "remoteroad" -> new RemoteRoadProbe();
-            case "remotelibrary" -> new RemoteLibraryProbe();
+            case "remotelibrary", "crosslibrary" -> new RemoteLibraryProbe();
             case "remoteadvanced" -> new RemoteAdvancedProbe();
+            case "bridgematrix" -> new BridgeMatrixProbe();
+            case "transfer" -> new ProxyProbe();
+            case "pairone" -> new PairProbe(true);
+            case "pairtwo" -> new PairProbe(false);
             default -> null;
         };
     }
@@ -38,7 +43,10 @@ public class RemoteProbe {
         var editor = screen.editor();
         if (editor.busy || delay-- > 0 || !saving.isDone()) return false;
         saving.join();
-        System.out.println("REMOTE_STEP " + step + " " + editor.status);
+        if (reported != step) {
+            reported = step;
+            System.out.println("REMOTE_STEP " + step + " " + editor.status);
+        }
         if (step == 0) {
             String backend = RenderSystem.getDevice().getDeviceInfo().backendName();
             require(backend.equalsIgnoreCase(System.getProperty("voxitect.test.backend")), backend);

@@ -1,5 +1,13 @@
 # Voxitect 交接记录
 
+## COMPLETED · 2026-12-27 · 多人 M7
+
+- **PASS**　M0～M7 功能已实施。103 项单测与两个发布包检查通过。Bridge 在 FAWE 预览、取样和复制时验证区域，在首次写入前加载本世界历史，兼容两种 MAX_CHANGES 字段类型。不可用的引擎方块表会阻止打开编辑器。普通客户端加入、权限拒绝、双引擎冲突、世界边界、WorldGuard 区域、共享命令历史、草稿过期、Velocity 转服及 ViaVersion 蓝图道路已实测。
+- **PASS**　两个未装 WE 的客户端以 OpenGL 和 Vulkan 同时连接 Fabric 26.4.1 专用服。首次测试中白名单挡住访客，保留服务器白名单并只加入两名测试玩家后通过。两份 UUID、同时在线时间、私人和公开目录、三份 NBT 尺寸均已交叉核对。访客提权后在 60 格配置下保存 72 格。重叠提交拒绝，反向恢复 50 格、保留冲突 10 格，双方各写 12 格，历史各 3 和 2 笔，跨维度后旧预览失效。专用服无 UI 类或 Voxitect 原生库。局域网宿主从单机切到 Fabric 会话，63 格 Gizmo 编辑和撤销重做通过。隔离世界保存曾耗时约 92 秒，栈停在 RegionFile.write 的 pwrite0，最终自行退出。慢写根因尚未确定。
+- **兼容范围**　25 个正式版名称，38 个独立服端构建。73 种有候选发行物的组合里，69 种至少有一份通过。计入不同引擎发行包的补测共 78 条，69 PASS、9 FAIL。另 27 格为别名、缺服端或缺引擎。Spigot + FAWE 在 1.21.11、26.1.2、26.2、26.3 未找到通过的版本。该四版已验证 Spigot + WE 和 Paper + FAWE。其他失败及通过的替代包见 [服主指南](MULTIPLAYER.md)和[构建记录](tools/multiplayer/compatibility.csv)。若上游新增修复包，按同一目标版本补测并保留原失败行。WE / FAWE 源码保持冻结。
+- **交付与证据**　变更集中在 bridge/src、service/src、fabric 的验收模组与 Gradle 配置、tools/multiplayer、手动工作流、README 和服主指南。日志在 build.log、bridge/build.log 及 build/multiplayer/ 各记录目录。双人证据在 build/multiplayer/fabric-pair-76b8kllz/ 与 build/clientTest/pairone/OpenGL/、pairtwo/Vulkan/。本地 build/Voxitect-M7-screenshots.zip 包含 192 张逐字节核对的游戏截图及指南。发布物 fabric/build/libs/voxitect-0.1.0-universal.jar、bridge/build/libs/voxitect-bridge-0.1.0.jar 的 SHA-256 分别为 `2b9869d30ff7b75fbb2aa835cc6bea51c5c6bca8abeceddde818493f1d05f47d`、`26e0901fb51fe0985e7caa64a279b8b8cca8102221c7fe4f35d180cd9947ccdc`。216 个项目与 806 个 Axiom Java 文件中未发现规范化连续六行匹配，发布包无对应代码和元数据引用。该比对无法排除短片段或改写。
+- **Git 与未执行项**　分支 main，M0、M1 已推送。M2 至 M7 逐阶段本地提交后统一快进交付至 origin/main。本条随 M7 提交，实际提交号和远端核对结果登记于本机 docs/开发进程.md。无范围外已跟踪改动，保留既有 .codex/、.codex-attachments/ 和根目录分析文件。原始游戏目录与本地计划不提交。本轮实测为 Windows x64，本地通用包另含已缓存的 Linux x64 musl。云端构建、其他原生平台和公网账号联调未执行。生命周期测试 SKIPPED (Prohibited by user policy)。
+
 ## IN_PROGRESS · 2026-12-27 · 多人 M6
 
 - PASS 102 项单测与双包验证。单机 OpenGL 回归通过。Fabric 26.4.1 无 WE 客户端 OpenGL 和 Vulkan 实测 149 格表达式，预览与确认间再检查冲突，独立恢复 147 格、保留外部修改 2 格，水流三步 25 格。1.20.1 Spigot + WE 和 Paper + FAWE 均通过拒绝越权、两步定位、外部命令使列表过期及全跳过不记账。

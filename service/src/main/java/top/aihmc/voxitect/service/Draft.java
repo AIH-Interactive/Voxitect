@@ -53,7 +53,7 @@ final class Draft {
                 if (limits.getClass().getField("MAX_HISTORY").getInt(limits) == 0 || engine.local.hasFastMode()) {
                     throw new IllegalStateException("FAWE 未启用历史，请先启用并关闭快速模式");
                 }
-                long changes = limits.getClass().getField("MAX_CHANGES").getLong(limits);
+                long changes = maxChanges(limits);
                 if (changes >= 0) limit = Math.min(limit, changes);
             } catch (ReflectiveOperationException incompatible) {
                 throw new IllegalStateException("无法核对当前 FAWE 的操作限制", incompatible);
@@ -62,6 +62,13 @@ final class Draft {
             throw new IllegalStateException("WorldEdit 未开启操作历史");
         }
         return (int) Math.min(Selection.MAX_CELLS, limit);
+    }
+
+    static long maxChanges(Object limits) throws ReflectiveOperationException {
+        // FAWE 2.9 and 2.11 expose a long. Newer builds expose an AtomicLong.
+        Object value = limits.getClass().getField("MAX_CHANGES").get(limits);
+        if (value instanceof Number number) return number.longValue();
+        throw new IllegalStateException("无法核对当前 FAWE 的方块修改上限");
     }
 
     static Draft fill(Engine engine, Session session, Message request) {
@@ -179,6 +186,7 @@ final class Draft {
         if (after.isEmpty()) return session.state(Op.RESULT, "没有需要修改的方块" + report());
         var queue = engine.peer.jobs().fastEdit();
         if (queue != null) session.host.checkCapacity();
+        engine.prepareHistory();
         var edit = engine.local.createEditSession(engine.peer.actor());
         if (edit.getChangeSet() == null) {
             edit.close();

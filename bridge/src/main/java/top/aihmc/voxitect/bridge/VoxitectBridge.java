@@ -17,7 +17,8 @@ public final class VoxitectBridge extends JavaPlugin {
     public void onEnable() {
         try {
             backend = Backend.detect(getServer());
-            getLogger().info("Voxitect " + backend);
+            getLogger().info("Voxitect " + backend + " server=" + getServer().getBukkitVersion()
+                    + " java=" + Runtime.version());
             channel = new BridgeChannel(this, backend);
             channel.register();
         } catch (IllegalStateException unsupported) {

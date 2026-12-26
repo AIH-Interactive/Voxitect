@@ -23,7 +23,10 @@ final class History {
         if (session.draft != null) throw new IllegalStateException("请先确认或取消当前预览");
         session.host.checkIdle(session.world, null);
         String action = request.get("action", "list");
-        if (action.equals("list")) return list(engine, session, "本人 WorldEdit 历史");
+        if (action.equals("list")) {
+            engine.prepareHistory();
+            return list(engine, session, "本人 WorldEdit 历史");
+        }
         if (action.equals("reverse")) session.require("history.reverse");
         if (page == null || page.version() != Long.parseLong(request.require("version"))) {
             throw new IllegalStateException("请刷新历史列表");

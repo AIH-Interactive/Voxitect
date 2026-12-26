@@ -21,7 +21,13 @@ ROOT = Path(__file__).resolve().parents[2]
 LAB = ROOT / "build/multiplayer"
 CACHE = LAB / "cache"
 PLAYER = "VoxitectCheck"
-PLAYER_ID = uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + PLAYER).encode()).digest(), version=3)
+
+
+def offline_id(name):
+    return uuid.UUID(bytes=hashlib.md5(("OfflinePlayer:" + name).encode()).digest(), version=3)
+
+
+PLAYER_ID = offline_id(PLAYER)
 
 
 def varint(n):
@@ -216,10 +222,14 @@ def check_edits(player, platform, engine, session, revision, directory):
     call(20, 6, {"tool": "region.set", "block": "invalid:not_on_server"})
     set_preview("stone")
     sample("air")
+    started = time.monotonic()
     first, _ = call(21, 27)
+    confirmed = time.monotonic()
     duplicate, _ = call(21, 27, duplicate=True)
     assert first == duplicate and "24 / 24" in first["status"]
     sample("stone")
+    print("EDIT_TIMING", engine, "confirm_ms", round((confirmed - started) * 1000),
+          "visible_ms", round((time.monotonic() - started) * 1000), flush=True)
     player.command("/undo")
     player.poll(lambda kind, body: kind == 0x64 and (b"undo" in body.lower() or b"undid" in body.lower()))
     sample("air")
@@ -245,6 +255,20 @@ def check_edits(player, platform, engine, session, revision, directory):
     check_library(call, sample, platform, player, directory / "plugins" / engine / "schematics")
     check_advanced(call, sample, player)
     call(10, 7, {"a": "2,64,2", "b": "2,64,2"})
+    if platform == "Spigot" and engine == "WorldEdit":
+        before, _ = call(14, 14, {"p": "2,64,2"})
+        history, _ = call(31, 31)
+        call(20, 7, {"tool": "region.set", "block": "diamond_block"})
+        # Keep handling network packets until this one draft exceeds the real 120-second TTL.
+        deadline = time.monotonic() + 121
+        player.poll(lambda _kind, _body: time.monotonic() >= deadline, timeout=145)
+        expired, _ = call(21, 6)
+        assert "预览已过期" in expired["status"], expired
+        after, _ = call(14, 14, {"p": "2,64,2"})
+        current, _ = call(31, 31)
+        assert before["block"] == after["block"]
+        assert all(history[key] == current[key] for key in ("cursor", "total"))
+        print("DRAFT_EXPIRY PASS unchanged world and history", flush=True)
     call(20, 7, {"tool": "region.set", "block": "diamond_block"})
     player.command("deop " + PLAYER)
     _, _, invalidated, _ = response(player, 8)
@@ -558,10 +582,10 @@ def check_guest_library(observer, session, revision):
     print("GUEST_LIBRARY PASS isolated private, shared read, no exports or world changes", flush=True)
 
 
-def prepare(platform, engine, port):
+def prepare(platform, engine, port, *, version="1.20.1", provider=None):
     if os.getenv("VOXITECT_ACCEPT_EULA") != "true":
         raise RuntimeError("Accept the Minecraft EULA for the local test server before using this fixture")
-    directory = Path(tempfile.mkdtemp(prefix=f"{platform}-{engine}-", dir=LAB))
+    directory = Path(tempfile.mkdtemp(prefix=f"{platform}-{version}-{engine}-", dir=LAB))
     print("Isolated fixture", directory, flush=True)
     plugins = directory / "plugins"
     plugins.mkdir()
@@ -569,9 +593,9 @@ def prepare(platform, engine, port):
     print("Bridge SHA256", hashlib.sha256(bundle.read_bytes()).hexdigest(), flush=True)
     shutil.copy2(bundle, plugins / "VoxitectBridge.jar")
     if engine != "None":
-        engine_jar = "DfjpjdP5.jar" if engine == "WorldEdit" else "CyUQUWfI.jar"
+        engine_jar = provider or ("DfjpjdP5.jar" if engine == "WorldEdit" else "CyUQUWfI.jar")
         shutil.copy2(CACHE / engine_jar, plugins / f"{engine}.jar")
-    if platform == "Paper":
+    if platform == "Paper" and not provider:
         config = plugins / "VoxitectBridge"
         config.mkdir()
         (config / "blueprints.properties").write_text(
@@ -579,13 +603,14 @@ def prepare(platform, engine, port):
         old = plugins / engine / "schematics/Existing"
         old.mkdir(parents=True)
         shutil.copy2(ROOT / "examples/roads/concrete-road-9x3.schem", old / "road.schem")
-        server = CACHE / "paper-1.20.1.jar"
-        original = LAB / "buildtools-1.20.1/work/minecraft_server.1.20.1.jar"
+    if platform == "Paper":
+        server = CACHE / f"paper-{version}.jar"
+        original = LAB / f"buildtools-{version}/work/minecraft_server.{version}.jar"
         if original.exists():
             (directory / "cache").mkdir()
-            shutil.copy2(original, directory / "cache/mojang_1.20.1.jar")
+            shutil.copy2(original, directory / f"cache/mojang_{version}.jar")
     else:
-        server = LAB / "buildtools-1.20.1/spigot-1.20.1.jar"
+        server = LAB / f"buildtools-{version}/spigot-{version}.jar"
     (directory / "eula.txt").write_text("eula=true\n")
     (directory / "server.properties").write_text(
         f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
@@ -602,13 +627,15 @@ def prepare(platform, engine, port):
     return directory, server
 
 
-def run(platform, engine):
+def run(platform, engine, *, setup=None, check=None):
     if platform not in ("Spigot", "Paper") or engine not in ("WorldEdit", "FastAsyncWorldEdit", "None"):
         raise ValueError("Specify Spigot/Paper and WorldEdit/FastAsyncWorldEdit")
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
     directory, server = prepare(platform, engine, port)
+    if setup:
+        setup(directory, engine)
     command = ["java", "-Xms320m", "-Xmx1200m", "-XX:ActiveProcessorCount=3",
                "-Dfile.encoding=UTF-8", "-jar", str(server), "nogui"]
     with subprocess.Popen(command, cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
@@ -629,7 +656,9 @@ def run(platform, engine):
                 raise RuntimeError("Server unavailable")
             player = Player(port)
             try:
-                if engine == "None":
+                if check:
+                    check(player, port, platform, engine)
+                elif engine == "None":
                     player.poll(lambda kind, _: kind == 0x3c)
                     player.send(0x0d, string("minecraft:register") + CHANNEL.encode())
                     player.send(0x0d, packet(2, 1))
