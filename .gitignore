@@ -1,6 +1,9 @@
 # Local reference repositories
 /refs/
 
+# Local project documentation
+/docs/
+
 # Java and Gradle
 .gradle/
 .kotlin/
