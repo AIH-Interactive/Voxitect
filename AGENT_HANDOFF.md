@@ -1,5 +1,11 @@
 # Voxitect 交接记录
 
+## IN_PROGRESS · 2026-12-26 · 阶段Ⅱ F4 与用户增补
+
+- main 本地 df7959c 后为 b96e3cc（独立鸟瞰相机）、eaf352f（F4 剪贴板）、06a9bd5（WE 可选判断），本次选材涉及 BlockCatalog、BlockPicker、ImGuiMesh、ImGuiRenderer、VoxitectScreen、相关面板和 fabric 的单人世界测试模组。按用户约定分阶段本地提交，不推送。保留 .codex/ 与 Axiom授权机制分析.md。
+- PASS　B 俯视、Home 复位、隐藏手臂和恢复，OpenGL/Vulkan 实机。F4 原点 12 对齐 100 左界 98、楼梯旋转镜像、空气、重叠移动、剪切及实体撤销。无 WE 客户端正常入单机，按 Y 在聊天历史提示且未开界面。有 WE 客户端两后端均可从 1312 项中按命名空间选中测试模组的 vxcheck:plum_tile，经实际界面确认、写入、撤销。21 项单测和发布隔离检查。见 build.log 和 build/clientTest/{camera,clipboard,optional,palette}。OpenGL 一次在资源重载期间于进入世界前返回 0xC0000005，无 JVM 故障栈；加入诊断日志后功能验证通过，原因未明。生命周期测试 SKIPPED (Prohibited by user policy)。
+- 计划以 docs/Voxitect开发计划书.md 为准，进度见 docs/开发进程.md。服务器 Bridge 仅记录到下一份计划，本轮不做协议。F10 用户指定贝塞尔路段与中白线双向各 4 格混凝土蓝图。下一步 F5 蓝图库与本地文件，继续至 F12。
+
 ## IN_PROGRESS · 2026-12-26 · 阶段Ⅱ F2–F3
 
 - 本地 main 已有 98e08d6、67da5f4。F3 改动为 common 的 Edits、Materials、EditContext、Selections、EditorState、Viewport 和 agy 面板，Fabric 请求作用域、原生客户端测试与限制单测。仅按阶段本地提交，保留 .codex/ 与 Axiom授权机制分析.md。具体哈希见 git log 和本地 docs/开发进程.md。

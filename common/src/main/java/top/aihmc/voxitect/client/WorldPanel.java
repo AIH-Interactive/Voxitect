@@ -63,6 +63,7 @@ final class WorldPanel {
     private final PanelWidgets widgets = new PanelWidgets();
     private final SelectionPanel selectionPanel = new SelectionPanel();
     private final MaterialPanel materialPanel = new MaterialPanel();
+    private final ClipboardPanel clipboardPanel = new ClipboardPanel();
     private final ImInt coordX = new ImInt(0);
     private final ImInt coordY = new ImInt(64);
     private final ImInt coordZ = new ImInt(0);
@@ -395,7 +396,7 @@ final class WorldPanel {
                 }
                 drawWorldSection(editor, renderer);
                 ImGui.separator();
-                drawToolInspector(editor, compact);
+                drawToolInspector(editor, renderer, compact);
                 ImGui.separator();
                 drawOptionsSection(editor);
             }
@@ -442,10 +443,11 @@ final class WorldPanel {
         }
     }
 
-    private void drawToolInspector(EditorState editor, boolean compact) {
+    private void drawToolInspector(EditorState editor, ImGuiRenderer renderer, boolean compact) {
         switch (editor.tool) {
-            case SELECT, SHIFT -> selectionPanel.draw(editor, compact);
-            case MATERIAL -> materialPanel.draw(editor, compact);
+            case SELECT, SHIFT -> selectionPanel.draw(editor, renderer, compact);
+            case MATERIAL -> materialPanel.draw(editor, renderer, compact);
+            case CLIPBOARD -> clipboardPanel.draw(editor, renderer, compact);
             case HISTORY -> drawHistorySection(editor, compact);
             default -> drawCoordinateSection(editor);
         }
@@ -475,6 +477,7 @@ final class WorldPanel {
             case SELECT -> "框选: 左键点击或拖动选择长方体两角点";
             case SHIFT -> "平移选框: 左键拖动仅平移选区边界";
             case MATERIAL -> "填充与换材: 预览并执行选区填充、替换或清空";
+            case CLIPBOARD -> "剪贴板: 复制/剪切/移动/副本/粘贴，左键点击方块顶面定落点";
             case HISTORY -> "历史: 撤销/重做 WorldEdit 历史并查看本次结果";
             default -> tool.label;
         };

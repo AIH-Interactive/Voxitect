@@ -38,7 +38,7 @@ public final class Edits {
     private long sequence;
     private Pending pending;
 
-    static void checkLimit(int limit, int count) {
+    static void checkLimit(int limit, long count) {
         int effective = limit < 0 ? Selections.MAX_CELLS : Math.min(limit, Selections.MAX_CELLS);
         if (count > effective) {
             throw new IllegalArgumentException("预计修改 " + count + " 格，超过本次限制 " + effective);
@@ -66,13 +66,19 @@ public final class Edits {
 
     Preview offer(EditContext ctx, String name, int matched, Map<BlockVector3, Change> changes,
                   String note, Operation action) {
+        return offer(ctx, name, matched, changes, 0, note, action);
+    }
+
+    Preview offer(EditContext ctx, String name, int matched, Map<BlockVector3, Change> changes, int extra,
+                  String note, Operation action) {
         var session = ctx.session();
         int limit = session.getBlockChangeLimit();
-        checkLimit(limit, changes.size());
+        int total = Math.addExact(changes.size(), extra);
+        checkLimit(limit, total);
         var samples = changes.entrySet().stream().limit(MAX_SAMPLES)
                 .map(e -> new Sample(e.getKey(), e.getValue().after().toImmutableState().getAsString())).toList();
-        var preview = new Preview(++sequence, name, matched, changes.size(), limit, samples, note);
-        pending = changes.isEmpty() ? null : new Pending(preview, session, session.getMask(), changes, action);
+        var preview = new Preview(++sequence, name, matched, total, limit, samples, note);
+        pending = total == 0 ? null : new Pending(preview, session, session.getMask(), changes, action);
         return preview;
     }
 
@@ -88,7 +94,7 @@ public final class Edits {
         pending = null;
         LocalSession session = ctx.session();
         check(plan.session == session && plan.mask == session.getMask());
-        checkLimit(session.getBlockChangeLimit(), plan.changes.size());
+        checkLimit(session.getBlockChangeLimit(), plan.preview.changes());
         String name = plan.preview.name();
         EditSession edit = ctx.open();
         Exception failure = null;
@@ -123,8 +129,13 @@ public final class Edits {
                 matched++;
             }
         }
-        boolean partial = failure != null || matched < plan.changes.size();
+        boolean extra = plan.preview.changes() != plan.changes.size();
+        boolean partial = failure != null || matched < plan.changes.size()
+                || extra && edit.size() < plan.preview.changes();
         String message = name + " · 已修改 " + changed + " 格";
+        if (extra) {
+            message += "，含实体或群系共记录 " + edit.size() + " 项变化";
+        }
         if (partial) {
             message += "，有 " + (plan.changes.size() - matched) + " 格与预览不同";
             if (failure != null) {

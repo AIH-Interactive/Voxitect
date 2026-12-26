@@ -1,4 +1,6 @@
 {
   "key.voxitect.open": "Open Voxitect",
+  "voxitect.requires_worldedit": "Install WorldEdit to use Voxitect in single-player worlds.",
+  "voxitect.incompatible_worldedit": "Update WorldEdit to a compatible version to use Voxitect.",
   "voxitect.singleplayer_only": "Voxitect requires a single-player world that is not shared over LAN"
 }

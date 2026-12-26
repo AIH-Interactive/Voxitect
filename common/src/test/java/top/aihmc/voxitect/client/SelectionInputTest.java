@@ -30,6 +30,18 @@ class SelectionInputTest {
     }
 
     @Test
+    void cancellingClipboardTargetRemovesOnlyTheGuide() {
+        var editor = new EditorState(null);
+        editor.tool = EditorState.Tool.CLIPBOARD;
+        editor.clip.landing = A;
+        editor.clip.origin = B;
+        assertFalse(editor.canConfirm());
+        assertTrue(editor.cancel());
+        assertNull(editor.clip.landing);
+        assertEquals(B, editor.clip.origin);
+    }
+
+    @Test
     void dragUsesInitialBoxAndDropsPreviousDistribution() {
         var editor = new EditorState(null);
         var box = new Box(A, B);

@@ -13,7 +13,7 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.world.WorldAccess;
 
-public final class VoxitectScreen extends Screen {
+public final class VoxitectScreen extends Screen implements EditorView {
     private final ImGuiRenderer renderer;
     private final ImGuiIO io;
     private final WorldAccess world;
@@ -32,6 +32,7 @@ public final class VoxitectScreen extends Screen {
         this.editor = new EditorState(world);
     }
 
+    @Override
     public EditorCamera camera() {
         return editor.camera;
     }
@@ -72,7 +73,7 @@ public final class VoxitectScreen extends Screen {
             focused = minecraft.isWindowActive();
             io.addFocusEvent(focused);
         }
-        renderer.frame(width, height, scale(), () -> {
+        renderer.frame(graphics, width, height, scale(), () -> {
             panel.draw(editor, renderer);
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
             viewport.frame(minecraft, editor, io);

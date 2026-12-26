@@ -5,6 +5,7 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.aihmc.voxitect.world.Box;
+import top.aihmc.voxitect.world.ClipboardOps;
 import top.aihmc.voxitect.world.EditContext;
 import top.aihmc.voxitect.world.Edits;
 import top.aihmc.voxitect.world.Materials;
@@ -23,7 +24,8 @@ final class EditorState {
     enum Tool {
         INSPECT("取点", "grid"), HAND("查看", "hand"),
         SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
-        MATERIAL("填充与换材", "replace"), HISTORY("历史", "history");
+        MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
+        CLIPBOARD("剪贴板", "copy");
 
         final String label;
         final String icon;
@@ -44,6 +46,7 @@ final class EditorState {
     Edits.Preview preview;
     final Deque<Edits.Result> recent = new ArrayDeque<>();
     String pickedSource;
+    final ClipDraft clip = new ClipDraft(this);
     private long started;
     Box frameDraft;
     private Box dragStart;
@@ -166,6 +169,10 @@ final class EditorState {
         }
         if (tool == Tool.INSPECT) {
             pick(point);
+        } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
+            invalidateEdit();
+            clip.landing = point.add(0, 1, 0);
+            status = "目标 " + clip.landing + "，松开计算预览";
         } else if (tool == Tool.SHIFT) {
             if (start) {
                 dragStart = canAdjustBox() ? frame() : null;
@@ -195,6 +202,12 @@ final class EditorState {
         }
     }
 
+    void releasePoint() {
+        if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
+            clip.preview();
+        }
+    }
+
     void overhead() {
         var box = frame();
         if (box != null) {
@@ -218,6 +231,9 @@ final class EditorState {
             cancel();
             tool = next;
             status = next.label;
+            if (tool == Tool.CLIPBOARD) {
+                clip.read();
+            }
         }
     }
 
@@ -326,7 +342,14 @@ final class EditorState {
             status = "正在提交 " + preview.name();
             preview = null;
             stats = null;
-            run(ctx -> ctx.edits().confirm(ctx, id), this::applied);
+            run(ctx -> ctx.edits().confirm(ctx, id), result -> {
+                applied(result);
+                if (tool == Tool.CLIPBOARD && clip.action == ClipboardOps.Mode.CUT && !result.partial()) {
+                    run(ClipboardOps::inspect, info -> clip.info = info);
+                } else if (tool == Tool.CLIPBOARD && !result.partial()) {
+                    clip.landing = null;
+                }
+            });
         } else if (frameDraft != null) {
             var box = frameDraft;
             run(ctx -> Selections.apply(ctx, box), snapshot -> {
@@ -342,8 +365,11 @@ final class EditorState {
     }
 
     boolean cancel() {
-        if (busy() || !hasDraft()) {
+        if (busy() || !hasDraft() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
+        }
+        if (tool == Tool.CLIPBOARD) {
+            clip.landing = null;
         }
         invalidateEdit();
         error = null;

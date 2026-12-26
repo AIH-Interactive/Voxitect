@@ -6,6 +6,7 @@ import top.aihmc.voxitect.world.Materials;
 
 /** Inspector panel for F3 fill / replace / clear material operations. */
 final class MaterialPanel {
+    private final BlockPicker picker = new BlockPicker();
     private final ImString sourceInput = new ImString(256);
     private final ImString targetInput = new ImString("minecraft:stone", 256);
     private final ImString maskInput = new ImString(256);
@@ -15,7 +16,7 @@ final class MaterialPanel {
 
     MaterialPanel() {}
 
-    void draw(EditorState editor, boolean compact) {
+    void draw(EditorState editor, ImGuiRenderer renderer, boolean compact) {
         if (editor.pickedSource != null) {
             sourceInput.set(editor.pickedSource);
             editor.pickedSource = null;
@@ -52,15 +53,15 @@ final class MaterialPanel {
 
         boolean changed = false;
         if (mode == Materials.Mode.REPLACE) {
-            changed |= PanelWidgets.textInput(
-                    "来源方块 / 遮罩", "##mat_source", "如 minecraft:oak_planks 或 #planks", sourceInput, !busy);
+            changed |= picker.field(
+                    "来源方块 / 遮罩", "mat_source", "如 minecraft:oak_planks 或 #planks", sourceInput, renderer, !busy, compact);
         }
 
         if (mode == Materials.Mode.CLEAR) {
             PanelWidgets.keyValueRow("目标材质", "minecraft:air", PanelWidgets.COL_TEXT_MUTED);
         } else {
-            changed |= PanelWidgets.textInput(
-                    "目标 Pattern", "##mat_target", "如 stone 或 50%stone,50%cobblestone", targetInput, !busy);
+            changed |= picker.field(
+                    "目标 Pattern", "mat_target", "如 stone 或 50%stone,50%cobblestone", targetInput, renderer, !busy, compact);
         }
 
         changed |= PanelWidgets.textInput(

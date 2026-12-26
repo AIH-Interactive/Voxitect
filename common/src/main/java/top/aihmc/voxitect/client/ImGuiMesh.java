@@ -51,6 +51,17 @@ record ImGuiMesh(ByteBuffer vertices, int[] indices) {
         return right > left && bottom > top ? new ScreenRectangle(left, top, right - left, bottom - top) : null;
     }
 
+    record Quad(float x, float y, float width, float height) {}
+
+    Quad quad(int first, int base, float scale) {
+        int topLeft = (base + indices[first]) * STRIDE;
+        int bottomRight = (base + indices[first + 2]) * STRIDE;
+        float x = vertices.getFloat(topLeft);
+        float y = vertices.getFloat(topLeft + 4);
+        return new Quad(x / scale, y / scale, (vertices.getFloat(bottomRight) - x) / scale,
+                (vertices.getFloat(bottomRight + 4) - y) / scale);
+    }
+
     void emit(VertexConsumer target, int first, int count, int base, float scale) {
         for (int i = first; i < first + count; i += 3) {
             int a = (base + indices[i]) * STRIDE;

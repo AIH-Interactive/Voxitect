@@ -9,11 +9,13 @@ import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
+import top.aihmc.voxitect.client.EditorView;
 import top.aihmc.voxitect.client.ImGuiRenderer;
 import top.aihmc.voxitect.client.VoxitectScreen;
 
@@ -54,7 +56,7 @@ public final class VoxitectClient implements ClientModInitializer {
     }
 
     private static boolean editing() {
-        return Minecraft.getInstance().gui.screen() instanceof VoxitectScreen;
+        return Minecraft.getInstance().gui.screen() instanceof EditorView;
     }
 
     private void openEditor(Minecraft client) {
@@ -62,9 +64,28 @@ public final class VoxitectClient implements ClientModInitializer {
             client.player.sendOverlayMessage(Component.translatable("voxitect.singleplayer_only"));
             return;
         }
+        var loader = FabricLoader.getInstance();
+        var worldEdit = loader.getModContainer("worldedit");
+        if (worldEdit.isEmpty()) {
+            client.gui.hud.getChat().addClientSystemMessage(Component.translatable("voxitect.requires_worldedit"));
+            return;
+        }
+        var version = worldEdit.get().getMetadata().getVersion();
+        var requirements = loader.getModContainer("voxitect").orElseThrow().getMetadata().getDependencies();
+        if (requirements.stream().anyMatch(dep -> dep.getModId().equals("worldedit") && !dep.matches(version))) {
+            client.gui.hud.getChat().addClientSystemMessage(Component.translatable("voxitect.incompatible_worldedit"));
+            return;
+        }
         if (renderer == null) {
             renderer = new ImGuiRenderer(client);
         }
-        client.gui.setScreen(new VoxitectScreen(renderer, new IntegratedWorldAccess(client)));
+        LocalEditor.open(client, renderer);
+    }
+
+    // Class verification of the actual editor is deferred until the optional mod has been checked.
+    private static final class LocalEditor {
+        static void open(Minecraft client, ImGuiRenderer renderer) {
+            client.gui.setScreen(new VoxitectScreen(renderer, new IntegratedWorldAccess(client)));
+        }
     }
 }

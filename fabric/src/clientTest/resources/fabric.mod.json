@@ -5,7 +5,8 @@
   "name": "Voxitect native graphics check",
   "environment": "client",
   "entrypoints": {
-    "client": ["top.aihmc.voxitect.check.GraphicsCheck"]
+    "main": ["top.aihmc.voxitect.check.PaletteFixture"],
+    "client": ["top.aihmc.voxitect.check.NativeCheck"]
   },
   "depends": { "voxitect": "*" }
 }

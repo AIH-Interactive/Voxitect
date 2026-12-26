@@ -71,6 +71,10 @@ final class PanelWidgets {
         return String.format(Locale.ROOT, "%,d 格", volume);
     }
 
+    static String formatItems(long count) {
+        return String.format(Locale.ROOT, "%,d 项", count);
+    }
+
     static void pushBaseTheme(boolean compact) {
         ImGui.pushStyleColor(ImGuiCol.WindowBg, COL_PANEL_BG);
         ImGui.pushStyleColor(ImGuiCol.MenuBarBg, COL_MENU_BAR);
@@ -225,21 +229,23 @@ final class PanelWidgets {
         }
         sectionHeader("修改预览 · " + preview.name());
         keyValueRow("匹配方块", formatVolume(preview.matched()), COL_TEXT_PRIMARY);
-        keyValueRow("预计修改", formatVolume(preview.changes()),
+        keyValueRow("预计修改", formatItems(preview.changes()),
                 preview.changes() > 0 ? COL_WARNING : COL_TEXT_MUTED);
-        String limitText = preview.limit() < 0 ? "默认上限" : formatVolume(preview.limit());
+        String limitText = preview.limit() < 0 ? "默认上限" : formatItems(preview.limit());
         keyValueRow("本次限制", limitText, COL_TEXT_SECONDARY);
 
         int shown = preview.samples().size();
         if (preview.changes() > shown) {
-            textWrappedColored(COL_WARNING,
-                    String.format(Locale.ROOT, "视口仅高亮前 %,d 格 (共 %,d 格变化)", shown, preview.changes()));
+            String sampleMsg = shown > 0
+                    ? String.format(Locale.ROOT, "视口仅高亮前 %,d 格方块 (共 %,d 项变化)", shown, preview.changes())
+                    : String.format(Locale.ROOT, "共 %,d 项非方块变化 (群系/实体)", preview.changes());
+            textWrappedColored(COL_WARNING, sampleMsg);
         }
         if (!isBlank(preview.note())) {
             textWrappedColored(COL_TEXT_SECONDARY, preview.note().trim());
         }
         if (preview.changes() == 0) {
-            textWrappedColored(COL_TEXT_MUTED, "预计无方块变化，无需写入世界");
+            textWrappedColored(COL_TEXT_MUTED, "预计无变化，无需写入世界");
         }
 
         float availW = ImGui.getContentRegionAvailX();

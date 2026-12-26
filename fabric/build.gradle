@@ -52,12 +52,16 @@ def verifyPackage = tasks.register('verifyPackage') {
         new ZipFile(archive.get().asFile).withCloseable { zip ->
             def metadata = new JsonSlurper().parse(zip.getInputStream(zip.getEntry('fabric.mod.json')))
             assert metadata.environment == 'client'
+            assert !metadata.depends.containsKey('worldedit')
+            assert metadata.suggests.worldedit
+            assert zip.getEntry('voxitect.mixins.json') != null
             assert metadata.entrypoints.keySet() == ['client'] as Set
             metadata.entrypoints.client.each { name ->
                 assert zip.getEntry(name.replace('.', '/') + '.class') != null
             }
             def names = zip.entries()*.name
             assert !names.any { it =~ /(?i)axiom|^refs\/|\/voxitect\/check\/|^org\/lwjgl\// }
+            assert !names.any { it.startsWith('assets/vxcheck/') || it.contains('/voxitect/world/MaterialCheck') }
             def bundled = metadata.jars*.file
             assert bundled.size() == 2 && bundled.every { zip.getEntry(it) != null }
             assert bundled.any { it.startsWith('META-INF/jars/imgui-java-binding-') }
@@ -91,7 +95,9 @@ configurations {
 
 dependencies {
     clientTestMods "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
-    clientTestMods "maven.modrinth:worldedit:${worldedit_version}"
+    if (providers.gradleProperty('story').getOrElse('workspace') != 'optional') {
+        clientTestMods "maven.modrinth:worldedit:${worldedit_version}"
+    }
 }
 
 def checkMod = tasks.register('clientTestJar', Jar) {

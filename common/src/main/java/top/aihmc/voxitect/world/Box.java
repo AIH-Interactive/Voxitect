@@ -9,7 +9,7 @@ public record Box(BlockVector3 first, BlockVector3 second) {
         checkCoordinates(second);
     }
 
-    private static void checkCoordinates(BlockVector3 p) {
+    static void checkCoordinates(BlockVector3 p) {
         if (p.x() < -30_000_000 || p.x() >= 30_000_000 || p.z() < -30_000_000 || p.z() >= 30_000_000
                 || p.y() < -2048 || p.y() > 2047) {
             throw new IllegalArgumentException("坐标超出方块范围");

@@ -36,7 +36,8 @@ import java.util.concurrent.CompletableFuture;
 public final class GraphicsCheck implements ClientModInitializer {
     private enum Step {
         CREATE, SELECT, OPEN, READ, LOOK, DRAG, RELEASE, FOCUS, TYPE, SCALE, WIDE, CLOSE, VERIFY,
-        COMMAND, PANEL, CAPTURE, ANALYSIS, SCROLL, RESULTS, TOP, ZOOM, PAN, PAN_END, RETURN, RESTORE, FINISH
+        COMMAND, PANEL, CAPTURE, ANALYSIS, SCROLL, RESULTS, TOP, ZOOM, PAN, PAN_END, RETURN, RESTORE,
+        GRID, FILTER, CHOOSE, PICKED, PREVIEW, COMMITTED, FINISH
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -92,6 +93,9 @@ public final class GraphicsCheck implements ClientModInitializer {
                 if (client.player == null || client.gui.screen() != null || !client.player.onGround()) {
                     return;
                 }
+                if (STORY.equals("palette")) {
+                    PaletteCheck.checkClient();
+                }
                 world = new IntegratedWorldAccess(client);
                 var server = client.getSingleplayerServer();
                 operation = world.submit(context -> {
@@ -117,6 +121,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                             }
                         }
                         case "selection" -> SelectionCheck.run(context);
+                        case "palette" -> PaletteCheck.checkServer(context);
+                        case "clipboard" -> ClipboardCheck.run(context, server.overworld());
                         case "material" -> {
                             MaterialCheck.run(context);
                             var actor = server.getPlayerList().getPlayer(context.actor().getUniqueId());
@@ -162,7 +168,12 @@ public final class GraphicsCheck implements ClientModInitializer {
                     key(client, InputConstants.KEY_B, 'b');
                     step = Step.TOP;
                 } else {
-                    click(client, 24, STORY.equals("material") ? 242 : 168);
+                    int toolY = switch (STORY) {
+                        case "material", "palette" -> 242;
+                        case "clipboard" -> 318;
+                        default -> 168;
+                    };
+                    click(client, 24, toolY);
                     step = Step.CAPTURE;
                 }
                 waitTicks = 8;
@@ -216,7 +227,53 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case CAPTURE -> {
                 operation = screenshot(client, STORY);
-                step = STORY.equals("selection") ? Step.ANALYSIS : Step.FINISH;
+                if (STORY.equals("palette")) {
+                    click(client, 1048, 335);
+                    step = Step.GRID;
+                    waitTicks = 7;
+                } else {
+                    step = STORY.equals("selection") ? Step.ANALYSIS : Step.FINISH;
+                }
+            }
+            case GRID -> {
+                operation = screenshot(client, "grid");
+                click(client, 818, 343);
+                step = Step.FILTER;
+                waitTicks = 6;
+            }
+            case FILTER -> {
+                require(client.gui.screen().isInputCaptured(), "Block search lost focus");
+                client.keyboardHandler.textInput(client.getWindow().handle(), "vxcheck:");
+                step = Step.CHOOSE;
+                waitTicks = 7;
+            }
+            case CHOOSE -> {
+                operation = screenshot(client, "match");
+                click(client, 680, 385);
+                step = Step.PICKED;
+                waitTicks = 6;
+            }
+            case PICKED -> {
+                operation = screenshot(client, "picked");
+                click(client, 1130, 430);
+                step = Step.PREVIEW;
+                waitTicks = 9;
+            }
+            case PREVIEW -> {
+                operation = screenshot(client, "preview");
+                key(client, InputConstants.KEY_RETURN, 13);
+                step = Step.COMMITTED;
+                waitTicks = 8;
+            }
+            case COMMITTED -> {
+                operation = world.submit(ctx -> {
+                    var actual = ctx.world().getBlock(BlockVector3.at(2, 8, 1)).getBlockType().id();
+                    SelectionCheck.require(PaletteFixture.ID.equals(actual), "Wrong selected block " + actual);
+                    SelectionCheck.require(ctx.edits().history(ctx, false).changes() == 1, "Expected one-step undo");
+                    System.out.println("PALETTE_UI PASS search, click, confirm and shared undo");
+                    return null;
+                });
+                step = Step.FINISH;
             }
             case ANALYSIS -> {
                 click(client, 264, 45);

@@ -2,6 +2,7 @@ package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
 import imgui.ImGui;
+import imgui.flag.ImGuiStyleVar;
 import imgui.type.ImInt;
 import java.util.List;
 import java.util.Locale;
@@ -36,7 +37,7 @@ final class SelectionPanel {
 
     SelectionPanel() {}
 
-    void draw(EditorState editor, boolean compact) {
+    void draw(EditorState editor, ImGuiRenderer renderer, boolean compact) {
         syncFromState(editor);
 
         Selections.Snapshot snap = editor.selection;
@@ -48,7 +49,7 @@ final class SelectionPanel {
         ImGui.separator();
         drawEditSection(editor, box, nonCuboid);
         ImGui.separator();
-        drawAnalysisSection(editor, hasCompleted, compact);
+        drawAnalysisSection(editor, renderer, hasCompleted, compact);
     }
 
     private void syncFromState(EditorState editor) {
@@ -174,7 +175,8 @@ final class SelectionPanel {
         }
     }
 
-    private void drawAnalysisSection(EditorState editor, boolean hasCompleted, boolean compact) {
+    private void drawAnalysisSection(
+            EditorState editor, ImGuiRenderer renderer, boolean hasCompleted, boolean compact) {
         PanelWidgets.sectionHeader("只读方块分析");
         boolean busy = editor.busy();
         boolean canAnalyze = !busy && hasCompleted && !editor.hasDraft();
@@ -220,29 +222,56 @@ final class SelectionPanel {
             selectedStatIndex = -1;
         }
 
-        float listH = compact ? 110f : 160f;
+        float listH = compact ? 132f : 180f;
+        float rowGap = 4f;
+        float rowStep = BlockPicker.ICON_SIZE + rowGap;
+        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 6f, rowGap);
         try {
             if (ImGui.beginChild("##sel_stats_list", 0f, listH, true)) {
-                for (int i = 0; i < rows.size(); i++) {
+                float scrollY = ImGui.getScrollY();
+                float viewH = Math.max(rowStep, ImGui.getWindowHeight());
+                int first = Math.max(0, (int) Math.floor(scrollY / rowStep) - 1);
+                int last = Math.min(rows.size() - 1, (int) Math.ceil((scrollY + viewH) / rowStep) + 1);
+
+                if (first > 0) {
+                    ImGui.dummy(0f, first * rowStep - rowGap);
+                }
+                for (int i = first; i <= last; i++) {
                     Selections.Row row = rows.get(i);
-                    String line = String.format(Locale.ROOT, "%,d  %s##stat_%d", row.count(), row.id(), i);
-                    if (ImGui.selectable(line, selectedStatIndex == i)) {
+                    BlockCatalog.Entry entry = renderer.blocks.lookup(row.id());
+                    BlockPicker.inlineIcon("##stat_ic_" + i, entry, renderer);
+                    ImGui.sameLine(0f, 6f);
+                    String label = entry != null
+                            ? String.format(Locale.ROOT, "%,d  %s · %s##stat_%d", row.count(), entry.name(), row.id(), i)
+                            : String.format(Locale.ROOT, "%,d  %s##stat_%d", row.count(), row.id(), i);
+                    if (ImGui.selectable(label, selectedStatIndex == i, 0, 0f, BlockPicker.ICON_SIZE)) {
                         selectedStatIndex = i;
                     }
                     if (ImGui.isItemHovered()) {
                         ImGui.beginTooltip();
                         try {
-                            ImGui.textUnformatted(row.id());
+                            if (entry != null) {
+                                ImGui.textUnformatted(entry.name());
+                            }
+                            PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, row.id());
                             PanelWidgets.textColored(PanelWidgets.COL_ACCENT_TEXT,
                                     String.format(Locale.ROOT, "数量: %,d 格", row.count()));
+                            if (entry != null && !entry.hasIcon()) {
+                                PanelWidgets.textColored(PanelWidgets.COL_WARNING, "无物品图标");
+                            }
                         } finally {
                             ImGui.endTooltip();
                         }
                     }
                 }
+                int remaining = rows.size() - 1 - last;
+                if (remaining > 0) {
+                    ImGui.dummy(0f, remaining * rowStep - rowGap);
+                }
             }
         } finally {
             ImGui.endChild();
+            ImGui.popStyleVar();
         }
 
         if (selectedStatIndex >= 0 && selectedStatIndex < rows.size()) {

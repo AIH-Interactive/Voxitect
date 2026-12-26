@@ -64,6 +64,9 @@ final class Viewport {
         boolean inside = x >= 0 && y >= 0 && x < io.getDisplaySizeX() && y < io.getDisplaySizeY();
         editor.hover = null;
         if (!active || drag != Drag.NONE && !ImGui.isMouseDown(button)) {
+            if (active && drag == Drag.TOOL && previous != null) {
+                editor.releasePoint();
+            }
             drag = Drag.NONE;
             previous = null;
         }
@@ -115,6 +118,12 @@ final class Viewport {
             }
         } else if (editor.selection != null && editor.selection.partial() != null) {
             endpoint(editor.selection.partial(), 0xFF34D399);
+        }
+        var landing = editor.clip.bounds();
+        if (landing != null) {
+            Gizmos.cuboid(bounds(landing.first(), landing.second()).inflate(.007),
+                    GizmoStyle.stroke(0xFF34D399, 2)).setAlwaysOnTop();
+            endpoint(editor.clip.landing, 0xFFFFD78A);
         }
         if (editor.preview != null) {
             for (var sample : editor.preview.samples()) {

@@ -15,6 +15,7 @@ import imgui.flag.ImGuiBackendFlags;
 import imgui.internal.ImGuiContext;
 import imgui.type.ImInt;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
@@ -22,6 +23,7 @@ import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.texture.TextureResources;
 import net.minecraft.resources.Identifier;
+import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -42,6 +44,9 @@ public final class ImGuiRenderer implements AutoCloseable {
     private final Minecraft client;
     private final ImGuiContext context;
     private final ImGuiIO io;
+    private static final int ITEM_BASE = 1 << 29;
+    private final List<ItemStack> items = new ArrayList<>();
+    final BlockCatalog blocks = new BlockCatalog();
     private final List<TextureResources> textures = new ArrayList<>();
     private final Map<String, Long> icons = new HashMap<>();
     private long lastFrame;
@@ -122,7 +127,15 @@ public final class ImGuiRenderer implements AutoCloseable {
         return io;
     }
 
-    void frame(int width, int height, int scale, Runnable draw) {
+    long item(BlockCatalog.Entry block) {
+        if (!block.hasIcon()) {
+            throw new IllegalArgumentException("No inventory representation for " + block.id());
+        }
+        items.add(block.icon());
+        return ITEM_BASE + items.size() - 1L;
+    }
+
+    void frame(GuiGraphicsExtractor graphics, int width, int height, int scale, Runnable draw) {
         ImGuiContext previous = ImGui.getCurrentContext();
         ImGui.setCurrentContext(context);
         try {
@@ -132,16 +145,18 @@ public final class ImGuiRenderer implements AutoCloseable {
             io.setDisplaySize(width * scale, height * scale);
             float density = (float) client.getWindow().getGuiScale() / scale;
             io.setDisplayFramebufferScale(density, density);
+            items.clear();
             ImGui.newFrame();
             draw.run();
             ImGui.render();
-            submit(ImGui.getDrawData(), client.gameRenderer.gameRenderState().guiRenderState, width, height, scale);
+            submit(ImGui.getDrawData(), graphics, width, height, scale);
         } finally {
             ImGui.setCurrentContext(previous);
         }
     }
 
-    private void submit(ImDrawData data, GuiRenderState gui, int width, int height, int scale) {
+    private void submit(ImDrawData data, GuiGraphicsExtractor graphics, int width, int height, int scale) {
+        GuiRenderState gui = client.gameRenderer.gameRenderState().guiRenderState;
         for (int list = 0; list < data.getCmdListsCount(); list++) {
             ImGuiMesh mesh = ImGuiMesh.snapshot(data, list);
             for (int cmd = 0; cmd < data.getCmdListCmdBufferSize(list); cmd++) {
@@ -152,11 +167,33 @@ public final class ImGuiRenderer implements AutoCloseable {
                     continue;
                 }
                 int handle = Math.toIntExact(data.getCmdListCmdBufferTextureId(list, cmd));
+                if (handle >= ITEM_BASE) {
+                    int first = data.getCmdListCmdBufferIdxOffset(list, cmd);
+                    int base = data.getCmdListCmdBufferVtxOffset(list, cmd);
+                    for (int i = first; i < first + count; i += 6) {
+                        inventoryItem(graphics, items.get(handle - ITEM_BASE), mesh.quad(i, base, scale), clip);
+                    }
+                    continue;
+                }
                 TextureResources texture = textures.get(handle - 1);
                 TextureSetup setup = TextureSetup.singleTexture(texture.textureView(), texture.sampler());
                 gui.addGuiElement(new Draw(mesh, data.getCmdListCmdBufferIdxOffset(list, cmd), count,
                         data.getCmdListCmdBufferVtxOffset(list, cmd), scale, setup, clip));
             }
+        }
+    }
+
+    private static void inventoryItem(GuiGraphicsExtractor graphics, ItemStack item, ImGuiMesh.Quad rect,
+                                      ScreenRectangle clip) {
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        var pose = graphics.pose();
+        pose.pushMatrix();
+        try {
+            pose.translate(rect.x(), rect.y()).scale(rect.width() / 16f, rect.height() / 16f);
+            graphics.item(item, 0, 0);
+        } finally {
+            pose.popMatrix();
+            graphics.disableScissor();
         }
     }
 
