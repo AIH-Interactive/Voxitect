@@ -1,5 +1,14 @@
 # Voxitect 交接记录
 
+## COMPLETED · 2026-12-27 · 单机编辑器与本地通用包
+
+- 已完成 D0–D3、F0–F12 及用户增补。使用方法和依赖见 README.md，构建步骤见 native/README.md。单机编辑需要 WorldEdit，未安装时聊天提示并拒绝打开。服务器分类、服务器或两端保存、Bridge 联机接入只在本地计划中登记，下期另做。
+- PASS　最终包为 fabric/build/libs/voxitect-0.1.0-universal.jar，14,135,858 字节，SHA-256 为 1d74ebd67566d07b9e4eeef3ff88bf2014592dc7e00366124f258746043692f0。包含 Windows x64 和 Linux x64 musl，已用两个平台的 JDK 25 验证 JNI。66 项单元测试，包隔离与图标检查，Windows 真机 OpenGL、Vulkan 公路及 Gizmo 的写入、撤销与恢复、无 WorldEdit 聊天提示均通过。证据在 build.log、build/clientTest/road 和 build/clientTest/optional。
+- 来源检查覆盖项目 133 个 Java 文件、参考版本 6.2.1 的 806 个 Java 文件、依赖树、发布包及内嵌绑定。词法命中为通用三维遍历循环，100 张项目 PNG 与 67 张参考 PNG 没有相同像素。两个包唯一同内容文件为上游 imgui-java 的 MIT 许可证。曾将 Axiom 用作功能对照，本次检查未发现直接引用或专有实现、资源的复制证据。检查无法排除短片段和改写。
+- MANUAL/PENDING　非 Windows 游戏界面、其他五个平台、输入法与动态资源包组合。手动 Actions 未触发。资源加载阶段偶发 0xC0000005 未定位，详见下方原生库记录。生命周期测试 SKIPPED (Prohibited by user policy)。
+- Git　分支 main。按用户确认将未发布的提交按功能整理后正常快进推送到 origin/main，发布前保留本地恢复分支 before-universal-0.1.0。交付提交包含本记录，最终哈希与远端核对结果另记于本地 docs/开发进程.md。保留已有未跟踪的 .codex/、.codex-attachments/ 和根目录的 Axiom 分析文件。下文为历史快照，其中阶段哈希、旧包路径与当时的待办对应整理前的版本。
+- 后续验证　需要扩展平台时手动运行 Build universal JAR，在汇总页核对平台清单并分别验证真机。若资源加载再出现异常，保留 JVM 或 Windows 故障模块信息和该次游戏日志。
+
 ## IN_PROGRESS · 2026-12-27 · 原生库与通用包
 
 - 在本地 main 的 F12（70f4d15）上完成 native/、手动工作流、Fabric 装配、按 JVM 选库、内置 Noto Sans SC 和相关检查。通用包位于 fabric/build/libs/voxitect-0.1.0-universal.jar，实际包含 Windows x64 和 Linux x64 musl。前者经 MSVC，后者经局域网构建机 Alpine Release 验证。普通 glibc JVM 未适配。
