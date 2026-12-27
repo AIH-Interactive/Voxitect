@@ -21,6 +21,9 @@ abstract class EditorCameraMixin {
     private void voxitectCamera(CallbackInfo info) {
         if (Minecraft.getInstance().screen instanceof EditorView screen) {
             Camera camera = (Camera) (Object) this;
+            var minecraft = Minecraft.getInstance();
+            var window = minecraft.getWindow();
+            screen.camera().viewport(window.getWidth(), window.getHeight(), minecraft.options.fov().get());
             var pose = screen.camera().pose(camera.getPosition(), camera.getYRot(), camera.getXRot());
             setPosition(pose.eye());
             setRotation(pose.yaw(), pose.pitch());

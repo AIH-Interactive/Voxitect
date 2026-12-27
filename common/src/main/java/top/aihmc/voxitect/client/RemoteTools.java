@@ -61,6 +61,7 @@ final class RemoteTools {
         editor.anchor = null;
         editor.dragging = null;
         editor.gizmo.cancel();
+        editor.camera.design.begin(Drafting.Mode.NONE);
         tool = choice;
         chance = choice == Tool.SCATTER || choice == Tool.STAMP ? 35 : 100;
         radius = choice.group == Tool.Group.BRUSH || choice.group == Tool.Group.TERRAIN ? 2 : 0;

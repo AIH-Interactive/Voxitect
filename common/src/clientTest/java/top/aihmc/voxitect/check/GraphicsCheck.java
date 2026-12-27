@@ -53,6 +53,7 @@ import java.util.concurrent.CompletableFuture;
 /** Opt-in test mod for the native client. Uses only its own new flat world. */
 public final class GraphicsCheck {
     private enum Step {
+        ARCHITECTURE,
         CREATE, SELECT, OPEN, READ, LOOK, DRAG, RELEASE, FOCUS, TYPE, SCALE, WIDE, CLOSE, VERIFY,
         COMMAND, PANEL, CAPTURE, ANALYSIS, SCROLL, RESULTS, TOP, ZOOM, PAN, PAN_END, RETURN, RESTORE,
         GRID, FILTER, CHOOSE, PICKED, PREVIEW, COMMITTED, FINISH,
@@ -88,6 +89,8 @@ public final class GraphicsCheck {
     };
 
     private Step step = Step.CREATE;
+    private final top.aihmc.voxitect.client.ArchitectureProbe architecture =
+            new top.aihmc.voxitect.client.ArchitectureProbe();
     private long deadline;
     private int waitTicks;
     private IntegratedWorldAccess world;
@@ -163,6 +166,7 @@ public final class GraphicsCheck {
                 operation = world.submit(context -> {
                     require(server.isSameThread(), "Selection outside server thread");
                     switch (STORY) {
+                        case "architecture" -> architecture.prepare(context);
                         case "workspace" -> {
                             var selector = new CuboidRegionSelector(context.world(),
                                     BlockVector3.at(-42, 64, -18), BlockVector3.at(-40, 65, -15));
@@ -236,6 +240,12 @@ public final class GraphicsCheck {
                 step = Step.OPEN;
             }
             case OPEN -> {
+                if (STORY.equals("architecture")) {
+                    key(client, InputConstants.KEY_Y, 'y');
+                    step = Step.ARCHITECTURE;
+                    waitTicks = 14;
+                    return;
+                }
                 operation = world.submit(context -> {
                     throw new IllegalStateException("test rejection");
                 }).handle((ignored, error) -> {
@@ -247,6 +257,18 @@ public final class GraphicsCheck {
                 key(client, InputConstants.KEY_Y, 'y');
                 step = STORY.equals("workspace") ? Step.READ : Step.PANEL;
                 waitTicks = 16;
+            }
+            case ARCHITECTURE -> {
+                if (architecture.done()) {
+                    architecture.restored(client);
+                    step = Step.FINISH;
+                    return;
+                }
+                require(client.screen instanceof VoxitectScreen, "Architecture editor did not open");
+                if (!EditorProbe.ready(client)) return;
+                if (architecture.starting()) key(client, InputConstants.KEY_V, 'v');
+                operation = architecture.advance(client, world, name -> screenshot(client, name));
+                waitTicks = 8;
             }
             case PANEL -> {
                 require(client.screen instanceof VoxitectScreen, "Editor not active");

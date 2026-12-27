@@ -89,10 +89,14 @@ final class SceneGuides {
     private void line(WorldGuides guides, List<BlockVector3> points, SceneNotes.Kind kind, int tint, boolean active) {
         var first = center(points.getFirst());
         var last = first;
-        guides.point(first, tint, active ? 9 : 6);
+        if (FloorSlice.visible((int) Math.floor(first.y))) guides.point(first, tint, active ? 9 : 6);
         for (int i = 1; i < points.size(); i++) {
             var point = points.get(i);
             var next = center(point);
+            if (!FloorSlice.visible((int) Math.floor(last.y)) || !FloorSlice.visible((int) Math.floor(next.y))) {
+                last = next;
+                continue;
+            }
             guides.line(last, next, tint, active ? 3 : 2);
             if (kind == SceneNotes.Kind.RULER) {
                 guides.point(next, tint, 6);
@@ -106,7 +110,8 @@ final class SceneGuides {
             }
             last = next;
         }
-        if (kind == SceneNotes.Kind.OUTLINE && points.size() >= 3) {
+        if (kind == SceneNotes.Kind.OUTLINE && points.size() >= 3
+                && FloorSlice.visible((int) Math.floor(first.y)) && FloorSlice.visible((int) Math.floor(last.y))) {
             guides.line(last, first, tint, 2);
         }
     }

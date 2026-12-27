@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "top.aihmc.voxitect.client.mixin",
   "compatibilityLevel": "JAVA_21",
-  "client": ["EditorCameraMixin", "EditorVisibilityMixin", "EditorHudMixin", "EditorHandsMixin"],
+  "client": ["EditorCameraMixin", "EditorVisibilityMixin", "EditorProjectionMixin",
+    "EditorFrustumMixin", "SliceRegionMixin", "SliceEntityMixin", "EditorHudMixin", "EditorHandsMixin"],
   "injectors": { "defaultRequire": 1 }
 }

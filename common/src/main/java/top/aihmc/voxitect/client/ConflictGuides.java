@@ -11,6 +11,7 @@ final class ConflictGuides {
 
     static void draw(WorldGuides guides, Conflicts conflicts) {
         for (var cell : conflicts.points()) {
+            if (!FloorSlice.visible(cell.y())) continue;
             var center = new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
             guides.overlay(AABB.ofSize(center, 1.026, 1.026, 1.026),
                     WorldGuides.Style.stroke(0xFFFF334D, 2.25f));

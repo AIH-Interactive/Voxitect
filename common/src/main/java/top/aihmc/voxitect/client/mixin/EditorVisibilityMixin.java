@@ -18,11 +18,30 @@ import org.spongepowered.asm.mixin.injection.At;
 import org.spongepowered.asm.mixin.injection.Inject;
 import org.spongepowered.asm.mixin.injection.Redirect;
 import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
+import top.aihmc.voxitect.client.EditorCamera;
+import top.aihmc.voxitect.client.FloorSlice;
+import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 import top.aihmc.voxitect.client.EditorView;
 import top.aihmc.voxitect.client.WorldGuides;
 
 @Mixin(LevelRenderer.class)
 abstract class EditorVisibilityMixin {
+    @Shadow private double prevCamRotX;
+    @Unique private boolean voxitect$editing;
+
+    @Inject(method = "setupRender", at = @At("HEAD"))
+    private void voxitect$refresh(CallbackInfo info) {
+        EditorCamera editor = EditorCamera.active();
+        if (editor == null ? voxitect$editing : editor.takeRefresh()) prevCamRotX = Double.NaN;
+        voxitect$editing = editor != null;
+    }
+
+    @Redirect(method = "setupRender", at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;smartCull:Z"))
+    private boolean voxitect$smartCull(Minecraft client) {
+        return client.smartCull && !EditorCamera.useFullView();
+    }
+
     @Inject(method = "renderLevel", at = @At("TAIL"))
     private void voxitect$drawPreview(DeltaTracker tick, boolean outline, Camera camera, GameRenderer renderer,
                                       LightTexture light, Matrix4f view, Matrix4f perspective, CallbackInfo info) {
@@ -35,6 +54,10 @@ abstract class EditorVisibilityMixin {
     private boolean voxitect$hideSelf(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum,
                                       double x, double y, double z, Operation<Boolean> original) {
         var client = Minecraft.getInstance();
+        var slice = FloorSlice.current();
+        if (slice != null && !slice.intersects(entity.getBoundingBox().minY, entity.getBoundingBox().maxY)) {
+            return false;
+        }
         if (entity == client.player && client.screen instanceof EditorView view && view.hideSelf()) {
             return false;
         }

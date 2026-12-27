@@ -149,8 +149,8 @@ final class PathDraft {
         if (editor.busy()) {
             return;
         }
-        var p = onFace ? hit.add(editor.face) : hit;
-        if (lockHeight && !nodes.isEmpty() && mode.sweep()) {
+        var p = onFace && !editor.camera.design.planar ? hit.add(editor.face) : hit;
+        if (lockHeight && !editor.camera.design.planar && !nodes.isEmpty() && mode.sweep()) {
             p = p.withY(nodes.getFirst().position().y());
         }
         boolean single = mode == PathOps.Mode.TEXT || mode.transform();

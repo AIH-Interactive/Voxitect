@@ -28,6 +28,7 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
     @Override
     public void submit(PoseStack poses, MultiBufferSource output, Vec3 camera) {
         var target = placement.target();
+        var slice = FloorSlice.current();
         var rotation = rotation(placement);
         boolean reverse = rotation.determinant() < 0;
         poses.pushPose();
@@ -43,6 +44,7 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
                 var point = face.point();
                 float dx = point.x() - origin.x();
                 float dy = point.y() - origin.y();
+                if (slice != null && !slice.contains(target.y() + (int) dy)) continue;
                 float dz = point.z() - origin.z();
                 var quad = face.quad();
                 var d = quad.getDirection();
