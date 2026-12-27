@@ -13,14 +13,14 @@ import java.net.InetAddress;
 /** Keep the functional test's published world on loopback and off LAN discovery. */
 @Mixin(IntegratedServer.class)
 abstract class LanIsolationMixin {
-    @ModifyArg(method = "publishServer(Lnet/minecraft/server/MinecraftServer$MultiplayerScope;I)Z",
+    @ModifyArg(method = "publishServer(Lnet/minecraft/world/level/GameType;ZI)Z",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/server/network/ServerConnectionListener;"
                     + "startTcpServerListener(Ljava/net/InetAddress;I)V"), index = 0)
     private InetAddress voxitectCheck$loopback(InetAddress address) {
         return InetAddress.getLoopbackAddress();
     }
 
-    @Redirect(method = "publishServer(Lnet/minecraft/server/MinecraftServer$MultiplayerScope;I)Z",
+    @Redirect(method = "publishServer(Lnet/minecraft/world/level/GameType;ZI)Z",
             at = @At(value = "INVOKE", target = "Lnet/minecraft/client/server/LanServerPinger;start()V"))
     private void voxitectCheck$noBroadcast(LanServerPinger pinger) {
         pinger.interrupt();

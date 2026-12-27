@@ -29,11 +29,11 @@ public final class OrdinaryCheck implements ClientModInitializer {
     private void tick(Minecraft client) {
         if (!client.isRunning()) return;
         if (System.nanoTime() > deadline) throw new AssertionError("Ordinary client did not reach the world");
-        if (client.player == null || client.level == null || !client.player.onGround() || client.gui.screen() != null) return;
-        if (!client.isMultiplayerServer() || client.hasSingleplayerServer()) throw new AssertionError("Expected a server");
+        if (client.player == null || client.level == null || !client.player.onGround() || client.screen != null) return;
+        if (client.isLocalServer()) throw new AssertionError("Expected a server");
         if (!client.level.getBlockState(client.player.blockPosition().below()).is(Blocks.STONE)) return;
         if (++ticks == 20) {
-            Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+            Screenshot.takeScreenshot(client.getMainRenderTarget(), image -> {
                 try (image) {
                     image.writeToFile(client.gameDirectory.toPath().resolve("ordinary.png"));
                     saved = true;

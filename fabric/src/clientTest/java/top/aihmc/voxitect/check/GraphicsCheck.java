@@ -12,7 +12,6 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonInfo;
-import net.minecraft.server.MinecraftServer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -84,7 +83,13 @@ public final class GraphicsCheck implements ClientModInitializer {
         WATER_CANCEL, LAN_ACCESS, LAN_EDIT, LAN_FINISH
     }
 
-    private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
+    private static final String SCENARIO = System.getProperty("voxitect.test.story", "workspace");
+    private static final String STORY = switch (SCENARIO) {
+        case "roadbezier" -> "road";
+        case "scatterseed" -> "scatter";
+        case "deselectmenu" -> "deselect";
+        default -> SCENARIO;
+    };
 
     private Step step = Step.CREATE;
     private long deadline;
@@ -126,14 +131,14 @@ public final class GraphicsCheck implements ClientModInitializer {
             return;
         }
         if (System.nanoTime() > deadline) {
-            throw new AssertionError("Timed out at " + step + ", screen=" + client.gui.screen());
+            throw new AssertionError("Timed out at " + step + ", screen=" + client.screen);
         }
-        if (!client.isGameLoadFinished() || client.gui.overlay() != null || !operation.isDone()) {
+        if (!client.isGameLoadFinished() || client.getOverlay() != null || !operation.isDone()) {
             return;
         }
         // SDK gestures need a focused window. Never advance a drag while the game ignores movement.
         if ((STORY.equals("scatter") || STORY.equals("brush"))
-                && client.gui.screen() instanceof VoxitectScreen && !client.isWindowActive()) {
+                && client.screen instanceof VoxitectScreen && !client.isWindowActive()) {
             if (!requestedFocus) {
                 requestedFocus = true;
                 System.out.println("GPU_INPUT waiting for game window focus at " + step);
@@ -148,20 +153,20 @@ public final class GraphicsCheck implements ClientModInitializer {
         operation.join();
         switch (step) {
             case CREATE -> {
-                var device = RenderSystem.getDevice().getDeviceInfo();
+                var device = RenderSystem.getDevice();
                 String expected = System.getProperty("voxitect.test.backend");
-                require(device.backendName().equalsIgnoreCase(expected), "Unexpected backend " + device.backendName());
-                System.out.println("GPU_CHECK " + device.backendName() + " " + device.name());
+                require(device.getBackendName().equalsIgnoreCase(expected), "Unexpected backend " + device.getBackendName());
+                System.out.println("GPU_CHECK " + device.getBackendName() + " " + device.getRenderer());
                 String id = "Voxitect-" + UUID.randomUUID();
                 var settings = new LevelSettings(id, GameType.CREATIVE,
                         new LevelSettings.DifficultySettings(Difficulty.PEACEFUL, false, false),
                         true, WorldDataConfiguration.DEFAULT);
                 step = Step.SELECT;
                 client.createWorldOpenFlows().createFreshLevel(id, settings, new WorldOptions(4815L, false, false),
-                        WorldPresets::createTestWorldDimensions, client.gui.screen());
+                        WorldPresets::createFlatWorldDimensions, client.screen);
             }
             case SELECT -> {
-                if (client.player == null || client.gui.screen() != null || !client.player.onGround()) {
+                if (client.player == null || client.screen != null || !client.player.onGround()) {
                     return;
                 }
                 if (STORY.equals("palette")) {
@@ -256,14 +261,14 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 16;
             }
             case PANEL -> {
-                require(client.gui.screen() instanceof VoxitectScreen, "Editor not active");
+                require(client.screen instanceof VoxitectScreen, "Editor not active");
                 require(handsHidden(client), "Hands active inside editor");
                 if (STORY.equals("lanhost")) {
                     var server = client.getSingleplayerServer();
                     require(world.isCurrent() && !server.isPublished(), "Expected a private world");
                     int port = LanProbe.port();
                     if (port > 0) server.setUsesAuthentication(false);
-                    require(server.publishServer(MinecraftServer.MultiplayerScope.LAN, null, false, port), "LAN publish failed");
+                    require(server.publishServer(null, false, port), "LAN publish failed");
                     System.out.println("LAN_READY " + port);
                     step = Step.LAN_ACCESS;
                 } else if (STORY.equals("hotbar")) {
@@ -308,18 +313,18 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 8;
             }
             case LAN_ACCESS -> {
-                require(client.gui.screen() == null && !world.isCurrent(), "Singleplayer editor survived publication");
+                require(client.screen == null && !world.isCurrent(), "Singleplayer editor survived publication");
                 require(world.submit(context -> true).isCompletedExceptionally(), "Stale local access was accepted");
-                require(client.isMultiplayerServer() && client.hasSingleplayerServer(), "Expected a LAN host");
+                require(client.hasSingleplayerServer() && !client.isSingleplayer(), "Expected a LAN host");
                 lan = new RemoteProbe();
                 key(client, InputConstants.KEY_Y, 'y');
                 step = Step.LAN_EDIT;
                 waitTicks = 24;
             }
             case LAN_EDIT -> {
-                require(client.gui.screen() instanceof RemoteScreen, "Host did not authenticate with Fabric");
+                require(client.screen instanceof RemoteScreen, "Host did not authenticate with Fabric");
                 if (!LanProbe.ready(client)) return;
-                if (lan.tick(client, (RemoteScreen) client.gui.screen())) {
+                if (lan.tick(client, (RemoteScreen) client.screen)) {
                     LanProbe.finished();
                     step = Step.LAN_FINISH;
                 }
@@ -1266,7 +1271,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case HUD_RETURN -> {
                 checkItems(client);
-                require(client.gui.screen() == null && !handsHidden(client), "Failed to return from editor");
+                require(client.screen == null && !handsHidden(client), "Failed to return from editor");
                 operation = screenshot(client, "restored");
                 System.out.println("HOTBAR_CHECK PASS same items in both hands and selected slot 0");
                 step = Step.FINISH;
@@ -1399,7 +1404,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 step = Step.FINISH;
             }
             case TOP -> {
-                var camera = client.gameRenderer.mainCamera();
+                var camera = client.gameRenderer.getMainCamera();
                 require(camera.xRot() == 90 && handsHidden(client), "Overhead pose failed");
                 cameraPosition = camera.position();
                 operation = screenshot(client, "overhead");
@@ -1408,7 +1413,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 6;
             }
             case ZOOM -> {
-                var eye = client.gameRenderer.mainCamera().position();
+                var eye = client.gameRenderer.getMainCamera().position();
                 require(eye.y < cameraPosition.y - 1 && Math.abs(eye.x - cameraPosition.x) > 0.1, "Cursor zoom failed");
                 cameraPosition = eye;
                 operation = screenshot(client, "zoom");
@@ -1423,7 +1428,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case PAN_END -> {
                 GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_MIDDLE, 0), 0);
-                var camera = client.gameRenderer.mainCamera();
+                var camera = client.gameRenderer.getMainCamera();
                 require(camera.position().distanceTo(cameraPosition) > 0.2, "No camera pan");
                 require(handsHidden(client) && client.player.position().distanceTo(playerPosition) < 0.001
                         && client.player.getYRot() == yaw, "Hand or player leaked into camera movement");
@@ -1433,14 +1438,14 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 5;
             }
             case RETURN -> {
-                require(client.gameRenderer.mainCamera().position().distanceTo(client.player.getEyePosition()) < 0.2,
+                require(client.gameRenderer.getMainCamera().position().distanceTo(client.player.getEyePosition()) < 0.2,
                         "Home failed");
                 key(client, InputConstants.KEY_ESCAPE, 27);
                 step = Step.RESTORE;
                 waitTicks = 6;
             }
             case RESTORE -> {
-                require(client.gui.screen() == null && !handsHidden(client), "Hands did not return to vanilla");
+                require(client.screen == null && !handsHidden(client), "Hands did not return to vanilla");
                 operation = screenshot(client, "play");
                 System.out.println("CAMERA_CHECK PASS overhead, hands, cursor zoom, pan, player, Home and restore");
                 step = Step.FINISH;
@@ -1462,7 +1467,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 6;
             }
             case FILTER -> {
-                require(((VoxitectScreen) client.gui.screen()).isInputCaptured(), "Block search lost focus");
+                require(((VoxitectScreen) client.screen).isInputCaptured(), "Block search lost focus");
                 GameInput.type(client, "紫梅砖");
                 step = Step.CHOOSE;
                 waitTicks = 7;
@@ -1511,7 +1516,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 step = Step.FINISH;
             }
             case READ -> {
-                require(client.gui.screen() instanceof VoxitectScreen && !client.isPaused(), "Editor not active");
+                require(client.screen instanceof VoxitectScreen && !client.isPaused(), "Editor not active");
                 require(!client.mouseHandler.isMouseGrabbed(), "Editor did not release mouse");
                 click(client, 640, 360);
                 step = Step.LOOK;
@@ -1532,7 +1537,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case RELEASE -> {
                 GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), 0);
-                require(Math.abs(client.gameRenderer.mainCamera().yRot() - yaw) > 1
+                require(Math.abs(client.gameRenderer.getMainCamera().yRot() - yaw) > 1
                         && client.player.getYRot() == yaw, "Right drag did not rotate independent camera");
                 operation = screenshot(client, "rotated");
                 step = Step.FOCUS;
@@ -1545,7 +1550,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 8;
             }
             case TYPE -> {
-                require(((VoxitectScreen) client.gui.screen()).isInputCaptured(), "Text input did not gain focus");
+                require(((VoxitectScreen) client.screen).isInputCaptured(), "Text input did not gain focus");
                 key(client, InputConstants.KEY_W, 'w');
                 require(!client.options.keyUp.isDown(), "Movement leaked into game");
                 GameInput.type(client, "-42");
@@ -1570,14 +1575,14 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 18;
             }
             case CLOSE -> {
-                require(!((VoxitectScreen) client.gui.screen()).isInputCaptured(), "Text input retained focus");
+                require(!((VoxitectScreen) client.screen).isInputCaptured(), "Text input retained focus");
                 operation = screenshot(client, "wide");
                 key(client, InputConstants.KEY_ESCAPE, 27);
                 step = Step.VERIFY;
                 waitTicks = 10;
             }
             case VERIFY -> {
-                require(client.gui.screen() == null && client.mouseHandler.isMouseGrabbed(), "Game input not restored");
+                require(client.screen == null && client.mouseHandler.isMouseGrabbed(), "Game input not restored");
                 var server = client.getSingleplayerServer();
                 operation = CompletableFuture.allOf(screenshot(client, "returned"), world.submit(context -> {
                     require(server.getTickCount() > serverTick, "Integrated server paused");
@@ -1587,7 +1592,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 step = Step.FINISH;
             }
             case FINISH -> {
-                System.out.println("GPU_CHECK PASS " + RenderSystem.getDevice().getDeviceInfo().backendName());
+                System.out.println("GPU_CHECK PASS " + RenderSystem.getDevice().getBackendName());
                 client.disconnectWithSavingScreen();
                 client.stop();
             }
@@ -1602,7 +1607,7 @@ public final class GraphicsCheck implements ClientModInitializer {
     }
 
     private static boolean handsHidden(Minecraft client) {
-        return client.gameRenderer.gameRenderState().guiRenderState.isHudHidden;
+        return client.gameRenderer.getGameRenderState().optionsRenderState.hideGui;
     }
 
     private static void control(Minecraft client, int key, int code) {
@@ -1677,7 +1682,7 @@ public final class GraphicsCheck implements ClientModInitializer {
     private CompletableFuture<Void> screenshot(Minecraft client, String name) {
         var saved = new CompletableFuture<Void>();
         Path file = client.gameDirectory.toPath().resolve(name + ".png");
-        Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+        Screenshot.takeScreenshot(client.getMainRenderTarget(), image -> {
             try (image) {
                 image.writeToFile(file);
                 if (name.equals("rotated")) {

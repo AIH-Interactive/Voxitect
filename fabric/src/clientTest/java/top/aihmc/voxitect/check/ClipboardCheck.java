@@ -82,14 +82,21 @@ final class ClipboardCheck {
         var extras = new Options(true, true, true);
         var extraInfo = ClipboardOps.copy(ctx, sel, ORIGIN, extras);
         require(extraInfo.biomes() && extraInfo.entities() == 1, "Missing copy flags " + extraInfo);
+        // A distant block can be written before its chunk is visible to entity queries.
+        // Keep the immediate entity/undo readback in the same tracked chunk as the copied stand.
+        var entityTarget = ORIGIN.add(0, 0, 6);
         var withEntity = ClipboardOps.preview(ctx, sel, new Request(Mode.PASTE, null,
-                new Placement(TARGET, 0, false, false), extras, "air"));
+                new Placement(entityTarget, 0, false, false), extras, "air"));
         var actual = edits.confirm(ctx, withEntity.id());
         require(!actual.partial(), "Entity paste partial " + actual);
-        var targetRegion = new com.sk89q.worldedit.regions.CuboidRegion(world, placed, TARGET.add(0, 2, 0));
-        require(world.getEntities(targetRegion).size() == 1, "Entity was not pasted");
+        var targetRegion = new com.sk89q.worldedit.regions.CuboidRegion(world, entityTarget.add(-2, 0, 0),
+                entityTarget.add(0, 2, 0));
+        var pasted = world.getEntities(targetRegion);
+        require(pasted.size() == 1, "Expected one pasted entity, got " + pasted.size());
+        var position = pasted.get(0).getLocation().toVector().toBlockPoint();
+        require(position.equals(entityTarget.add(-1, 0, 0)), "Incorrect pasted entity position " + position);
         edits.history(ctx, false);
         require(world.getEntities(targetRegion).isEmpty(), "Entity remained after undo");
-        System.out.println("CLIPBOARD_CHECK PASS X=98 air skip/overwrite, turn south, mirror west, overlap, cut, entity undo");
+        System.out.println("CLIPBOARD_CHECK PASS X=98 air skip/overwrite, turn south, mirror west, overlap, cut, entity undo at " + position);
     }
 }

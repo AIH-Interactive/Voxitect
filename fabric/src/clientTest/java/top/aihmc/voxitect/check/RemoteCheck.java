@@ -44,26 +44,26 @@ final class RemoteCheck {
         if (done || !client.isRunning()) return;
         if (System.nanoTime() > deadline) throw new AssertionError("Remote login timed out");
         if (client.player == null || waitTicks-- > 0) return;
-        if (requested && !saved && probe instanceof PairProbe pair && client.gui.screen() == null) {
+        if (requested && !saved && probe instanceof PairProbe pair && client.screen == null) {
             if (pair.reopen()) requested = false;
             else if (pair.changedWorld(client)) saved = true;
         }
-        if (requested && !saved && probe instanceof PermissionProbe permissions && client.gui.screen() == null
+        if (requested && !saved && probe instanceof PermissionProbe permissions && client.screen == null
                 && permissions.reopen()) {
             requested = false;
         }
-        if (requested && !saved && probe instanceof ReloadProbe reload && client.gui.screen() == null
+        if (requested && !saved && probe instanceof ReloadProbe reload && client.screen == null
                 && reload.reopen()) {
             requested = false;
         }
-        if (requested && !saved && probe instanceof ProxyProbe proxy && client.gui.screen() == null
+        if (requested && !saved && probe instanceof ProxyProbe proxy && client.screen == null
                 && proxy.reopen(client)) {
             requested = false;
         }
         if (!saved && !client.player.onGround()) return;
         if (requested) {
             if (refusal != null && !captured) {
-                if (client.gui.screen() != null) throw new AssertionError("Unauthorized screen opened");
+                if (client.screen != null) throw new AssertionError("Unauthorized screen opened");
                 if (story.equals("absent") ? !overlayMatches(client) : !NativeCheck.chatContains(client, refusal)) {
                     throw new AssertionError("Missing feedback: " + refusal);
                 }
@@ -71,7 +71,7 @@ final class RemoteCheck {
                 capture(client);
                 return;
             }
-            if (story.equals("bridgematrix") && client.gui.screen() == null && !saved) {
+            if (story.equals("bridgematrix") && client.screen == null && !saved) {
                 System.out.println("BRIDGE_CLIENT refused: no editor opened");
                 done = true;
                 client.stop();
@@ -81,7 +81,7 @@ final class RemoteCheck {
                 System.out.println("REMOTE_UI PASS " + story);
                 done = true;
                 client.stop();
-            } else if (client.gui.screen() instanceof RemoteScreen screen && !captured) {
+            } else if (client.screen instanceof RemoteScreen screen && !captured) {
                 if (!screen.hideSelf()) throw new AssertionError("Remote editor should hide local player");
                 if (probe != null) {
                     saved = probe.tick(client, screen);
@@ -91,8 +91,8 @@ final class RemoteCheck {
             }
             return;
         }
-        if (client.gui.screen() != null) return;
-        if (client.hasSingleplayerServer() || !client.isMultiplayerServer()) {
+        if (client.screen != null) return;
+        if (client.isLocalServer()) {
             throw new AssertionError("A real remote server connection is required");
         }
         // Resolve the complete UI entry signature on an installation with no WE classes.
@@ -110,7 +110,7 @@ final class RemoteCheck {
     }
 
     private boolean overlayMatches(Minecraft client) {
-        var hud = client.gui.hud;
+        var hud = client.gui;
         try {
             var field = hud.getClass().getDeclaredField("overlayMessageString");
             field.setAccessible(true);
@@ -122,7 +122,7 @@ final class RemoteCheck {
 
     private void capture(Minecraft client) {
         captured = true;
-        Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+        Screenshot.takeScreenshot(client.getMainRenderTarget(), image -> {
             try (image) {
                 image.writeToFile(client.gameDirectory.toPath().resolve(story + ".png"));
                 saved = true;

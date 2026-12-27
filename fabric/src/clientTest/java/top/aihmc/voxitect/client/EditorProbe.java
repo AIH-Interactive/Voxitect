@@ -11,7 +11,7 @@ public final class EditorProbe {
         try {
             var field = VoxitectScreen.class.getDeclaredField("editor");
             field.setAccessible(true);
-            return (EditorState) field.get((VoxitectScreen) client.gui.screen());
+            return (EditorState) field.get((VoxitectScreen) client.screen);
         } catch (ReflectiveOperationException failure) {
             throw new AssertionError(failure);
         }
@@ -99,7 +99,7 @@ public final class EditorProbe {
 
     public static top.aihmc.voxitect.world.Edits.Preview pen(Minecraft client) {
         var e = state(client);
-        if (e.preview == null || e.preview.changes() < 4 || ((VoxitectScreen) client.gui.screen()).layer() == null) {
+        if (e.preview == null || e.preview.changes() < 4 || ((VoxitectScreen) client.screen).layer() == null) {
             throw new AssertionError("Missing painted stroke " + e.status);
         }
         return e.preview;

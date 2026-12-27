@@ -56,12 +56,12 @@ public final class NativeCheck implements ClientModInitializer {
         if (System.nanoTime() > deadline) {
             throw new AssertionError("Timeout at " + step);
         }
-        if (!client.isGameLoadFinished() || client.gui.overlay() != null || waitTicks-- > 0) {
+        if (!client.isGameLoadFinished() || client.getOverlay() != null || waitTicks-- > 0) {
             return;
         }
         switch (step) {
             case CREATE -> {
-                var backend = RenderSystem.getDevice().getDeviceInfo().backendName();
+                var backend = RenderSystem.getDevice().getBackendName();
                 if (!backend.equalsIgnoreCase(System.getProperty("voxitect.test.backend"))) {
                     throw new AssertionError(backend);
                 }
@@ -71,10 +71,10 @@ public final class NativeCheck implements ClientModInitializer {
                         true, WorldDataConfiguration.DEFAULT);
                 step = Step.OPEN;
                 client.createWorldOpenFlows().createFreshLevel(id, settings, new WorldOptions(4815L, false, false),
-                        WorldPresets::createTestWorldDimensions, client.gui.screen());
+                        WorldPresets::createFlatWorldDimensions, client.screen);
             }
             case OPEN -> {
-                if (client.player == null || client.gui.screen() != null || !client.player.onGround()) {
+                if (client.player == null || client.screen != null || !client.player.onGround()) {
                     return;
                 }
                 var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0);
@@ -84,11 +84,11 @@ public final class NativeCheck implements ClientModInitializer {
                 waitTicks = 8;
             }
             case CHAT -> {
-                if (client.gui.screen() != null || !client.mouseHandler.isMouseGrabbed() || !hasMessage(client)) {
+                if (client.screen != null || !client.mouseHandler.isMouseGrabbed() || !hasMessage(client)) {
                     throw new AssertionError("Expected chat feedback with game input preserved");
                 }
                 step = Step.CAPTURE;
-                Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+                Screenshot.takeScreenshot(client.getMainRenderTarget(), image -> {
                     try (image) {
                         image.writeToFile(client.gameDirectory.toPath().resolve("optional.png"));
                         saved = true;
@@ -112,7 +112,7 @@ public final class NativeCheck implements ClientModInitializer {
     }
 
     static boolean chatContains(Minecraft client, String expected) {
-        var snapshot = client.gui.hud.getChat().storeState();
+        var snapshot = client.gui.getChat().storeState();
         try {
             var messages = snapshot.getClass().getDeclaredField("messages");
             messages.setAccessible(true);

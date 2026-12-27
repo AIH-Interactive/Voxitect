@@ -16,7 +16,8 @@ public final class ScatterCheck {
     public static volatile List<BlueprintLibrary.Model> models;
     public static volatile List<BlockVector3> sites;
     private static final Map<BlockVector3, BaseBlock> before = new LinkedHashMap<>();
-    private static int base;
+    // ScatterLayout mixes world Y into the seed. Match the reference hillside on every flat-world preset.
+    private static final int BASE_Y = 7;
 
     private ScatterCheck() {}
 
@@ -27,16 +28,16 @@ public final class ScatterCheck {
     }
 
     private static int height(int z) {
-        return base + Math.floorDiv(z - 4, 6);
+        return BASE_Y + Math.floorDiv(z - 4, 6);
     }
 
     public static boolean draw() {
-        return "OpenGL".equals(System.getProperty("voxitect.test.backend"));
+        return !"scatterseed".equals(System.getProperty("voxitect.test.story"));
     }
 
     private static BlueprintLibrary.Model sample(EditContext ctx, int x, int halfX, int halfZ, String name)
             throws Exception {
-        var center = BlockVector3.at(x, base + 2, -15);
+        var center = BlockVector3.at(x, BASE_Y + 2, -15);
         var selection = Selections.apply(ctx, new Box(center.add(-halfX, 0, -halfZ), center.add(halfX, 3, halfZ)));
         try (var edit = ctx.open()) {
             for (var p : Selections.require(ctx, selection)) {
@@ -68,7 +69,6 @@ public final class ScatterCheck {
     }
 
     public static void run(EditContext ctx) throws Exception {
-        base = ctx.actor().getBlockIn().toVector().toBlockPoint().y() + 3;
         models = List.of(sample(ctx, -11, 1, 1, "orange-3x3.schem"), sample(ctx, 10, 3, 2, "cyan-7x5.schem"));
         try (var edit = ctx.open()) {
             for (int z = 1; z <= 41; z++) {
@@ -84,13 +84,15 @@ public final class ScatterCheck {
             }
         }
         sites = List.copyOf(points);
-        Selections.apply(ctx, new Box(BlockVector3.at(-18, base, 4), BlockVector3.at(18, base + 10, 38)));
+        Selections.apply(ctx, new Box(BlockVector3.at(-18, BASE_Y, 4), BlockVector3.at(18, BASE_Y + 10, 38)));
         var options = new ScatterOps.Options(42, 72, 2, 40, -1, 10, true, 64, 2, 0, 6, "stone");
         var pool = List.of(new ScatterOps.Source(models.getFirst().revision(), 3),
                 new ScatterOps.Source(models.getLast().revision(), 2));
         var scatter = ScatterOps.preview(ctx, Selections.read(ctx), new ScatterOps.Request(pool, options,
                 List.of(), List.of(), true, ShapeOps.Filter.ANY));
-        check(scatter.stamps().size() == 10 && scatter.preview().changes() == 877, "seeded slope " + scatter.preview().note());
+        check(scatter.stamps().size() == 10 && scatter.preview().changes() == 877,
+                "seeded slope changes=" + scatter.preview().changes() + " " + scatter.preview().note());
+        System.out.println("SCATTER_SEED PASS height=" + BASE_Y + " stamps=10 changes=877");
         var center = sites.get(1);
         var sky = center.add(0, 24, 0);
         var none = generate(ctx, sites, 0, true, 0, 0, 0);

@@ -1,10 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
-import com.mojang.blaze3d.PrimitiveTopology;
 import com.mojang.blaze3d.vertex.BufferBuilder;
 import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.junit.jupiter.api.Test;
@@ -31,7 +31,7 @@ class ImGuiMeshTest {
         ImGuiMesh mesh = new ImGuiMesh(vertices, ImGuiMesh.copyIndices(source, 2));
 
         try (ByteBufferBuilder buffer = new ByteBufferBuilder(128)) {
-            BufferBuilder builder = new BufferBuilder(buffer, PrimitiveTopology.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            BufferBuilder builder = new BufferBuilder(buffer, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             mesh.emit(builder, 1, 3, 1, 2);
             try (MeshData data = builder.buildOrThrow()) {
                 assertEquals(4, data.drawState().vertexCount());

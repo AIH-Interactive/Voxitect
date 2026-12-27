@@ -50,6 +50,14 @@ def service(directory, jar, *, proxy=False):
             raise RuntimeError(f"{identifier} exited {process.returncode}")
 
 
+def verify_client(log):
+    text = log.read_text(encoding="utf-8")
+    if "TRANSFER PASS Paper -> Spigot" not in text:
+        raise RuntimeError("Backend transfer incomplete")
+    if "Error executing task on Client" in text or "Duplicate handler name:" in text:
+        raise RuntimeError("Client task failed during server transfer, see " + str(log))
+
+
 def run():
     with ExitStack() as ports:
         listeners = [ports.enter_context(socket.socket()) for _ in range(3)]
@@ -79,19 +87,17 @@ def run():
     (proxy / "velocity.toml").write_text(text, encoding="utf-8")
 
     with service(paper, paper_jar), service(spigot, spigot_jar), service(proxy, velocity, proxy=True):
-        command = [str(ROOT / "gradlew.bat"), ":fabric:checkVulkan", "-Pstory=transfer",
+        command = [str(ROOT / "gradlew.bat"), ":fabric:checkOpenGL", "-Pstory=transfer",
                    f"-PserverPort={entry}", "-PnativeDir=native/build/platforms", "--console=plain", "--max-workers=2"]
         with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, encoding="utf-8", errors="replace") as client:
             with (proxy / "client-console.log").open("w", encoding="utf-8") as log:
-                passed = False
                 for line in client.stdout:
                     print(line.rstrip(), flush=True)
                     log.write(line)
-                    if "TRANSFER PASS Paper -> Spigot" in line:
-                        passed = True
-                if client.wait() or not passed:
-                    raise RuntimeError("Backend transfer incomplete")
+                if client.wait():
+                    raise RuntimeError("Transfer client exited with an error")
+            verify_client(proxy / "client-console.log")
     for directory in (paper, spigot):
         server = (directory / "server-console.log").read_text(encoding="utf-8")
         if "VoxitectCheck joined the game" not in server or "Dispatch confirm on" in server:

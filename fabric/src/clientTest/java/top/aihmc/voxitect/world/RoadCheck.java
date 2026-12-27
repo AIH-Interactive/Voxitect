@@ -131,7 +131,7 @@ public final class RoadCheck {
     }
 
     public static boolean hand() {
-        return "OpenGL".equals(System.getProperty("voxitect.test.backend"));
+        return !"roadbezier".equals(System.getProperty("voxitect.test.story"));
     }
 
     public static void run(EditContext ctx) throws Exception {

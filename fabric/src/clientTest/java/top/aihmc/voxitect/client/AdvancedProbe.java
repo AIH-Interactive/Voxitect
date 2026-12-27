@@ -47,7 +47,7 @@ public final class AdvancedProbe {
     }
 
     public static GizmoProbe.Gesture aim(Minecraft client, int x, int z) {
-        var camera = client.gameRenderer.mainCamera();
+        var camera = client.gameRenderer.getMainCamera();
         var p = Gizmo.projectPoint(camera.getViewRotationProjectionMatrix(new Matrix4f()), camera.position(),
                 1280, 720, offset(x, z));
         check(p != null && p.x() > 80 && p.x() < 990 && p.y() > 75 && p.y() < 650, p);

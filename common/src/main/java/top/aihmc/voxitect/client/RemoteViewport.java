@@ -45,7 +45,7 @@ final class RemoteViewport {
     }
 
     private static Vec3 ray(Minecraft client, ImGuiIO io, float x, float y) {
-        var camera = client.gameRenderer.mainCamera();
+        var camera = client.gameRenderer.getMainCamera();
         return direction(
                 camera.getViewRotationProjectionMatrix(new Matrix4f()),
                 x, y, io.getDisplaySizeX(), io.getDisplaySizeY());
@@ -56,7 +56,7 @@ final class RemoteViewport {
     }
 
     private Vec3 pick(Minecraft client, RemoteEditor editor, Vec3 ray) {
-        Vec3 origin = client.gameRenderer.mainCamera().position();
+        Vec3 origin = client.gameRenderer.getMainCamera().position();
         var hit = client.level.clip(new ClipContext(
                 origin, origin.add(ray.scale(256)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
@@ -122,7 +122,7 @@ final class RemoteViewport {
 
         boolean captured = active && editor.gizmo.update(
                 editor,
-                client.gameRenderer.mainCamera(),
+                client.gameRenderer.getMainCamera(),
                 io.getDisplaySizeX(),
                 io.getDisplaySizeY(),
                 new GizmoProjection.Point(x, y),
@@ -143,7 +143,7 @@ final class RemoteViewport {
                 if (button == 2) {
                     drag = Drag.PAN;
                     Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
-                    panDepth = focus.subtract(client.gameRenderer.mainCamera().position()).dot(forward);
+                    panDepth = focus.subtract(client.gameRenderer.getMainCamera().position()).dot(forward);
                 } else if (button == 1) {
                     drag = Drag.LOOK;
                 } else if (io.getKeyAlt()) {

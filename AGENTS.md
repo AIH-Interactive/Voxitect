@@ -19,7 +19,7 @@
 
 - Windows 本机只编译 Windows x64 native，禁用本机 WSL。按版本使用 JDK 17、21 或 25。需要 Linux 构建且获授权时，按 [原生构建说明](native/README.md) 走局域网主机或 CI。Actions 仅手动，独立目标失败继续其他目标，构建不跑测试。未获指示不触发。
 - 构建、打包、测试均前台运行，用 PowerShell `2>&1 | Tee-Object -FilePath build.log` 记录，立即检查 `$LASTEXITCODE`。分场景归档日志。用真实窗口、GPU、同版 SDK 客户端和隔离的回环测试服。仅在已授权的测试服设置 EULA。最多两个不同玩家同时在线，分开 UUID、运行目录和日志。未经明确授权不用 Computer Use。
-- 禁止生命周期、重复启停和压力测试，已有此类项目记 `SKIPPED (Prohibited by user policy)`。按功能做必要运行。保留日志、截图、实际版本和哈希，区分 `PASS`、`FAIL`、`MANUAL/PENDING`、`SKIPPED`。手工待验不阻断自动工作。不得用无窗口模拟替代实机，或靠降级、关闭功能、静默回退通过验证。
+- 禁止生命周期、重复启停和压力测试，已有此类项目记 `SKIPPED (Prohibited by user policy)`。每个版本和加载器的跨服、直连、局域网等类型各测一次。已通过的沿用记录，新功能在同一连接合并核对。只有实际报错才可再次尝试，定位后只复验出错项。保留日志、截图、实际版本和哈希，区分 `PASS`、`FAIL`、`MANUAL/PENDING`、`SKIPPED`。手工待验不阻断自动工作。不得用无窗口模拟替代实机，或靠降级、关闭功能、静默回退通过验证。
 
 ## 版本与交付
 

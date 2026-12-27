@@ -140,37 +140,37 @@ def ordinaryMod = tasks.register('ordinaryClientJar', Jar) {
     from 'src/ordinary/resources'
 }
 
-['OpenGL', 'Vulkan'].each { backend ->
-    tasks.register("check${backend}", ClientProductionRunTask) {
-        group = 'verification'
-        description = "Run the packaged mod in a native ${backend} game client"
-        def story = providers.gradleProperty('story').getOrElse('workspace')
-        if (story == 'ordinary') {
-            mods.setFrom(ordinaryMod, configurations.clientTestMods)
-        } else {
-            mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
-        }
-        if (!(story ==~ /[a-z]+/)) {
-            throw new GradleException('Use a lowercase test scenario name')
-        }
-        runDir = rootProject.layout.buildDirectory.dir("ports/${minecraft_version}/fabric/client/${story}/${backend}")
-        jvmArgs.add("-Dvoxitect.test.story=${story}".toString())
-        javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-        def paired = story in ['pairone', 'pairtwo', 'lanhost', 'languest']
-        jvmArgs.addAll(paired ? '-Xmx2G' : '-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
-        jvmArgs.add('-Xlog:library=info:file=client-libraries.log')
-        programArgs.addAll('--graphicsBackend', backend.toUpperCase(Locale.ROOT), '--width', '1280', '--height', '720')
-        if (providers.gradleProperty('serverPort').isPresent()) {
-            int port = providers.gradleProperty('serverPort').get().toInteger()
-            assert port in 1..65535
-            def player = story in ['pairtwo', 'languest'] ? 'VoxitectGuest' : 'VoxitectCheck'
-            programArgs.addAll('--quickPlayMultiplayer', "127.0.0.1:${port}".toString(), '--username', player)
-            jvmArgs.add('-Dvoxitect.test.remote=true')
-        }
-        doFirst {
-            def options = runDir.file('options.txt').get().asFile
-            options.parentFile.mkdirs()
-            options.setText('''onboardAccessibility:false
+tasks.register('checkOpenGL', ClientProductionRunTask) {
+    def backend = 'OpenGL'
+    group = 'verification'
+    description = "Run the packaged mod in a native ${backend} game client"
+    def story = providers.gradleProperty('story').getOrElse('workspace')
+    if (story == 'ordinary') {
+        mods.setFrom(ordinaryMod, configurations.clientTestMods)
+    } else {
+        mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
+    }
+    if (!(story ==~ /[a-z]+/)) {
+        throw new GradleException('Use a lowercase test scenario name')
+    }
+    runDir = rootProject.layout.buildDirectory.dir("ports/${minecraft_version}/fabric/client/${story}/${backend}")
+    jvmArgs.add("-Dvoxitect.test.story=${story}".toString())
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    def paired = story in ['pairone', 'pairtwo', 'lanhost', 'languest']
+    jvmArgs.addAll(paired ? '-Xmx2G' : '-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
+    jvmArgs.add('-Xlog:library=info:file=client-libraries.log')
+    programArgs.addAll('--width', '1280', '--height', '720')
+    if (providers.gradleProperty('serverPort').isPresent()) {
+        int port = providers.gradleProperty('serverPort').get().toInteger()
+        assert port in 1..65535
+        def player = story in ['pairtwo', 'languest'] ? 'VoxitectGuest' : 'VoxitectCheck'
+        programArgs.addAll('--quickPlayMultiplayer', "127.0.0.1:${port}".toString(), '--username', player)
+        jvmArgs.add('-Dvoxitect.test.remote=true')
+    }
+    doFirst {
+        def options = runDir.file('options.txt').get().asFile
+        options.parentFile.mkdirs()
+        options.setText('''onboardAccessibility:false
 pauseOnLostFocus:false
 syncChunkWrites:false
 tutorialStep:none
@@ -178,6 +178,5 @@ renderDistance:5
 simulationDistance:5
 guiScale:2
 ''' + (story == 'palette' ? 'lang:zh_cn\n' : ''), 'UTF-8')
-        }
     }
 }

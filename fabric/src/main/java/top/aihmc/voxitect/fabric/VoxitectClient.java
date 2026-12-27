@@ -9,7 +9,6 @@ import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
-import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.KeyMapping;
@@ -35,14 +34,14 @@ public final class VoxitectClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         remote.register((client, editor) -> {
-            if (initRenderer(client)) client.gui.setScreen(new RemoteScreen(renderer, editor));
+            if (initRenderer(client)) client.setScreen(new RemoteScreen(renderer, editor));
         });
         KeyMapping open = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.voxitect.open", InputConstants.KEY_Y, KeyMapping.Category.MISC));
         // Vanilla targets the player's line of sight. Only show the viewport hit while editing.
         LevelRenderEvents.BEFORE_BLOCK_OUTLINE.register((context, outline) -> !editing());
-        LevelExtractionEvents.END_EXTRACTION.register(context -> {
-            var screen = Minecraft.getInstance().gui.screen();
+        LevelRenderEvents.END_EXTRACTION.register(context -> {
+            var screen = Minecraft.getInstance().screen;
             context.levelState().setData(PREVIEW, screen instanceof EditorView editor ? editor.layer() : null);
         });
         LevelRenderEvents.COLLECT_SUBMITS.register(context -> {
@@ -59,7 +58,7 @@ public final class VoxitectClient implements ClientModInitializer {
         ClientTickEvents.END_CLIENT_TICK.register(client -> {
             remote.tick(client);
             while (open.consumeClick()) {
-                if (client.gui.screen() == null && client.player != null) {
+                if (client.screen == null && client.player != null) {
                     openEditor(client);
                 }
             }
@@ -80,16 +79,16 @@ public final class VoxitectClient implements ClientModInitializer {
     }
 
     private static boolean editing() {
-        return Minecraft.getInstance().gui.screen() instanceof EditorView;
+        return Minecraft.getInstance().screen instanceof EditorView;
     }
 
     private void openEditor(Minecraft client) {
-        if (!client.hasSingleplayerServer() || client.isMultiplayerServer()) {
+        if (!client.isSingleplayer()) {
             remote.open(client);
             return;
         }
         if (!FabricLoader.getInstance().isModLoaded("worldedit")) {
-            client.gui.hud.getChat().addClientSystemMessage(Component.translatable("voxitect.requires_worldedit"));
+            client.gui.getChat().addClientSystemMessage(Component.translatable("voxitect.requires_worldedit"));
             return;
         }
         if (initRenderer(client)) LocalEditor.open(client, renderer);
@@ -104,7 +103,7 @@ public final class VoxitectClient implements ClientModInitializer {
                 renderer = new ImGuiRenderer(client, font);
             } catch (IOException | LinkageError unavailable) {
                 LOGGER.error("Cannot initialize Voxitect native UI", unavailable);
-                client.gui.hud.getChat().addClientSystemMessage(
+                client.gui.getChat().addClientSystemMessage(
                         Component.translatable("voxitect.native_unavailable", unavailable.getMessage()));
                 return false;
             }
@@ -115,7 +114,7 @@ public final class VoxitectClient implements ClientModInitializer {
     // Class verification of the actual editor is deferred until the optional mod has been checked.
     private static final class LocalEditor {
         static void open(Minecraft client, ImGuiRenderer renderer) {
-            client.gui.setScreen(new VoxitectScreen(renderer, new IntegratedWorldAccess(client)));
+            client.setScreen(new VoxitectScreen(renderer, new IntegratedWorldAccess(client)));
         }
     }
 }

@@ -57,7 +57,7 @@ final class RemoteLink {
 
     private void fail(Minecraft client, String reason) {
         if (deadline != 0 || editor != null) {
-            client.gui.hud.getChat().addClientSystemMessage(Component.literal("Voxitect · " + reason));
+            client.gui.getChat().addClientSystemMessage(Component.literal("Voxitect · " + reason));
         }
         session = deadline = 0;
         editor = null;
@@ -123,7 +123,7 @@ final class RemoteLink {
             send(Message.of(Op.OPEN, ++request, session, message.revision(), Map.of()));
         } else if (session != 0 && session == message.session()) {
             if (editor == null && message.op() == Op.STATE) {
-                if (client.gui.screen() != null || client.level != level || client.player == null) {
+                if (client.screen != null || client.level != level || client.player == null) {
                     send(Message.of(Op.CLOSE, ++request, session, message.revision(), Map.of()));
                     return;
                 }
@@ -135,7 +135,7 @@ final class RemoteLink {
                 deadline = 0;
                 show.accept(client, editor);
                 if (editor != null) editor.start();
-            } else if (editor != null && client.gui.screen() instanceof RemoteScreen) {
+            } else if (editor != null && client.screen instanceof RemoteScreen) {
                 deadline = message.op() == Op.QUEUED ? System.nanoTime() + 60_000_000_000L : 0;
                 editor.receive(message);
             }

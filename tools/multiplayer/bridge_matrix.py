@@ -90,7 +90,7 @@ def base_game(server, directory):
 def scenario(version, platform, engine, backend, story="bridgematrix", variant=None):
     if story not in ("bridgematrix", "bridgepair", "crosslibrary", "denied", "permissions", "remotereload"):
         raise ValueError("Unknown Bridge acceptance scenario")
-    if platform not in ("Paper", "Spigot") or backend not in ("OpenGL", "Vulkan"):
+    if platform not in ("Paper", "Spigot") or backend != "OpenGL":
         raise ValueError("Select the exact server and rendering platform")
     if engine not in ("WorldEdit", "FastAsyncWorldEdit"):
         raise ValueError("Choose exactly one engine")

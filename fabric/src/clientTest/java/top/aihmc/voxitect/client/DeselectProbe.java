@@ -22,7 +22,7 @@ public final class DeselectProbe {
     private DeselectProbe() {}
 
     public static boolean menu() {
-        return "Vulkan".equals(System.getProperty("voxitect.test.backend"));
+        return "deselectmenu".equals(System.getProperty("voxitect.test.story"));
     }
 
     public static void prepare(EditContext ctx) throws Exception {
@@ -79,7 +79,7 @@ public final class DeselectProbe {
     public static void paint(Minecraft client, boolean white) {
         var editor = EditorProbe.state(client);
         // LevelRenderer clears the list after rendering but keeps the extracted count.
-        int count = client.gameRenderer.gameRenderState().levelRenderState.lastEntityRenderStateCount;
+        int count = client.gameRenderer.getGameRenderState().levelRenderState.lastEntityRenderStateCount;
         if (!white) {
             hiddenCount = count;
         } else {

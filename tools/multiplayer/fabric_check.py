@@ -39,7 +39,7 @@ def configure_pair(directory, config):
 
 def paired_clients(directory, port, lan=False):
     first, second = ("lanhost", "languest") if lan else ("pairone", "pairtwo")
-    second_backend = "Vulkan" if CLIENT in ("26.3", "26.2") else "OpenGL"
+    second_backend = "OpenGL"
     sync = directory / "pair-sync"
     sync.mkdir()
     env = dict(os.environ, VOXITECT_PAIR_SYNC=str(sync))
@@ -123,7 +123,7 @@ def verify_missing(directory):
 def run(story, backend):
     if os.getenv("VOXITECT_ACCEPT_EULA") != "true":
         raise RuntimeError("Accept the Minecraft EULA before running this test")
-    if backend not in ("OpenGL", "Vulkan") or not story.isalpha() or not story.islower():
+    if backend != "OpenGL" or not story.isalpha() or not story.islower():
         raise ValueError("Invalid client test scenario")
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))

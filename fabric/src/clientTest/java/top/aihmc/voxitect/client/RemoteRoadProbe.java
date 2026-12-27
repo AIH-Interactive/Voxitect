@@ -19,7 +19,7 @@ final class RemoteRoadProbe extends RemoteProbe {
 
     private void point(Minecraft client, int x, int z) {
         var target = at(x, z);
-        var camera = client.gameRenderer.mainCamera();
+        var camera = client.gameRenderer.getMainCamera();
         var eye = camera.position();
         var clip = camera.getViewRotationProjectionMatrix(new Matrix4f()).transform(new Vector4f(
                 (float) (target.x() + 0.5 - eye.x), (float) (target.y() + 1 - eye.y),

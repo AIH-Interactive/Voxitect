@@ -44,7 +44,7 @@ public final class RoadProbe {
     public static GizmoProbe.Gesture point(Minecraft client, int i) {
         var editor = EditorProbe.state(client);
         check(editor.path.profile != null, editor.status);
-        var camera = client.gameRenderer.mainCamera();
+        var camera = client.gameRenderer.getMainCamera();
         var node = RoadCheck.start.add((RoadCheck.hand() ? DRAW : BEZIER).get(i));
         var p = Gizmo.projectPoint(camera.getViewRotationProjectionMatrix(new Matrix4f()),
                 camera.position(), 1280, 720, node);

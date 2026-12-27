@@ -37,13 +37,13 @@ final class Viewport {
     }
 
     private static Vec3 ray(Minecraft client, ImGuiIO io, float x, float y) {
-        var camera = client.gameRenderer.mainCamera();
+        var camera = client.gameRenderer.getMainCamera();
         return direction(camera.getViewRotationProjectionMatrix(new Matrix4f()), x, y,
                 io.getDisplaySizeX(), io.getDisplaySizeY());
     }
 
     private static Vec3 pick(Minecraft client, EditorState editor, Vec3 ray) {
-        Vec3 origin = client.gameRenderer.mainCamera().position();
+        Vec3 origin = client.gameRenderer.getMainCamera().position();
         var hit = client.level.clip(new ClipContext(origin, origin.add(ray.scale(256)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
         if (hit.getType() == HitResult.Type.BLOCK) {
@@ -78,7 +78,7 @@ final class Viewport {
         if (!active) {
             editor.gizmo.cancel();
         }
-        boolean captured = editor.gizmo.update(client.gameRenderer.mainCamera(), io.getDisplaySizeX(),
+        boolean captured = editor.gizmo.update(client.gameRenderer.getMainCamera(), io.getDisplaySizeX(),
                 io.getDisplaySizeY(), new Gizmo.Point(x, y), active && inside && !overUi && drag == Drag.NONE,
                 ImGui.isMouseClicked(0), ImGui.isMouseDown(0));
         if (active && inside && !overUi && !captured) {
@@ -89,14 +89,14 @@ final class Viewport {
             }
             if (drag == Drag.NONE && (ImGui.isMouseClicked(0) || ImGui.isMouseClicked(1) || ImGui.isMouseClicked(2))) {
                 button = ImGui.isMouseClicked(2) ? 2 : ImGui.isMouseClicked(1) ? 1 : 0;
-                var origin = client.gameRenderer.mainCamera().position();
+                var origin = client.gameRenderer.getMainCamera().position();
                 if (button == 0 && editor.tool == EditorState.Tool.SCATTER
                         && editor.scatter.pick(origin, editor.hover == null ? origin.add(ray.scale(256)) : editor.focus)) {
                     drag = Drag.NONE;
                 } else if (button == 2 || button == 0 && editor.tool == EditorState.Tool.HAND) {
                     drag = Drag.PAN;
                     Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
-                    panDepth = editor.focus.subtract(client.gameRenderer.mainCamera().position()).dot(forward);
+                    panDepth = editor.focus.subtract(client.gameRenderer.getMainCamera().position()).dot(forward);
                 } else {
                     drag = button == 1 ? Drag.LOOK : Drag.TOOL;
                 }
@@ -104,7 +104,7 @@ final class Viewport {
             if (drag == Drag.TOOL && editor.tool == EditorState.Tool.SHAPE && editor.shape.sightLasso()
                     && !editor.busy()) {
                 if (previous == null && editor.hover != null) {
-                    var eye = client.gameRenderer.mainCamera().position();
+                    var eye = client.gameRenderer.getMainCamera().position();
                     editor.shape.view = new Sightline.View(eye.x, eye.y, eye.z, editor.face);
                 } else if (previous != null && editor.shape.view != null && !editor.shape.points.isEmpty()) {
                     editor.hover = editor.shape.view.project(editor.shape.points.getFirst(), ray);
@@ -122,7 +122,7 @@ final class Viewport {
             editor.point(editor.hover, previous == null);
             previous = editor.hover;
         }
-        editor.guides.frame(client.gameRenderer.mainCamera(), editor, io.getDisplaySizeX(), io.getDisplaySizeY());
+        editor.guides.frame(client.gameRenderer.getMainCamera(), editor, io.getDisplaySizeX(), io.getDisplaySizeY());
         if (editor.showGuides) {
             drawGuides(client, editor);
         }

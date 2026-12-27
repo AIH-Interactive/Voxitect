@@ -53,7 +53,7 @@ public class RemoteProbe {
             System.out.println("REMOTE_STEP " + step + " " + editor.status);
         }
         if (step == 0) {
-            String backend = RenderSystem.getDevice().getDeviceInfo().backendName();
+            String backend = RenderSystem.getDevice().getBackendName();
             require(backend.equalsIgnoreCase(System.getProperty("voxitect.test.backend")), backend);
         }
         return advance(client, editor);
@@ -181,7 +181,7 @@ public class RemoteProbe {
 
     protected void capture(Minecraft client, String name) {
         saving = new CompletableFuture<>();
-        Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+        Screenshot.takeScreenshot(client.getMainRenderTarget(), image -> {
             try (image) {
                 image.writeToFile(client.gameDirectory.toPath().resolve(name + ".png"));
                 saving.complete(null);

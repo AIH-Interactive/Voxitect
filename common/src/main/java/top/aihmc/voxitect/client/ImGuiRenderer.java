@@ -26,6 +26,7 @@ import net.minecraft.client.renderer.state.gui.GuiRenderState;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
+import org.lwjgl.system.MemoryUtil;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -39,7 +40,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 
-/** Uses Minecraft's active device and GUI pass on both OpenGL and Vulkan. */
+/** Uses Minecraft's active OpenGL device and GUI pass. */
 public final class ImGuiRenderer implements AutoCloseable {
     private static final Logger LOGGER = LoggerFactory.getLogger(ImGuiRenderer.class);
     private final Minecraft client;
@@ -92,7 +93,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     }
 
     String backend() {
-        return RenderSystem.getDevice().getDeviceInfo().backendName();
+        return RenderSystem.getDevice().getBackendName();
     }
 
     private void loadFont(ImFontAtlas atlas, Path font) {
@@ -101,7 +102,7 @@ public final class ImGuiRenderer implements AutoCloseable {
         ImInt height = new ImInt();
         ByteBuffer pixels = atlas.getTexDataAsRGBA32(width, height);
         NativeImage image = new NativeImage(width.get(), height.get(), false);
-        image.getPixelBytes().put(pixels);
+        MemoryUtil.memByteBuffer(image.getPointer(), width.get() * height.get() * 4).put(pixels);
         atlas.setTexID(upload("font", image));
         atlas.clearTexData();
     }
@@ -185,7 +186,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     }
 
     private void submit(ImDrawData data, GuiGraphicsExtractor graphics, int width, int height, int scale) {
-        GuiRenderState gui = client.gameRenderer.gameRenderState().guiRenderState;
+        GuiRenderState gui = client.gameRenderer.getGameRenderState().guiRenderState;
         for (int list = 0; list < data.getCmdListsCount(); list++) {
             ImGuiMesh mesh = ImGuiMesh.snapshot(data, list);
             for (int cmd = 0; cmd < data.getCmdListCmdBufferSize(list); cmd++) {

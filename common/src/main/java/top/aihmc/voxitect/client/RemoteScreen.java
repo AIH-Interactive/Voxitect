@@ -76,8 +76,8 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     @Override
     public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        // 26.2 reads this frame's HUD flag when rendering first-person hands and the 3D crosshair.
-        minecraft.gameRenderer.gameRenderState().guiRenderState.isHudHidden = true;
+        // 26.1.2 reads the extracted HUD option when rendering first-person hands and the 3D crosshair.
+        minecraft.gameRenderer.getGameRenderState().optionsRenderState.hideGui = true;
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
             if (!focused) heldKeys.clear();

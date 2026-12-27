@@ -45,7 +45,7 @@ public final class ScatterProbe {
     }
 
     private static Gizmo.Point project(Minecraft client, com.sk89q.worldedit.math.BlockVector3 position) {
-        var camera = client.gameRenderer.mainCamera();
+        var camera = client.gameRenderer.getMainCamera();
         var p = Gizmo.projectPoint(camera.getViewRotationProjectionMatrix(new Matrix4f()),
                 camera.position(), 1280, 720, position);
         check(p != null && p.x() > 85 && p.x() < 980 && p.y() > 82 && p.y() < 640, "projection " + p);

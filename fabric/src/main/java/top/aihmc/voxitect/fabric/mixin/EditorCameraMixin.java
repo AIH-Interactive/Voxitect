@@ -19,7 +19,7 @@ abstract class EditorCameraMixin {
     // Run after vanilla positioning but before frustum setup, fog sampling and all rendering.
     @Inject(method = "alignWithEntity", at = @At("TAIL"))
     private void voxitectCamera(float partialTick, CallbackInfo info) {
-        if (Minecraft.getInstance().gui.screen() instanceof EditorView screen) {
+        if (Minecraft.getInstance().screen instanceof EditorView screen) {
             Camera camera = (Camera) (Object) this;
             var pose = screen.camera().pose(camera.position(), camera.yRot(), camera.xRot());
             setPosition(pose.eye());
