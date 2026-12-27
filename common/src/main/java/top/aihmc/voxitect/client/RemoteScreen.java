@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import com.mojang.blaze3d.platform.InputConstants;
 import imgui.ImGui;
 import imgui.ImGuiIO;
@@ -79,6 +80,7 @@ public final class RemoteScreen extends Screen implements EditorView {
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
             if (!focused) heldKeys.clear();
+            if (!focused) panel.shortcuts.lostFocus();
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
@@ -90,7 +92,7 @@ public final class RemoteScreen extends Screen implements EditorView {
                         editor.block, editor::construct, editor.hasDraft(), editor.conflicts.total());
             }
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
-            viewport.frame(minecraft, editor, io);
+            if (!panel.shortcuts.visible()) viewport.frame(minecraft, editor, io);
             RemoteGizmoOverlay.draw(editor.gizmo);
         });
         textInput = focused && io.getWantTextInput();
@@ -140,6 +142,10 @@ public final class RemoteScreen extends Screen implements EditorView {
     @Override
     public boolean keyPressed(int code, int scanCode, int modifiers) {
         if (!heldKeys.add(code)) return true;
+        if (panel.shortcuts.visible()) {
+            if (panel.shortcuts.capture(code, modifiers)) return true;
+            return key(code, modifiers, true);
+        }
         if (editor.library.visible) {
             if (!textInput && !popup && code == InputConstants.KEY_ESCAPE) {
                 if (!editor.busy) {
@@ -150,28 +156,28 @@ public final class RemoteScreen extends Screen implements EditorView {
             return key(code, modifiers, true);
         }
         if (!textInput && !popup) {
-            if (ImGuiInput.controlOnly(modifiers)
-                    && (code == InputConstants.KEY_Z || code == InputConstants.KEY_Y)) {
+            Action action = EditorKeybindings.match(code, modifiers);
+            if (action == Action.UNDO || action == Action.REDO) {
                 if (!editor.busy && !editor.hasDraft() && editor.camera.design.drawing()) {
-                    editor.camera.design.step(code == InputConstants.KEY_Y);
+                    editor.camera.design.step(action == Action.REDO);
                 } else {
-                    editor.history(code == InputConstants.KEY_Y);
+                    editor.history(action == Action.REDO);
                 }
                 return true;
             }
-            if (ImGuiInput.isDeselect(code, modifiers)) {
+            if (action == Action.DESELECT) {
                 editor.clear();
                 return true;
             }
-            if (code == InputConstants.KEY_V && modifiers == 0) {
+            if (action == Action.DESIGN) {
                 editor.camera.design.open = !editor.camera.design.open;
                 return true;
             }
-            if (code == InputConstants.KEY_B) {
+            if (action == Action.OVERHEAD) {
                 overhead();
                 return true;
             }
-            if (code == InputConstants.KEY_HOME) {
+            if (action == Action.RESET_CAMERA) {
                 resetCamera();
                 return true;
             }

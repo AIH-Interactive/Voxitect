@@ -20,13 +20,11 @@ final class ImGuiInput {
                 (modifiers & GLFW.GLFW_MOD_SHIFT) != 0, (modifiers & GLFW.GLFW_MOD_ALT) != 0);
     }
 
-    static boolean controlOnly(int modifiers) {
-        int mask = GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER;
-        return (modifiers & mask) == GLFW.GLFW_MOD_CONTROL;
-    }
-
-    static boolean isDeselect(int key, int modifiers) {
-        return key == InputConstants.KEY_D && controlOnly(modifiers);
+    static String prefix(int modifiers) {
+        return ((modifiers & GLFW.GLFW_MOD_CONTROL) != 0 ? "Ctrl+" : "")
+                + ((modifiers & GLFW.GLFW_MOD_SHIFT) != 0 ? "Shift+" : "")
+                + ((modifiers & GLFW.GLFW_MOD_ALT) != 0 ? "Alt+" : "")
+                + ((modifiers & GLFW.GLFW_MOD_SUPER) != 0 ? "Super+" : "");
     }
 
     static int button(int glfwButton) {

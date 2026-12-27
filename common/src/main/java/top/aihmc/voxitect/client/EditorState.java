@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import com.sk89q.worldedit.math.BlockVector3;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
@@ -348,7 +349,7 @@ final class EditorState {
         } else if (focus != null) {
             camera.overhead(focus, 20);
         }
-        status = "俯视 · 滚轮缩放，中键平移，Home 复位";
+        status = "俯视 · 滚轮缩放，中键平移，" + Action.RESET_CAMERA.key() + " 复位";
     }
 
     void resetCamera() {
