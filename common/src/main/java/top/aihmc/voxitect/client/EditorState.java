@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
 import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.aihmc.voxitect.protocol.Conflicts;
 import top.aihmc.voxitect.world.Box;
 import top.aihmc.voxitect.world.ClipboardOps;
 import top.aihmc.voxitect.world.EditContext;
@@ -52,6 +54,9 @@ final class EditorState {
     Selections.Snapshot selection;
     Selections.Distribution stats;
     Edits.Preview preview;
+    Conflicts conflicts = Conflicts.NONE;
+    private CompletableFuture<Conflicts> review;
+    private int reviewTicks;
     final Deque<Edits.Result> recent = new ArrayDeque<>();
     String pickedSource;
     final ClipDraft clip = new ClipDraft(this);
@@ -111,7 +116,11 @@ final class EditorState {
                 return;
             }
             if (failure != null) {
-                LOGGER.warn("Editor operation failed", failure);
+                if (failure instanceof Edits.Changed changed) {
+                    conflicts = changed.conflicts();
+                } else {
+                    LOGGER.warn("Editor operation failed", failure);
+                }
                 error = failure.getMessage() == null ? failure.getClass().getSimpleName() : failure.getMessage();
             } else {
                 accept.accept(value);
@@ -170,6 +179,7 @@ final class EditorState {
     }
 
     private void clearSelectionDraft() {
+        conflicts = Conflicts.NONE;
         frameDraft = null;
         waitingForSecond = false;
         dragStart = null;
@@ -380,8 +390,27 @@ final class EditorState {
         run(prepare, this::acceptPreview);
     }
 
+    void reviewPreview() {
+        if (preview == null || preview.changes() == 0 || busy() || error != null
+                || review != null && !review.isDone() || ++reviewTicks < 20) return;
+        reviewTicks = 0;
+        var expected = preview;
+        review = world.submit(ctx -> ctx.edits().review(ctx, expected.id()));
+        review.whenComplete((result, failure) -> {
+            if (preview != expected || !world.isCurrent()) return;
+            if (failure != null) {
+                conflicts = Conflicts.NONE;
+                error = failure.getMessage();
+            } else if (result != null) {
+                conflicts = result;
+            }
+        });
+    }
+
     void acceptPreview(Edits.Preview result) {
         preview = result;
+        conflicts = result.conflicts();
+        reviewTicks = 0;
         status = result.name() + " · 匹配 " + result.matched() + " 格"
                 + (result.changes() == 0 ? "，无变化" : "，预计修改 " + result.changes() + " 格")
                 + " · " + elapsed() + " ms";
@@ -395,11 +424,16 @@ final class EditorState {
         run(ctx -> ctx.edits().strokes().draw(ctx, prepare), this::showStrokes);
     }
 
+    void buildStroke(long gesture, WorldAccess.Task<Edits.Preview> prepare) {
+        run(ctx -> ctx.edits().strokes().drawBuild(ctx, gesture, prepare), this::showStrokes);
+    }
+
     private void showStrokes(StrokeHistory.State state) {
         strokeCursor = state.cursor();
         strokeCount = state.size();
         if (strokeCursor == 0 && strokeCount > 0) {
             preview = null;
+            conflicts = Conflicts.NONE;
         } else {
             acceptPreview(state.preview());
         }
@@ -421,6 +455,7 @@ final class EditorState {
         if (strokeCount > 0) {
             return;
         }
+        if (!busy()) conflicts = Conflicts.NONE;
         if (preview != null && !busy()) {
             long id = preview.id();
             preview = null;
@@ -436,6 +471,7 @@ final class EditorState {
     }
 
     void applied(Edits.Result result) {
+        conflicts = Conflicts.NONE;
         recent.addFirst(result);
         if (recent.size() > 50) {
             recent.removeLast();
@@ -523,6 +559,7 @@ final class EditorState {
             strokeCount = strokeCursor = 0;
             status = "正在提交 " + preview.name();
             preview = null;
+            conflicts = Conflicts.NONE;
             stats = null;
             run(ctx -> ctx.edits().confirm(ctx, id), result -> {
                 applied(result);
@@ -570,7 +607,8 @@ final class EditorState {
         if (gizmo.cancel()) {
             return true;
         }
-        if (busy() || !previewHistory() && !hasDraft() && !file.active() && shape.points.isEmpty() && build.points.isEmpty()
+        if (busy() || conflicts.total() == 0 && !previewHistory() && !hasDraft() && !file.active()
+                && shape.points.isEmpty() && build.points.isEmpty()
                 && brush.points.isEmpty() && path.nodes.isEmpty() && scatter.stamps.isEmpty() && scatter.stroke.isEmpty()
                 && advanced.points.isEmpty() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
             return false;
@@ -598,6 +636,9 @@ final class EditorState {
     void close() {
         shelf.capture();
         library.close();
+        preview = null;
+        conflicts = Conflicts.NONE;
+        if (review != null) review.cancel(false);
         if (pending != null) {
             pending.cancel(false);
         }

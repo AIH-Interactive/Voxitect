@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -6,7 +7,6 @@ import imgui.ImGuiIO;
 import imgui.flag.ImGuiHoveredFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.CircleGizmo;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.ClipContext;
@@ -15,6 +15,7 @@ import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector3f;
+import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.world.Sightline;
 
 final class Viewport {
@@ -196,11 +197,22 @@ final class Viewport {
         }
         if ((editor.tool == EditorState.Tool.BRUSH || editor.tool == EditorState.Tool.EXPRESSION) && editor.hover != null) {
             boolean formula = editor.tool == EditorState.Tool.EXPRESSION;
-            var plane = !formula && editor.brush.mode.terrain() || editor.face.y() != 0 ? CircleGizmo.Plane.XZ
-                    : editor.face.x() != 0 ? CircleGizmo.Plane.YZ : CircleGizmo.Plane.XY;
-            Gizmos.circle(center(editor.hover).add(editor.face.x() * 0.51, editor.face.y() * 0.51,
-                    editor.face.z() * 0.51), (formula ? editor.advanced.radius : editor.brush.radius) + 0.5f, plane,
-                    GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
+            var origin = center(editor.hover).add(editor.face.x() * 0.51, editor.face.y() * 0.51,
+                    editor.face.z() * 0.51);
+            float radius = (formula ? editor.advanced.radius : editor.brush.radius) + 0.5f;
+            if (!formula && editor.brush.mode.terrain() || editor.face.y() != 0) {
+                Gizmos.circle(origin, radius, GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
+            } else {
+                // The 26.3 circle primitive only draws on XZ. Keep wall guides in the hit face.
+                Vec3 axis = editor.face.x() != 0 ? new Vec3(0, 0, radius) : new Vec3(radius, 0, 0);
+                Vec3 last = origin.add(axis);
+                for (int i = 1; i <= 32; i++) {
+                    double angle = i * Math.PI / 16;
+                    Vec3 next = origin.add(axis.scale(Math.cos(angle))).add(0, radius * Math.sin(angle), 0);
+                    Gizmos.line(last, next, 0xFFFFD78A, 2).setAlwaysOnTop();
+                    last = next;
+                }
+            }
         }
         if (editor.tool == EditorState.Tool.PATH) {
             pathGuides(editor.path);
@@ -248,19 +260,22 @@ final class Viewport {
                     GizmoStyle.stroke(editor.preview == null ? 0xFFF59E0B : 0xFF34D399, 2));
             endpoint(editor.file.location(), 0xFFFFD78A);
         }
-        if (editor.preview != null) {
+        if (editor.preview != null && !editor.conflicts.truncated()) {
             for (var origin : editor.preview.biomeCells()) {
-                Gizmos.cuboid(bounds(origin, origin).inflate(.003),
+                Gizmos.cuboid(bounds(origin, origin.add(3, 3, 3)).inflate(.003),
                         GizmoStyle.strokeAndFill(0xFF2DD4BF, 1.5f, 0x302DD4BF)).setAlwaysOnTop();
             }
             boolean scatterModels = editor.tool == EditorState.Tool.SCATTER && editor.candidates.covers(editor.preview);
+            var hidden = java.util.Set.copyOf(editor.conflicts.points());
             for (var sample : editor.preview.samples()) {
+                var pos = sample.point();
+                if (!hidden.isEmpty() && hidden.contains(new Cell(pos.x(), pos.y(), pos.z()))) continue;
                 if (editor.tool == EditorState.Tool.FLUID) {
                     SceneGuides.liquid(sample);
                     continue;
                 }
                 boolean clearing = sample.state().equals("minecraft:air");
-                if ((building != null || scatterModels) && !clearing) {
+                if (hidden.isEmpty() && (building != null || scatterModels) && !clearing) {
                     continue;
                 }
                 var style = clearing ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
@@ -276,6 +291,7 @@ final class Viewport {
             Gizmos.cuboid(bounds(editor.anchor, editor.anchor).inflate(.004),
                     GizmoStyle.stroke(0xFFF59E0B)).setAlwaysOnTop();
         }
+        ConflictGuides.draw(editor.conflicts);
     }
 
     private static void endpoint(BlockVector3 point, int color) {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
@@ -171,11 +172,16 @@ public final class ClipboardOps {
         }
         output.putAll(paste.blocks);
         var changes = new LinkedHashMap<BlockVector3, Edits.Change>();
+        var observed = new LinkedHashMap<BlockVector3, BaseBlock>();
+        if (request.mode != Mode.PASTE) {
+            for (var point : clip.getRegion()) observed.put(point, clip.getFullBlock(point));
+        }
         int collisions = 0;
         for (var e : output.entrySet()) {
             var p = e.getKey();
             checkPoint(ctx, edit, p);
             var old = edit.getFullBlock(p);
+            observed.putIfAbsent(p, old);
             if (!old.equals(e.getValue())) {
                 if (paste.blocks.containsKey(p) && !old.getBlockType().getMaterial().isAir()) {
                     collisions++;
@@ -185,9 +191,12 @@ public final class ClipboardOps {
         }
         Map<BlockVector3, BiomeType> previous = new LinkedHashMap<>();
         for (var cell : paste.biomes.values()) {
-            checkPoint(ctx, edit, cell.point());
             var old = edit.getBiome(cell.point());
             if (!old.equals(cell.type())) {
+                if (cell.coverage() != -1L) {
+                    throw new IllegalArgumentException("群系粘贴须覆盖完整的 4×4×4 单元，请调整落点或关闭群系粘贴");
+                }
+                checkBiome(ctx, edit, cell.point());
                 previous.put(cell.point(), old);
             }
         }
@@ -200,7 +209,7 @@ public final class ClipboardOps {
         if (extras > 0) {
             note += " · 群系单元 " + previous.size() + "，实体新增 " + paste.entities.size() + "、移除 " + removed;
         }
-        return ctx.edits().offer(ctx, request.mode.label, output.size(), changes, extras, note, (current, writer) -> {
+        return ctx.edits().offer(ctx, request.mode.label, output.size(), changes, observed, extras, note, (current, writer) -> {
             authorize(current, request);
             validate.perform(current, writer);
             if (clearSource) {
@@ -210,7 +219,7 @@ public final class ClipboardOps {
                 checkPoint(current, writer, p);
             }
             for (var e : previous.entrySet()) {
-                checkPoint(current, writer, e.getKey());
+                checkBiome(current, writer, e.getKey());
                 Edits.check(writer.getBiome(e.getKey()).equals(e.getValue()));
             }
             var toRemove = clearSource && options.entities ? movable(writer, clip.getRegion()) : List.<Entity>of();
@@ -243,6 +252,13 @@ public final class ClipboardOps {
                 }
             }
         });
+    }
+
+    private static void checkBiome(EditContext ctx, EditSession edit, BlockVector3 origin) {
+        Selections.checkHeight(ctx, new Box(origin, origin.add(3, 3, 3)));
+        if (!BiomeCell.allMatch(origin, p -> Edits.allowed(edit, p))) {
+            throw new IllegalArgumentException("群系单元内有方块受会话遮罩保护");
+        }
     }
 
     static void checkPoint(EditContext ctx, EditSession edit, BlockVector3 p) {

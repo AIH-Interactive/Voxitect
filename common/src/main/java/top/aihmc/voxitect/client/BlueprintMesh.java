@@ -1,12 +1,14 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
 import net.minecraft.client.model.geom.builders.UVPair;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.texture.TextureAtlas;
@@ -179,15 +181,15 @@ final class BlueprintMesh {
     }
 
     static TextureSetup texture(Minecraft client) {
-        var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS).getTexture();
-        return TextureSetup.singleTexture(atlas.textureView(), atlas.sampler());
+        var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
+        return TextureSetup.singleTexture(atlas.getTextureView(), atlas.getSampler());
     }
 
     record Draw(Projection projection, float zoom, ImGuiMesh.Quad rect, TextureSetup textureSetup,
                 ScreenRectangle scissorArea) implements GuiElementRenderState {
         @Override
-        public GuiPipeline pipeline() {
-            return GuiPipeline.TEXTURED;
+        public RenderPipeline pipeline() {
+            return RenderPipelines.GUI_TEXTURED;
         }
 
         @Override

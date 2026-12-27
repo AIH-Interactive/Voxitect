@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -9,6 +10,7 @@ import java.util.List;
 
 final class BuildDraft {
     private final EditorState editor;
+    private long gesture;
     record Hit(BlockVector3 block, BlockVector3 normal) {}
 
     final List<Hit> points = new ArrayList<>();
@@ -97,6 +99,9 @@ final class BuildDraft {
             }
             return;
         }
+        if (start || points.isEmpty()) {
+            gesture++;
+        }
         var contact = new Hit(hit, editor.face);
         if (mode == BuildOps.Mode.LINE) {
             if (points.size() == 2) {
@@ -144,7 +149,7 @@ final class BuildDraft {
                     hollow, skipAir, entities, within && !mode.region(), moveFace, replaceable, symmetry,
                     useFilter ? editor.shape.filter() : ShapeOps.Filter.ANY);
             if (mode.stroke()) {
-                editor.stroke(ctx -> BuildOps.preview(ctx, selection, options));
+                editor.buildStroke(gesture, ctx -> BuildOps.preview(ctx, selection, options));
             } else {
                 editor.preview(ctx -> BuildOps.preview(ctx, selection, options));
             }

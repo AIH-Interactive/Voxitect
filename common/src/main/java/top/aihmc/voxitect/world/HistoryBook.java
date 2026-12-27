@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
@@ -5,6 +6,7 @@ import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.history.change.BlockChange;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import top.aihmc.voxitect.protocol.Conflicts;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -183,6 +185,7 @@ public final class HistoryBook {
         if (count == 0) {
             throw new IllegalArgumentException("这一笔没有可单独恢复的方块，实体与群系请用共享历史");
         }
+        var conflicts = new Conflicts.Counter();
         int masked = 0;
         try (var world = ctx.open()) {
             var iterator = changes.entrySet().iterator();
@@ -190,6 +193,7 @@ public final class HistoryBook {
                 var e = iterator.next();
                 var p = e.getKey();
                 if (!world.getFullBlock(p).equals(e.getValue().before())) {
+                    conflicts.add(Edits.point(p));
                     iterator.remove();
                 } else if (!Edits.allowed(world, p)) {
                     iterator.remove();
@@ -197,7 +201,6 @@ public final class HistoryBook {
                 }
             }
         }
-        int conflicts = count - changes.size() - masked;
         var reversal = new Reversal(expected, changes, conflicts, masked, other);
         return ctx.edits().offer(ctx, "独立恢复 #" + (index + 1), count, changes,
                 reversal.report() + " · 仅恢复仍匹配旧结果的方块，新增一笔共享历史", reversal);
@@ -206,11 +209,12 @@ public final class HistoryBook {
     final class Reversal implements Edits.Operation {
         private final long expected;
         private final Map<BlockVector3, Edits.Change> changes;
-        private int conflicts;
+        private final Conflicts.Counter conflicts;
         private int masked;
         private final int other;
 
-        Reversal(long expected, Map<BlockVector3, Edits.Change> changes, int conflicts, int masked, int other) {
+        Reversal(long expected, Map<BlockVector3, Edits.Change> changes, Conflicts.Counter conflicts,
+                 int masked, int other) {
             this.expected = expected;
             this.changes = changes;
             this.conflicts = conflicts;
@@ -227,7 +231,7 @@ public final class HistoryBook {
             while (iterator.hasNext()) {
                 var e = iterator.next();
                 if (!writer.getFullBlock(e.getKey()).equals(e.getValue().before())) {
-                    conflicts++;
+                    conflicts.add(Edits.point(e.getKey()));
                     iterator.remove();
                 } else if (!Edits.allowed(writer, e.getKey())) {
                     masked++;
@@ -239,8 +243,12 @@ public final class HistoryBook {
             }
         }
 
+        Conflicts conflicts() {
+            return conflicts.snapshot();
+        }
+
         String report() {
-            return "冲突跳过 " + conflicts + " 格 · 遮罩跳过 " + masked + " 格 · 非方块 " + other + " 项未处理";
+            return "冲突跳过 " + conflicts().total() + " 格 · 遮罩跳过 " + masked + " 格 · 非方块 " + other + " 项未处理";
         }
     }
 }

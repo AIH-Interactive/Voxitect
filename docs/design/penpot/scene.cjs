@@ -7,7 +7,7 @@ const sharp = require('sharp');
 const WIDTH = 1600;
 const HEIGHT = 900;
 // Keep generated scenes and optional locally supplied textures outside Git.
-const OUT_DIR = path.resolve(process.env.VOX_OUTPUT || path.join(__dirname, '../../docs/penpot'));
+const OUT_DIR = path.resolve(process.env.VOX_OUTPUT || path.join(__dirname, '../../../.local-docs/penpot'));
 const TEX_DIR = process.env.VOX_TEXTURES ? path.resolve(process.env.VOX_TEXTURES) : null;
 
 const TEXTURE_NAMES = [

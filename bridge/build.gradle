@@ -19,9 +19,17 @@ repositories {
 sourceSets {
     paper
     fawe
+    fixture
+}
+
+tasks.register('permissionFixtureJar', Jar) {
+    archiveClassifier = 'permission-fixture'
+    destinationDirectory = layout.buildDirectory.dir('fixture')
+    from sourceSets.fixture.output
 }
 
 dependencies {
+    fixtureCompileOnly('org.spigotmc:spigot-api:1.20.1-R0.1-SNAPSHOT') { transitive = false }
     paperCompileOnly('io.papermc.paper:paper-api:1.20.1-R0.1-SNAPSHOT') { transitive = false }
     paperCompileOnly('net.kyori:adventure-api:4.14.0')
     faweCompileOnly('maven.modrinth:fastasyncworldedit:CyUQUWfI') { transitive = false }
@@ -59,7 +67,7 @@ def verifyBridge = tasks.register('verifyBridge') {
                 assert !entry.name.endsWith('.jar') && !(entry.name =~ /\.(dll|so|dylib)$/)
                 if (entry.name.endsWith('.class')) {
                     assert entry.name.startsWith('top/aihmc/voxitect/') : entry.name
-                    assert !entry.name.contains('/client/') : entry.name
+                    assert !entry.name.contains('/client/') && !entry.name.contains('/check/') : entry.name
                     def input = new DataInputStream(zip.getInputStream(entry))
                     input.withCloseable {
                         it.skipNBytes(6)

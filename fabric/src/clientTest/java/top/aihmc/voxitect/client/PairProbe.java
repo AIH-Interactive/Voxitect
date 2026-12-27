@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.world.phys.Vec3;
 import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Tool;
 
 import java.io.IOException;
@@ -19,6 +21,18 @@ public final class PairProbe extends RemoteProbe {
     private final boolean owner;
     private final Path sync = Path.of(System.getenv("VOXITECT_PAIR_SYNC"));
     private RemoteEditor previous;
+    private int reviewFrames;
+
+    private static void markers(RemoteEditor editor, Cell origin, int width) {
+        require(editor.conflicts.total() == width * 5, editor.conflicts.toString());
+        for (int x = 0; x < width; x++) {
+            for (int z = 0; z < 5; z++) {
+                require(editor.conflicts.points().contains(origin.offset(x, 0, z)), "Missing conflict coordinate");
+            }
+        }
+        System.out.println("PAIR_CONFLICT origin=" + origin + " width=" + width + " length=5 count="
+                + editor.conflicts.total() + " draft=" + editor.hasDraft() + " revision=" + editor.revision);
+    }
 
     PairProbe(boolean owner) {
         this.owner = owner;
@@ -129,6 +143,7 @@ public final class PairProbe extends RemoteProbe {
                 if (!seen("second-preview")) return;
                 require(editor.changes == 60 && both(client), editor.status);
                 checkArea(client, A, 12, 5, "stone");
+                require(editor.conflicts.total() == 0, "Markers before external change");
                 capture(client, "overlap");
                 editor.confirm();
                 next(8);
@@ -139,7 +154,7 @@ public final class PairProbe extends RemoteProbe {
                 next(3);
             }
             case 9 -> {
-                if (!seen("rejected")) return;
+                if (!seen("strip-written")) return;
                 editor.timeline.refresh();
                 next(3);
             }
@@ -150,17 +165,20 @@ public final class PairProbe extends RemoteProbe {
                 next(4);
             }
             case 11 -> {
-                require(editor.changes == 60 && editor.status.contains("冲突跳过 0 格"), editor.status);
-                signal("inverse-ready");
+                require(editor.changes == 50 && editor.status.contains("冲突跳过 10 格"), editor.status);
+                markers(editor, STRIP, 2);
+                require(editor.samples.size() == 50 && editor.samples.keySet().stream()
+                        .noneMatch(editor.conflicts.points()::contains), "Conflict entered the write set");
+                capture(client, "inverse-preview");
                 next(4);
             }
             case 12 -> {
-                if (!seen("strip-written")) return;
                 checkArea(client, STRIP, 2, 5, "yellow_concrete");
                 editor.confirm();
                 next(10);
             }
             case 13 -> {
+                require(editor.conflicts.total() == 0, "Markers survived the inverse");
                 require(editor.status.contains("50 / 50") && editor.status.contains("冲突跳过 10 格"), editor.status);
                 checkArea(client, A, 6, 5, "stone");
                 checkArea(client, STRIP, 2, 5, "yellow_concrete");
@@ -244,12 +262,16 @@ public final class PairProbe extends RemoteProbe {
             case 10 -> {
                 require(editor.changes == 60 && both(client), editor.status);
                 checkArea(client, A, 12, 5, "stone");
+                require(editor.conflicts.total() == 0, "Markers before external change");
                 capture(client, "overlap");
                 signal("second-preview");
                 next(4);
             }
             case 11 -> {
-                if (!seen("first-confirmed")) return;
+                if (!seen("first-confirmed") || editor.conflicts.total() == 0 || reviewFrames++ < 3) return;
+                require(editor.hasDraft() && editor.changes == 60, "Review discarded the draft");
+                markers(editor, A, 12);
+                capture(client, "conflict-preview");
                 checkArea(client, A, 12, 5, "blue_concrete");
                 editor.confirm();
                 next(5);
@@ -257,12 +279,12 @@ public final class PairProbe extends RemoteProbe {
             case 12 -> {
                 require(!editor.hasDraft() && editor.status.contains("方块已变化"), editor.status);
                 checkArea(client, A, 12, 5, "blue_concrete");
+                markers(editor, A, 12);
                 capture(client, "rejected");
                 signal("rejected");
                 next(3);
             }
             case 13 -> {
-                if (!seen("inverse-ready")) return;
                 editor.select(STRIP, STRIP.offset(1, 0, 4), "box");
                 next(4);
             }
@@ -271,7 +293,11 @@ public final class PairProbe extends RemoteProbe {
                 next(2);
             }
             case 15 -> {
-                require(editor.changes == 10, editor.status);
+                require(editor.changes == 10 && editor.conflicts.total() == 0, editor.status);
+                var old = java.util.Map.of("conflicts", "1", "markers", "AAAAAAAAAAAAAAAA");
+                editor.update(Message.of(Message.Op.STATUS, 0, editor.session, editor.revision - 1, old));
+                editor.update(Message.of(Message.Op.STATUS, 0, previous.session, editor.revision, old));
+                require(editor.conflicts.total() == 0, "Accepted an outdated conflict notification");
                 editor.confirm();
                 next(7);
             }

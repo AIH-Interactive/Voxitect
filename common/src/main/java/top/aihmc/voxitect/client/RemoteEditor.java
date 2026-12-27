@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Conflicts;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.PathPoints;
@@ -19,7 +21,9 @@ public final class RemoteEditor {
     final EditorCamera camera = new EditorCamera();
     final RemoteGizmo gizmo = new RemoteGizmo();
     final RemoteTools tools = new RemoteTools(this);
-    final RemoteLibrary library;
+    RemoteLibrary library;
+    private final java.nio.file.Path localRoot;
+    private Message librarySettings;
     final RemoteHistory timeline = new RemoteHistory(this);
     List<Cell> members = List.of();
     int cursor;
@@ -39,6 +43,9 @@ public final class RemoteEditor {
     String distribution = "";
     String preview = "";
     int changes;
+    Conflicts conflicts = Conflicts.NONE;
+    int skipped;
+    int masked;
     Map<Cell, String> samples = Map.of();
     private boolean sampleFilter;
     final String server;
@@ -56,6 +63,7 @@ public final class RemoteEditor {
 
     public RemoteEditor(Message state, BooleanSupplier current, Consumer<Message> sender, java.nio.file.Path localRoot) {
         this.current = current;
+        this.localRoot = localRoot;
         this.sender = sender;
         session = state.session();
         sequence = state.request();
@@ -83,6 +91,13 @@ public final class RemoteEditor {
 
     public void tick() {
         library.tick();
+        if (!busy && librarySettings != null) {
+            var previous = library;
+            library = new RemoteLibrary(this, librarySettings, localRoot);
+            librarySettings = null;
+            status = "蓝图设置已重载";
+            if (previous.visible) library.open(library.canBrowse(previous.scope) ? previous.scope : "private");
+        }
     }
 
     public void start() {
@@ -139,6 +154,21 @@ public final class RemoteEditor {
         return tools.allowed(Tool.parse(preview));
     }
 
+    int estimatedChanges() {
+        if (conflicts.total() == 0) return changes;
+        if (!preview.equals("history.reverse")) return 0;
+        return Math.max(0, changes - Math.max(0, conflicts.total() - skipped));
+    }
+
+    int highlighted() {
+        if (conflicts.truncated()) return 0;
+        int shown = samples.size();
+        for (var point : conflicts.points()) {
+            if (samples.containsKey(point)) shown--;
+        }
+        return shown;
+    }
+
     String previewLabel() {
         return switch (preview) {
             case "" -> "";
@@ -156,6 +186,7 @@ public final class RemoteEditor {
 
     void cancel() {
         if (hasDraft()) send(Op.CANCEL, Map.of());
+        else conflicts = Conflicts.NONE;
     }
 
     boolean canHistory(boolean redo) {
@@ -194,6 +225,9 @@ public final class RemoteEditor {
         volume = Long.parseLong(state.get("volume", "0"));
         composite = Boolean.parseBoolean(state.get("composite", "false"));
         preview = state.get("tool", "");
+        conflicts = Conflicts.read(state);
+        skipped = Integer.parseInt(state.get("skipped", "0"));
+        masked = Integer.parseInt(state.get("masked", "0"));
         changes = Integer.parseInt(state.get("changes", "0"));
         cursor = Integer.parseInt(state.get("cursor", "0"));
         steps = Integer.parseInt(state.get("steps", "0"));
@@ -238,8 +272,17 @@ public final class RemoteEditor {
         sender.accept(request);
     }
 
+    /** Unsolicited reviews never complete a command or change the current request sequence. */
+    public void update(Message response) {
+        if (!active() || response.session() != session || response.op() != Op.STATUS || response.request() != 0) return;
+        if (response.get("library", "").equals("1")) librarySettings = response;
+        if (hasDraft() && response.revision() == revision && response.fields().containsKey("conflicts")) {
+            conflicts = Conflicts.read(response);
+        }
+    }
+
     public void receive(Message response) {
-        if (!active() || response.session() != session || response.request() != sequence) return;
+        if (!active() || response.session() != session || response.request() != sequence || !busy) return;
         if (response.op() == Op.QUEUED) {
             status = response.get("status", "服务端正在执行");
             return;

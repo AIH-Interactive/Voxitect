@@ -3,7 +3,7 @@ import net.fabricmc.loom.task.prod.ClientProductionRunTask
 
 import java.util.zip.ZipFile
 
-base.archivesName = 'voxitect'
+base.archivesName = "voxitect-${minecraft_version}-fabric"
 evaluationDependsOn(':common')
 
 dependencies {
@@ -29,7 +29,10 @@ loom {
 
 processResources {
     inputs.property 'version', project.version
-    filesMatching('fabric.mod.json') { expand(version: project.version) }
+    inputs.property 'minecraft_version', minecraft_version
+    filesMatching('fabric.mod.json') {
+        expand(version: project.version, minecraft_version: minecraft_version)
+    }
 }
 
 jar {
@@ -55,7 +58,7 @@ def verifyPackage = tasks.register('verifyPackage') {
             def metadata = new JsonSlurper().parse(zip.getInputStream(zip.getEntry('fabric.mod.json')))
             assert metadata.environment == '*'
             assert !metadata.depends.containsKey('worldedit')
-            assert metadata.suggests.worldedit
+            assert metadata.suggests.worldedit == '*'
             assert zip.getEntry('voxitect.mixins.json') != null
             assert metadata.entrypoints.keySet() == ['main', 'client'] as Set
             metadata.entrypoints.values().flatten().each { name ->
@@ -96,6 +99,9 @@ check.dependsOn verifyPackage
 
 // The functional check is a separate mod. Never package its world fixture in Voxitect.
 sourceSets {
+    serverTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
     clientTest {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
@@ -113,6 +119,12 @@ dependencies {
     if (providers.gradleProperty('story').getOrElse('workspace') != 'optional' && !providers.gradleProperty('serverPort').isPresent()) {
         clientTestMods "maven.modrinth:worldedit:${worldedit_version}"
     }
+}
+
+tasks.register('permissionFixtureJar', Jar) {
+    archiveClassifier = 'permission-fixture'
+    destinationDirectory = layout.buildDirectory.dir('clientTest')
+    from sourceSets.serverTest.output
 }
 
 def checkMod = tasks.register('clientTestJar', Jar) {
@@ -141,16 +153,17 @@ def ordinaryMod = tasks.register('ordinaryClientJar', Jar) {
         if (!(story ==~ /[a-z]+/)) {
             throw new GradleException('Use a lowercase test scenario name')
         }
-        runDir = rootProject.layout.buildDirectory.dir("clientTest/${story}/${backend}")
+        runDir = rootProject.layout.buildDirectory.dir("ports/${minecraft_version}/fabric/client/${story}/${backend}")
         jvmArgs.add("-Dvoxitect.test.story=${story}".toString())
         javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
-        def paired = story in ['pairone', 'pairtwo']
+        def paired = story in ['pairone', 'pairtwo', 'lanhost', 'languest']
         jvmArgs.addAll(paired ? '-Xmx2G' : '-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
+        jvmArgs.add('-Xlog:library=info:file=client-libraries.log')
         programArgs.addAll('--graphicsBackend', backend.toUpperCase(Locale.ROOT), '--width', '1280', '--height', '720')
         if (providers.gradleProperty('serverPort').isPresent()) {
             int port = providers.gradleProperty('serverPort').get().toInteger()
             assert port in 1..65535
-            def player = story == 'pairtwo' ? 'VoxitectGuest' : 'VoxitectCheck'
+            def player = story in ['pairtwo', 'languest'] ? 'VoxitectGuest' : 'VoxitectCheck'
             programArgs.addAll('--quickPlayMultiplayer', "127.0.0.1:${port}".toString(), '--username', player)
             jvmArgs.add('-Dvoxitect.test.remote=true')
         }
@@ -159,6 +172,7 @@ def ordinaryMod = tasks.register('ordinaryClientJar', Jar) {
             options.parentFile.mkdirs()
             options.setText('''onboardAccessibility:false
 pauseOnLostFocus:false
+syncChunkWrites:false
 tutorialStep:none
 renderDistance:5
 simulationDistance:5

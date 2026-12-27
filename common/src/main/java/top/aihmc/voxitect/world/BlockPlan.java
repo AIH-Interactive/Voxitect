@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
@@ -132,9 +133,6 @@ final class BlockPlan {
             for (var input : patterns) {
                 Materials.pattern(current, writer, input);
             }
-            for (var e : observed.entrySet()) {
-                Edits.check(e.getValue().equals(writer.getFullBlock(e.getKey())));
-            }
             var checkMask = filter.compile(current, writer);
             for (var p : changes.keySet()) {
                 Edits.check(checkMask.test(p) && Edits.allowed(writer, p));
@@ -147,9 +145,9 @@ final class BlockPlan {
         var strokes = context.edits().strokes();
         if (strokes.drawing()) {
             Edits.check(spawns.isEmpty());
-            return strokes.append(context, name, note, changes, verify);
+            return strokes.append(context, name, note, changes, observed, verify);
         }
-        return context.edits().offer(context, name, matched, changes, spawns.size(), note, (current, writer) -> {
+        return context.edits().offer(context, name, matched, changes, observed, spawns.size(), note, (current, writer) -> {
             verify.perform(current, writer);
             for (var e : changes.entrySet()) {
                 writer.setBlock(e.getKey(), e.getValue().after());

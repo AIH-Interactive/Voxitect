@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -93,7 +94,8 @@ class SelectionInputTest {
         assertTrue(editor.canDeselect());
         var box = new Box(A, B);
         editor.sync(new Selections.Snapshot(new EditContext.Info("test", true, 24), box, null, true));
-        var preview = new Edits.Preview(1, "填充", 24, 24, 24, List.of(), "", List.of());
+        var preview = new Edits.Preview(1, "填充", 24, 24, 24, List.of(), "", List.of(),
+                top.aihmc.voxitect.protocol.Conflicts.NONE, false);
         editor.acceptPreview(preview);
         assertFalse(editor.canDeselect());
         editor.deselect();

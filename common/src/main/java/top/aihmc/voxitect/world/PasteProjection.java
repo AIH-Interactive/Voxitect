@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.WorldEditException;
@@ -21,7 +22,7 @@ import java.util.Map;
 /** A WorldEdit paste target that only records transformed output, including directional block NBT. */
 final class PasteProjection extends NullExtent {
     record Spawn(Vector3 position, Vector3 direction, BaseEntity state) {}
-    record Biome(BlockVector3 point, BiomeType type) {}
+    record Biome(BlockVector3 point, BiomeType type, long coverage) {}
 
     final Map<BlockVector3, BaseBlock> blocks = new LinkedHashMap<>();
     final Map<BlockVector3, Biome> biomes = new LinkedHashMap<>();
@@ -53,8 +54,14 @@ final class PasteProjection extends NullExtent {
 
     @Override
     public boolean setBiome(BlockVector3 p, BiomeType biome) {
-        // 26.4.1 stores final biome IDs per block. Only noise biomes use quart coordinates.
-        biomes.put(p, new Biome(p, biome));
+        var origin = BiomeCell.origin(p);
+        var old = biomes.get(origin);
+        if (old != null && !old.type().equals(biome)) {
+            throw new IllegalArgumentException("同一 4×4×4 单元包含不同群系，请对齐落点或关闭群系粘贴");
+        }
+        int bit = (p.x() & 3) + 4 * (p.z() & 3) + 16 * (p.y() & 3);
+        long coverage = (old == null ? 0 : old.coverage()) | (1L << bit);
+        biomes.put(origin, new Biome(origin, biome, coverage));
         return true;
     }
 

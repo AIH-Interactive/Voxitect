@@ -2,17 +2,19 @@
 
 ## 安装
 
-客户端使用 Minecraft Java 26.4.1、Java 25、Fabric Loader 0.20.1 或更高兼容版本。在 `mods/` 安装 `voxitect-0.1.0-universal.jar` 和 [Fabric API](https://modrinth.com/mod/fabric-api)。进服编辑可以不装 WorldEdit。单机仍需安装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit/version/Fgorsc3u)。
+客户端使用 Minecraft Java 26.3、Java 25、Fabric Loader 0.20.1 或更高兼容版本。在 `mods/` 安装 `voxitect-26.3-fabric-0.1.0-universal.jar` 和 [Fabric API](https://modrinth.com/mod/fabric-api)。进服编辑可以不装 WorldEdit。单机仍需安装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit/version/ByRNkO83)。
 
 | 服务端 | 安装位置 | 所需文件 |
 | --- | --- | --- |
-| Fabric 26.4.1 | `mods/` | 同一个 universal 包、Fabric API、WorldEdit Fabric。实测 Loader 0.20.1、API 0.170.1+26.4.1、WE 7.4.7-beta-01、Java 25 |
+| Fabric 26.3 | `mods/` | 同一个 universal 包、Fabric API、WorldEdit Fabric。实测 Loader 0.20.1、API 0.170.0+26.3、WE 7.4.6、Java 25 |
 | Spigot | `plugins/` | `voxitect-bridge-0.1.0.jar` 和对应版本的 WorldEdit Bukkit 或 FAWE Bukkit |
 | Paper | `plugins/` | 同一个 Bridge 包和对应版本的 WorldEdit Bukkit 或 FAWE。分发行包时选 FAWE Paper |
 
-插件服只启用一个引擎。Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Java 要求。Paper 使用玩家调度器、全局调度器和异步调度器，Spigot 使用标准 Bukkit 调度。Folia 暂不支持。Fabric 专用服不会加载 Voxitect 的客户端界面或原生库。
+专用服缺少 WorldEdit 时中止启动。Bridge 需要已经启用的 WorldEdit 或 FastAsyncWorldEdit，缺少引擎或同时启用两个独立引擎时会自行禁用，服务器仍可运行。Voxitect 不限制引擎版本，安装时请核对引擎自身支持的游戏、加载器及 Java 版本。
 
-26.4.1 客户端接入旧服需要兼容的协议转换。表中旧服实测在后端安装 [ViaVersion 5.13.2](https://github.com/ViaVersion/ViaVersion/releases/tag/5.13.2)。使用代理时要转发 `voxitect:bridge` 自定义消息，在每台需要编辑的后端安装对应服务端组件。协议转换不负责把新方块添加到旧世界。客户端按服务端材料表显示可用方块，服务端会拒绝无法表示的方块或状态。
+Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Java 要求。Paper 使用玩家调度器、全局调度器和异步调度器，Spigot 使用标准 Bukkit 调度。Folia 暂不支持。Fabric 专用服不会加载 Voxitect 的客户端界面或原生库。
+
+本分支可同版直连。下方历史表的 26.4.1 客户端接入旧服时另装了 [ViaVersion 5.13.2](https://github.com/ViaVersion/ViaVersion/releases/tag/5.13.2)。使用代理时要转发 `voxitect:bridge` 自定义消息，在每台需要编辑的后端安装对应服务端组件。协议转换不负责把新方块添加到旧世界。客户端按服务端材料表显示可用方块，服务端会拒绝无法表示的方块或状态。
 
 ## 进服检查
 
@@ -20,7 +22,7 @@
 
 1. 在插件服检查启动日志中的 `Voxitect Backend`，确认平台、引擎和版本。玩家可用 `/voxitect` 查看自己的世界和选区。若引擎注册方块时已报错，先按下表核对组合。
 2. 按 **Y** 打开。右上角应显示服务端和引擎。看不到某项工具时先检查玩家权限。权限或世界改变后重新打开编辑器，重新选区和预览。
-3. 试选一小块区域，点「填充预览」，确认格数后按 **Enter**。用 **Ctrl+Z** 或 `//undo` 验证共享历史。快捷键和公路示例见[使用方法](README.md#开始编辑)。
+3. 试选一小块区域，点「填充预览」，确认格数后按 **Enter**。用 **Ctrl+Z** 或 `//undo` 验证共享历史。快捷键和公路示例见[使用方法](../README.md#开始编辑)。
 4. 单机世界开放局域网后，宿主之前的单机会话失效。宿主和访客都按 **Y** 重新连接内置的 Fabric 编辑服务，使用各自的权限和历史。
 
 ## 权限
@@ -37,18 +39,21 @@
 | `voxitect.brush.expression`、`voxitect.fluid.simulate` | OP | 使用受限表达式、有限步流体模拟 |
 | `voxitect.history.reverse` | OP | 预览并独立恢复自己的旧操作 |
 | `voxitect.admin` | OP | 仅豁免服务器的单份蓝图文件大小与体积上限 |
+| `voxitect.reload` | OP | 在线重载蓝图容量和原引擎目录开关 |
 
 世界编辑仍需 WE 或 FAWE 授权。只给 `voxitect.use` 可以打开界面。要框选、填充和撤销，再授予 `worldedit.selection.pos`、`worldedit.region.set` 和对应引擎的本人撤销权限。换材另需 `worldedit.region.replace`。表达式与流体需要填充权限。独立恢复还需填充权限、撤销权限和原操作权限。服务端在确认时复核身份、权限、读取范围、方块状态、遮罩和修改上限。FAWE 的区域限制同样用于取样、复制和预览。
 
 ## 蓝图存储与限额
 
-首次启动生成配置。Fabric 位于 `config/voxitect/blueprints.properties`，插件服位于 `plugins/VoxitectBridge/blueprints.properties`。修改后在下次启动时生效。
+首次启动生成配置。Fabric 位于 `config/voxitect/blueprints.properties`，插件服位于 `plugins/VoxitectBridge/blueprints.properties`。修改后可执行 `/voxitect reload`。
 
 ```properties
 max-file-bytes=16777216
 max-cells=262144
 engine-read-only=false
 ```
+
+控制台可以直接执行。玩家需要独立的重载权限，Fabric 为 `voxitect:reload`，插件服为 `voxitect.reload`。默认仅 OP，显式拒绝优先。`voxitect.admin` 只豁免容量，不能代替重载权限。命令只重读上面三项设置，成功时显示当前值。配置缺项或格式错误保留原值。如果有后台操作尚未结束，等操作完成后重试。重载后重新选择蓝图，未传完的文件需要重新传输，旧剪贴板仍受新限制。当前版客户端保留正在编辑的草稿，旧客户端需要重新打开编辑器。
 
 - 默认每份 16 MiB、262,144 格，格数按长 × 宽 × 高计算，包含空气。配置中的字节数和格数都必须是正整数。单机没有这两项人为上限。格式、可用内存和引擎限制仍然生效。
 - 服务端按玩家 UUID 在配置目录的 `blueprints/private/` 与 `blueprints/public/` 分开存储。个人库仅本人可读。公共库可浏览，作者可按权限发布和修改。管理员的大小豁免不会自动取得其他玩家的作品或编辑权限。
@@ -58,13 +63,30 @@ engine-read-only=false
 
 ## 编辑边界
 
+红框和交叉线标出预览后发生变化的方块。服务端每秒核对一批预览时读取的方块，每批最多 4,096 格。显示总数和最多 128 个坐标，超出显示预算时暂停普通方块高亮。大选区提示有延迟，确认时仍完整复核。普通预览发生冲突整笔拒绝，按 **Esc** 清除标记后重新预览。独立恢复会保留冲突方块，确认时还会排除新增冲突。旧客户端仍可收到文字拒绝。
+
 多人编辑仅处理已加载的区块，玩家与目标在 X、Z 两轴的距离各不超过 256 格。一次选区的包围盒或一次编辑读取最多 262,144 格。调大蓝图存储限额不会扩大编辑范围。草稿 120 秒后过期。预览到确认期间区域已变动时，重新生成预览再写入。
 
 历史定位按本人的 WE 或 FAWE 历史顺序撤销、重做。独立恢复只处理本次连接中仍能核对的记录，最近 16 笔合计最多 262,144 格。仅恢复当前方块仍与旧结果相符的位置，冲突和遮罩跳过数分别报告。流体确认只登记有限步模拟生成的修改，后续游戏自然流动可能越出选区，无法由这一笔完整撤销。
 
-## 插件服实测表
+## 同版直连验收
 
-按 2026-12-27 核对的 [Minecraft 正式版](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json) 从 1.20.1 列至 26.4.1。同一平台的 WE、FAWE 两列为各自独立的安装选项。安装前请核对[完整构建、引擎文件名和 SHA-256](tools/multiplayer/compatibility.csv)。例如 `provider_id` 为 `YFnqiUlL` 对应 [WorldEdit Bukkit 7.4.6](https://modrinth.com/plugin/worldedit/version/YFnqiUlL)。
+| 使用场景 | 同版实测推荐组合 |
+| --- | --- |
+| 客户端 | Minecraft 26.3、Java 25、Fabric Loader 0.20.1 和 [Fabric API 0.170.0+26.3](https://modrinth.com/mod/fabric-api/versions?g=26.3) |
+| 单机、局域网宿主、Fabric 专用服 | 同版模组和 API，另加 [WorldEdit Fabric 7.4.6](https://modrinth.com/plugin/worldedit/version/ByRNkO83) |
+| Paper 26.3 构建 278 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 或 FAWE Paper 2.16.3 |
+| Spigot 26.3 构建 4666 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 |
+
+**已知问题**　Spigot 4666 + FAWE 2.16.1 在同版直连测试中初始化引擎失败，缺少 `CraftItemStack.asCraftMirror` 和 `BlockState.asBlockData()`，客户端拒绝打开编辑器。该组合记为 FAIL，建议使用上表中的组合。
+
+本分支使用 Windows x64 实体游戏窗口和 Java 25，同版直连，客户端进服未安装 WorldEdit。Fabric 专用服和 Paper + WE 双人场景中，两名玩家分别用 OpenGL 和 Vulkan 同时在线。重复提交过期的 60 格预览被拒绝，反向写入恢复 50 格，保留另一个玩家已改的 10 格。双方各自写入的 12 格有独立历史。局域网宿主公开世界后，原单机会话失效，访客没有继承宿主的选区或历史。
+
+表中三组可用插件服均通过 24 格取样、预览、确认、撤销、重做和世界读回。服务端类加载记录未发现客户端类或 ImGui。无服务端组件和缺少打开权限时，客户端给出对应提示。
+
+## 主线 26.4.1 客户端的历史实测表
+
+按 2026-12-27 核对的 [Minecraft 正式版](https://piston-meta.mojang.com/mc/game/version_manifest_v2.json) 从 1.20.1 列至 26.4.1。同一平台的 WE、FAWE 两列为各自独立的安装选项。安装前请核对[完整构建、引擎文件名和 SHA-256](../tools/multiplayer/compatibility.csv)。例如 `provider_id` 为 `YFnqiUlL` 对应 [WorldEdit Bukkit 7.4.6](https://modrinth.com/plugin/worldedit/version/YFnqiUlL)。
 
 本轮覆盖 25 个正式版名称，16 个不同的 Spigot 服务端和 22 个 Paper 服务端。有 73 种具备候选发行物的游戏版本、服务端和引擎组合，其中 69 种至少有一个通过的构建。计入不同引擎发行包的补测，共 78 次独立验证，69 次通过、9 次失败。尚未找到可用构建的四种组合均为 Spigot + FAWE，涉及 1.21.11、26.1.2、26.2 和 26.3。这四个版本的 Spigot + WE 与 Paper + FAWE 均有通过记录。
 
@@ -116,4 +138,4 @@ engine-read-only=false
 
 Fabric 26.4.1 专用服上，两名玩家分别用 OpenGL 和 Vulkan 同时连接，均未安装客户端 WE。验证了私有作品隔离、公开作品只读浏览、授权变化后重新鉴权，以及 60 格测试限额下管理员保存 72 格蓝图。双方先对相同的 60 格预览，第一份提交完成后第二份被拒绝。独立恢复时保留了对方随后改动的 10 格，实际恢复 50 格。两人又分别写入不重叠的 12 格，历史各自独立。第二名玩家撤销、重做时第一名玩家的区域保持不变。切换维度后旧草稿失效。
 
-[逐项记录](tools/multiplayer/compatibility.csv)中，`client_result` 区分完成客户端编辑流程（EDITED）、拒绝打开（REFUSED）和在服务端启动检查失败后未运行客户端（NOT_STARTED）。安装选择以 `result` 为准。分发的源码不包含本地测试世界。表中的 `evidence_directory` 指向测试机上该次运行的目录，包含 `result.json`、`server-console.log` 和 `server-vm.log`。已运行图形客户端的目录另有 `client-console.log`。通过的组合保留 `preview.png` 和 `written.png`。
+[逐项记录](../tools/multiplayer/compatibility.csv)中，`client_result` 区分完成客户端编辑流程（EDITED）、拒绝打开（REFUSED）和在服务端启动检查失败后未运行客户端（NOT_STARTED）。安装选择以 `result` 为准。分发的源码不包含本地测试世界。表中的 `evidence_directory` 指向测试机上该次运行的目录，包含 `result.json`、`server-console.log` 和 `server-vm.log`。已运行图形客户端的目录另有 `client-console.log`。通过的组合保留 `preview.png` 和 `written.png`。

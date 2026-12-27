@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 
+import java.nio.file.Path;
 import java.util.Collections;
 import java.util.HashMap;
 import java.util.Map;
@@ -20,10 +22,32 @@ public final class Endpoint {
     private final Map<UUID, Session> sessions = new HashMap<>();
     final Map<UUID, Reversals> reversals = new HashMap<>();
     final Map<UUID, ServerLibrary.Binding> clipboards = new HashMap<>();
-    final LibraryConfig config;
+    private final Path directory;
+    LibraryConfig config;
 
-    public Endpoint(java.nio.file.Path directory) {
-        config = LibraryConfig.open(directory);
+    public Endpoint(Path directory) {
+        this.directory = directory;
+        try {
+            config = LibraryConfig.open(directory);
+        } catch (IllegalStateException invalid) {
+            System.getLogger("Voxitect").log(System.Logger.Level.ERROR, invalid.getMessage(), invalid);
+        }
+    }
+
+    /** Prepare every replacement before publishing anything. Only called on the server thread. */
+    public String reload() {
+        var next = LibraryConfig.read(directory);
+        if (!pending.isEmpty()) throw new IllegalStateException("有操作正在执行，请稍后再重载");
+        var replacements = new HashMap<Session, ServerLibrary>();
+        for (var session : sessions.values()) replacements.put(session, session.library.reconfigured(next));
+        config = next;
+        replacements.forEach((session, library) -> {
+            session.library = library;
+            session.libraryChanged = true;
+            // Never replay cached models, download fragments or upload acknowledgements under new settings.
+            session.last = null;
+        });
+        return "Voxitect 已重载 · " + config.summary();
     }
 
     boolean authorized(Peer peer, Session session) {
@@ -86,6 +110,7 @@ public final class Endpoint {
                     && message.request() == session.sequence) return session.last;
             return error(message, "上次操作仍在执行，请稍后查询");
         }
+        if (config == null) return error(message, "蓝图配置不可用，请联系服主修复后执行 /voxitect reload");
         if (message.op() == Op.HELLO && message.session() == 0) {
             if (message.request() == 0 || !message.get("frame", String.valueOf(Message.LIMIT))
                     .equals(String.valueOf(Message.LIMIT))) {
@@ -97,6 +122,7 @@ public final class Endpoint {
                 return error(message, "没有 voxitect.use 权限");
             }
             session = new Session(this, peer, instance, grants);
+            session.liveReview = message.get("review", "").equals("1");
             session.sequence = message.request();
             sessions.put(peer.id(), session);
             return session.info(peer, Op.WELCOME, "已连接");
@@ -108,7 +134,7 @@ public final class Endpoint {
             sessions.remove(peer.id());
             return null;
         }
-        Message changed = refresh(peer);
+        Message changed = checkAccess(peer);
         if (changed != null) return changed;
         if (message.request() == session.sequence && session.last != null) return session.last;
         if (message.request() <= session.sequence) return error(message, "请求已过期");
@@ -166,9 +192,26 @@ public final class Endpoint {
         return session.reply(Op.QUEUED, label);
     }
 
+    /** Called by the platform timer, never once per incoming packet. */
     public Message refresh(Peer peer) {
+        var invalid = checkAccess(peer);
+        var session = sessions.get(peer.id());
+        if (invalid != null || session == null || pending.containsKey(peer.id())) return invalid;
+        try {
+            return session.review(peer);
+        } catch (IllegalStateException | IllegalArgumentException unavailable) {
+            sessions.remove(peer.id());
+            return session.reply(Op.INVALIDATE, unavailable.getMessage() + "，请重新打开编辑器");
+        }
+    }
+
+    private Message checkAccess(Peer peer) {
         var session = sessions.get(peer.id());
         if (session == null) return null;
+        if (session.libraryChanged && !session.liveReview) {
+            sessions.remove(peer.id());
+            return session.reply(Op.INVALIDATE, "蓝图设置已重载，请重新打开编辑器");
+        }
         session.library.reserved();
         if (authorized(peer, session)) {
             return null;

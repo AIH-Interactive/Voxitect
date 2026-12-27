@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -13,6 +14,9 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.world.WorldAccess;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public final class VoxitectScreen extends Screen implements EditorView {
     private final ImGuiRenderer renderer;
     private final ImGuiIO io;
@@ -20,6 +24,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
     private final WorldPanel panel = new WorldPanel();
     private final EditorState editor;
     private final Viewport viewport = new Viewport();
+    private final Set<Integer> heldKeys = new HashSet<>();
     private boolean textInput;
     private boolean focused;
     private boolean popup;
@@ -44,7 +49,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public Layer layer() {
-        if (editor.tool == EditorState.Tool.FLUID) {
+        if (editor.tool == EditorState.Tool.FLUID || editor.conflicts.total() != 0) {
             return null;
         }
         return editor.file.active() ? editor.file.layer() : editor.candidates.layer(minecraft, editor);
@@ -61,6 +66,8 @@ public final class VoxitectScreen extends Screen implements EditorView {
     public void tick() {
         if (!world.isCurrent() || editor.exitRequested && !editor.busy()) {
             onClose();
+        } else {
+            editor.reviewPreview();
         }
     }
 
@@ -70,7 +77,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // Keep the world visible without the menu blur.
     }
 
@@ -80,12 +87,13 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // Vanilla extracts a fresh hand selection before the screen on every frame.
         var player = minecraft.gameRenderer.gameRenderState().levelRenderState.playerRenderState;
         player.firstPersonHandsAndItems.handRenderSelection = null;
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
+            if (!focused) heldKeys.clear();
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
@@ -147,7 +155,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
     private boolean key(KeyEvent event, boolean down) {
         ImGuiInput.modifiers(io, event);
         int key = ImGuiInput.key(event.key());
-        if (key != ImGuiKey.None && !event.repeat()) {
+        if (key != ImGuiKey.None) {
             io.addKeyEvent(key, down);
         }
         return true;
@@ -155,7 +163,9 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
-        if (!textInput && !popup && !event.repeat()) {
+        // This SDK forwards repeats without an action field on KeyEvent.
+        if (!heldKeys.add(event.key())) return true;
+        if (!textInput && !popup) {
             if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
                     && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
                 editor.history(event.key() == InputConstants.KEY_Y);
@@ -195,6 +205,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public boolean keyReleased(KeyEvent event) {
+        heldKeys.remove(event.key());
         return key(event, false);
     }
 

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -33,6 +34,9 @@ public class RemoteProbe {
             case "remoteadvanced" -> new RemoteAdvancedProbe();
             case "bridgematrix" -> new BridgeMatrixProbe();
             case "transfer" -> new ProxyProbe();
+            case "permissions" -> new PermissionProbe();
+            case "remotereload" -> new ReloadProbe();
+            case "languest" -> new LanProbe();
             case "pairone" -> new PairProbe(true);
             case "pairtwo" -> new PairProbe(false);
             default -> null;
@@ -160,8 +164,8 @@ public class RemoteProbe {
 
     protected static void key(Minecraft client, int scanCode, int code, int modifiers) {
         long window = client.getWindow().handle();
-        client.keyboardHandler.keyPress(window, 1, new KeyEvent(scanCode, code, modifiers, false));
-        client.keyboardHandler.keyPress(window, 0, new KeyEvent(scanCode, code, 0, false));
+        client.keyboardHandler.keyPress(window, 1, new KeyEvent(scanCode, code, modifiers));
+        client.keyboardHandler.keyPress(window, 0, new KeyEvent(scanCode, code, 0));
     }
 
     protected static void move(Minecraft client, GizmoProjection.Point point) {

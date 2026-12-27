@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
@@ -85,7 +86,7 @@ public final class Materials {
                 case REPLACE -> "替换";
                 case CLEAR -> "清空为空气";
             };
-            return ctx.edits().offer(ctx, name, matched.size(), changes, "高亮预计变化范围，随机材质以实际结果为准",
+            return ctx.edits().offer(ctx, name, matched.size(), changes, matched, 0, "高亮预计变化范围，随机材质以实际结果为准",
                     (current, writer) -> {
                         var area = Selections.require(current, selection);
                         Edits.check(matches(current, writer, area, request).equals(matched));

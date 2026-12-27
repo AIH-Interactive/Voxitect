@@ -6,7 +6,7 @@ const sharp = require('sharp');
 const spec = require('./actions.json');
 
 const source = path.join(__dirname, 'icons');
-const target = path.resolve(__dirname, '../common/src/main/resources/assets/voxitect/textures/gui/icons');
+const target = path.resolve(__dirname, '../../common/src/main/resources/assets/voxitect/textures/gui/icons');
 
 async function exportIcons() {
   const files = (await fs.readdir(source)).filter(name => name.endsWith('.svg'));

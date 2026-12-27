@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import com.sk89q.worldedit.IncompleteRegionException;

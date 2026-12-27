@@ -2,7 +2,8 @@
 /refs/
 
 # Local project documentation
-/docs/
+/.local-docs/
+/AGENT_HANDOFF.md
 
 # Java and Gradle
 .gradle/
@@ -24,6 +25,8 @@ replay_pid*.log
 /runServer/
 /logs/
 /common/logs/
+/forge/logs/
+/neoforge/logs/
 /crash-reports/
 /build.log
 /bridge/build.log

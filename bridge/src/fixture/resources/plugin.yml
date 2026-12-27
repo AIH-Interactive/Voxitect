@@ -1,0 +1,7 @@
+name: VoxitectPermissionFixture
+version: '1'
+main: top.aihmc.voxitect.check.PermissionFixture
+api-version: '1.20'
+commands:
+  vxfixture:
+    description: Loopback permission check

@@ -5,8 +5,8 @@ const path = require('node:path');
 const vm = require('node:vm');
 const sharp = require('sharp');
 
-const art = path.resolve(process.env.VOX_OUTPUT || path.join(__dirname, '../../docs/penpot'));
-const output = path.resolve(__dirname, '../../docs/penpot/previews');
+const art = path.resolve(process.env.VOX_OUTPUT || path.join(__dirname, '../../../.local-docs/penpot'));
+const output = path.resolve(__dirname, '../../../.local-docs/penpot/previews');
 const icons = path.resolve(__dirname, '../icons');
 const previews = [
   ['P01', '默认无选区', 'workspace'],

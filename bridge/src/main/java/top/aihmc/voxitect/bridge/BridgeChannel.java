@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.bridge;
 
 import com.sk89q.worldedit.bukkit.BukkitAdapter;
@@ -27,6 +28,10 @@ final class BridgeChannel implements Listener, PluginMessageListener {
         this.plugin = plugin;
         this.backend = backend;
         endpoint = new Endpoint(plugin.getDataFolder().toPath());
+    }
+
+    String reload() {
+        return endpoint.reload();
     }
 
     void register() {

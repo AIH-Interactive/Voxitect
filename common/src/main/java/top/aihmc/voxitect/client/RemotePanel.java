@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import imgui.ImGui;
@@ -374,8 +375,9 @@ final class RemotePanel {
     private void drawPreviewSection(RemoteEditor editor, boolean compact) {
         String label = editor.previewLabel();
         textColored(COL_WARNING, (label.isEmpty() ? "修改" : label) + " 预览");
-        keyValueRow("预计修改", formatCount(editor.changes) + " 格", editor.changes > 0 ? COL_WARNING : COL_TEXT_MUTED);
-        keyValueRow("抽样高亮", formatCount(editor.samples.size()) + " 格", COL_TEXT_SECONDARY);
+        int estimated = editor.estimatedChanges();
+        keyValueRow("预计修改", formatCount(estimated) + " 格", estimated > 0 ? COL_WARNING : COL_TEXT_MUTED);
+        keyValueRow("抽样高亮", formatCount(editor.highlighted()) + " 格", COL_TEXT_SECONDARY);
         if (editor.steps > 0) {
             keyValueRow("笔迹步数", editor.cursor + " / " + editor.steps, COL_ACCENT_TEXT);
         }
@@ -455,6 +457,12 @@ final class RemotePanel {
         ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, compact ? 8f : 10f, compact ? 6f : 8f);
         try {
             if (ImGui.begin(INSPECTOR_ID, SIDE_PANEL_FLAGS)) {
+                if (editor.conflicts.total() > 0) {
+                    textWrappedColored(COL_DANGER, editor.conflicts.label());
+                    textWrappedColored(COL_WARNING, editor.preview.equals("history.reverse")
+                            ? "红框内保留当前方块，确认时再次核对" : "红框内的方块已变化，请重新预览");
+                    ImGui.separator();
+                }
                 drawSelectionSection(editor, compact);
 
                 if (editor.allowed("analysis.distr")) {
@@ -468,7 +476,8 @@ final class RemotePanel {
                 keyValueRow("维度", safe(editor.dimension), COL_TEXT_PRIMARY);
                 keyValueRow("引擎", safe(editor.engine), COL_TEXT_PRIMARY);
                 String statusText = statusText(editor);
-                keyValueRow("状态", statusText, editor.busy ? COL_WARNING : COL_SUCCESS);
+                keyValueRow("状态", statusText, editor.conflicts.total() > 0 ? COL_DANGER
+                        : editor.busy ? COL_WARNING : COL_SUCCESS);
             }
         } finally {
             ImGui.end();
@@ -567,7 +576,9 @@ final class RemotePanel {
             if (ImGui.begin(STATUS_ID, CHROME_FLAGS)) {
                 boolean reversePreview = "history.reverse".equals(editor.preview);
                 int statusCol = editor.busy || reversePreview ? COL_WARNING : COL_TEXT_PRIMARY;
-                textColored(statusCol, statusText(editor));
+                if (editor.conflicts.total() == 0) textColored(statusCol, statusText(editor));
+                else textColored(COL_DANGER, editor.conflicts.label()
+                        + (reversePreview ? " · 跳过冲突" : " · 请重新预览"));
                 ImGui.sameLine(0f, 10f);
                 if (reversePreview) {
                     textColored(COL_ACCENT_TEXT, "独立恢复预览 · Enter 确认 / Esc 取消");
@@ -709,6 +720,13 @@ final class RemotePanel {
     }
 
     private static String statusText(RemoteEditor editor) {
+        if (editor.conflicts.total() > 0 && editor.hasDraft() && !editor.preview.equals("history.reverse")) {
+            return editor.conflicts.label() + " · 请取消后重新预览";
+        }
+        if (editor.preview.equals("history.reverse") && editor.conflicts.total() > editor.skipped) {
+            return "当前可恢复 " + editor.estimatedChanges() + " 格 · 冲突跳过 " + editor.conflicts.total()
+                    + " 格 · 遮罩跳过 " + editor.masked + " 格";
+        }
         return editor.status == null || editor.status.isBlank() ? "已连接" : editor.status.trim();
     }
 

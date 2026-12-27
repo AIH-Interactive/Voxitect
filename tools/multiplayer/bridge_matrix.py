@@ -14,7 +14,8 @@ import time
 import zipfile
 
 from bridge_check import CACHE, LAB, ROOT, prepare
-from fabric_check import prepare_library
+import reload_check
+from fabric_check import CLIENT, CLIENT_RUNS, MOD, configure_pair, paired_clients, prepare_library
 
 # Modrinth version IDs. Each column is a distinct build, never a substitute for a missing release.
 # Minecraft: (WorldEdit, FAWE Bukkit, FAWE Paper)
@@ -46,7 +47,6 @@ PROVIDERS = {
     "26.4.1": ("zKJ4fmA9", None, None),
 }
 NO_PAPER = {"1.20.3", "1.21.2", "26.1"}
-CLIENT = "26.4.1"
 # Each variant must be requested explicitly. Never replace a failed engine automatically.
 ADDITIONAL = {
     ("1.20.6", "Spigot", "FastAsyncWorldEdit"): "xHVd8612",
@@ -88,7 +88,7 @@ def base_game(server, directory):
 
 
 def scenario(version, platform, engine, backend, story="bridgematrix", variant=None):
-    if story not in ("bridgematrix", "crosslibrary"):
+    if story not in ("bridgematrix", "bridgepair", "crosslibrary", "denied", "permissions", "remotereload"):
         raise ValueError("Unknown Bridge acceptance scenario")
     if platform not in ("Paper", "Spigot") or backend not in ("OpenGL", "Vulkan"):
         raise ValueError("Select the exact server and rendering platform")
@@ -110,13 +110,33 @@ def scenario(version, platform, engine, backend, story="bridgematrix", variant=N
     if platform == "Paper":
         base_game(server, directory)
     plugins = directory / "plugins"
+    if story == "bridgepair":
+        configure_pair(directory, plugins / "VoxitectBridge")
+        properties = directory / "server.properties"
+        properties.write_text(properties.read_text().replace("allow-nether=false", "allow-nether=true"))
+    if story == "remotereload":
+        configure_pair(directory, plugins / "VoxitectBridge")
+        (directory / "ops.json").write_text("[]", encoding="utf-8")
+        fixture, = (ROOT / "bridge/build/fixture").glob("*-permission-fixture.jar")
+        shutil.copy2(fixture, plugins / "PermissionFixture.jar")
+    if story == "permissions":
+        configure_pair(directory, plugins / "VoxitectBridge")
+        (directory / "ops.json").write_text("[]", encoding="utf-8")
+        (directory / "permissions.yml").write_text(
+            "voxitect.fixture.copy:\n  default: true\n  children:\n"
+            "    worldedit.selection.pos: true\n    worldedit.clipboard.copy: true\n"
+            "    worldedit.schematic.save: true\n    worldedit.region.set: true\n", encoding="utf-8")
+        fixture, = (ROOT / "bridge/build/fixture").glob("*-permission-fixture.jar")
+        shutil.copy2(fixture, plugins / "PermissionFixture.jar")
+    if story == "denied":
+        (directory / "permissions.yml").write_text(
+            "voxitect.fixture.deny:\n  default: true\n  children:\n    voxitect.use: false\n", encoding="utf-8")
     if version != CLIENT:
         shutil.copy2(CACHE / "ViaVersion-5.13.2.jar", plugins / "ViaVersion.jar")
-    mod, = (ROOT / "fabric/build/libs").glob("voxitect-*-universal.jar")
     data = {
         "target": version, "platform": platform, "engine": engine, "provider": provider,
         "serverSHA256": sha256(server), "engineSHA256": sha256(CACHE / (provider + ".jar")),
-        "bridgeSHA256": sha256(plugins / "VoxitectBridge.jar"), "clientSHA256": sha256(mod),
+        "bridgeSHA256": sha256(plugins / "VoxitectBridge.jar"), "clientSHA256": sha256(MOD),
         "client": CLIENT, "backend": backend, "via": "5.13.2" if version != CLIENT else "direct",
         "evidence": directory.name, "result": "RUNNING", "story": story,
     }
@@ -128,6 +148,14 @@ def scenario(version, platform, engine, backend, story="bridgematrix", variant=N
     finally:
         (directory / "result.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
         label = "BRIDGE_RESULT" if story == "bridgematrix" else "CROSS_LIBRARY_RESULT"
+        if story == "bridgepair":
+            label = "BRIDGE_PAIR_RESULT"
+        if story == "remotereload":
+            label = "RELOAD_RESULT"
+        if story == "permissions":
+            label = "PERMISSIONS_RESULT"
+        if story == "denied":
+            label = "REFUSAL_RESULT"
         if variant is not None:
             label = "PROVIDER_RESULT"
         print(label, json.dumps(data), flush=True)
@@ -173,7 +201,11 @@ def verify(directory, port, server, data):
                 raise RuntimeError(f"Expected {data['target']}, server reports {actual or 'no active Bridge'}")
             if data["platform"] != data["route"] or data["engine"] != data["activeEngine"]:
                 raise AssertionError("Incorrect server or engine dispatch")
-            run_client(directory, port, data)
+            if data["story"] == "bridgepair":
+                paired_clients(directory, port)
+                data["observed"] = "two players, shared library, stale preview, undo, conflict-safe inverse"
+            else:
+                run_client(directory, port, data, process.stdin)
         finally:
             data["dispatch"] = dispatch
             if process.poll() is None:
@@ -186,6 +218,15 @@ def verify(directory, port, server, data):
     if failures:
         raise AssertionError(failures[:4])
     required = {"player", "confirm", "files", "main"}
+    if data["story"] == "remotereload":
+        # Paper stdout uses the console code page on Windows. Its own UTF-8 log preserves the full reply.
+        reload_check.check_console(directory / "logs/latest.log")
+    if data["story"] in ("permissions", "remotereload"):
+        required = {"player", "files", "main"}
+    if data["story"] == "denied":
+        if "confirm" in dispatch:
+            raise AssertionError("Denied player reached confirmation")
+        required = {"player"}
     if data["engine"] == "FastAsyncWorldEdit":
         required.add("fawe")
     if not required <= set(dispatch):
@@ -199,16 +240,25 @@ def verify(directory, port, server, data):
         raise AssertionError("Client classes present on plugin server")
 
 
-def run_client(directory, port, data):
+def run_client(directory, port, data, console):
     backend = data["backend"]
     story = data["story"]
-    if story == "crosslibrary":
+    if story == "remotereload":
+        marker = "RELOAD PASS "
+        screenshots = ("reload-72", "reload-60")
+    elif story == "permissions":
+        marker = "PERMISSIONS PASS "
+        screenshots = ("limit", "authorized", "revoked")
+    elif story == "denied":
+        marker = "REFUSAL PASS "
+        screenshots = ("denied",)
+    elif story == "crosslibrary":
         prepare_library(story, backend)
         marker = "REMOTE_LIBRARY PASS "
         screenshots = ("local", "private", "public", "partial", "sweep")
     else:
         marker = "BRIDGE_CLIENT PASS "
-        screenshots = ("preview", "written")
+        screenshots = ("preview", "written", "undone", "redone")
     command = [str(ROOT / "gradlew.bat"), ":fabric:check" + backend, "-PnativeDir=native/build/platforms",
                f"-Pstory={story}", f"-PserverPort={port}", "--console=plain", "--max-workers=2"]
     start = time.time()
@@ -218,6 +268,13 @@ def run_client(directory, port, data):
             for line in client.stdout:
                 print(line.rstrip(), flush=True)
                 log.write(line)
+                if story == "remotereload":
+                    reload_check.stage_change(line, directory, console, plugin=True)
+                if story == "permissions":
+                    for stage in ("admin", "revoke"):
+                        if line.rstrip().endswith("PERMISSION_STAGE " + stage):
+                            console.write("vxfixture " + stage + "\n")
+                            console.flush()
                 if "方块表不可用" in line:
                     data["error"] = "provider registry unavailable"
                 if "BRIDGE_CLIENT refused" in line:
@@ -226,7 +283,7 @@ def run_client(directory, port, data):
                     data["observed"] = line.split(marker, 1)[1].strip()
             if client.wait() or "observed" not in data:
                 raise RuntimeError("No complete in-game acceptance result")
-    run = ROOT / f"build/clientTest/{story}/{backend}"
+    run = CLIENT_RUNS / story / backend
     for shot in screenshots:
         name = shot + ".png"
         if (run / name).stat().st_mtime < start:

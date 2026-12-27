@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.protocol;
 
 /** Integer block coordinates, validated independently on each side of the connection. */

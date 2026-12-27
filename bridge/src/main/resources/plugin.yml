@@ -6,12 +6,14 @@ softdepend: [FastAsyncWorldEdit, WorldEdit]
 authors: [AI Hobbyist MC]
 commands:
   voxitect:
-    description: Show the current player’s Voxitect platform and WorldEdit selection
-    permission: voxitect.use
+    description: Show the Voxitect session or reload blueprint settings
+    permission: 'voxitect.use;voxitect.reload'
 permissions:
   voxitect.use:
     default: true
   voxitect.admin:
+    default: op
+  voxitect.reload:
     default: op
   voxitect.blueprint.list:
     default: true

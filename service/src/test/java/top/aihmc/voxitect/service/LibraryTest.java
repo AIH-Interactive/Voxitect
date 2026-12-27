@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import org.junit.jupiter.api.Test;
@@ -29,6 +30,27 @@ class LibraryTest {
         assertTrue(updated.engineReadOnly());
         Files.writeString(root.resolve("blueprints.properties"), "max-cells=-1");
         assertThrows(IllegalStateException.class, () -> LibraryConfig.open(root));
+    }
+
+    @Test
+    void reloadPublishesCompleteSettingsAndRetainsTheLastValidPolicyOnFailure() throws IOException {
+        var service = new Endpoint(root);
+        var config = root.resolve("blueprints.properties");
+        var good = "max-file-bytes=4096\nmax-cells=72\nengine-read-only=true\n";
+        Files.writeString(config, good);
+        assertEquals("Voxitect 已重载 · max-file-bytes=4096 max-cells=72 engine-read-only=true", service.reload());
+        var current = service.config;
+        for (var invalid : java.util.List.of("", "max-cells=60", good.replace("4096", "-1"),
+                good.replace("72", "0"), good.replace("true", "on"), good.replace("72", "9".repeat(30)))) {
+            Files.writeString(config, invalid);
+            assertThrows(IllegalStateException.class, service::reload);
+            assertSame(current, service.config);
+            assertEquals(invalid, Files.readString(config));
+        }
+        Files.writeString(config, good.replace("72", "60").replace("true", "false"));
+        assertTrue(service.reload().contains("max-cells=60"));
+        assertFalse(service.config.engineReadOnly());
+        assertEquals(60, service.config.limits(false).cells());
     }
 
     @Test

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
@@ -11,7 +12,10 @@ import com.sk89q.worldedit.world.block.BaseBlock;
 import org.enginehub.linbus.tree.LinIntTag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Conflicts;
 
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Objects;
@@ -24,9 +28,23 @@ public final class Edits {
     public record Sample(BlockVector3 point, String state) {}
 
     public record Preview(long id, String name, int matched, int changes, int limit,
-                          List<Sample> samples, String note, List<BlockVector3> biomeCells) {
+                          List<Sample> samples, String note, List<BlockVector3> biomeCells,
+                          Conflicts conflicts, boolean inverse) {
         Preview withBiomeCells(List<BlockVector3> cells) {
-            return new Preview(id, name, matched, changes, limit, samples, note, cells);
+            return new Preview(id, name, matched, changes, limit, samples, note, cells, conflicts, inverse);
+        }
+    }
+
+    public static final class Changed extends IllegalStateException {
+        private final Conflicts conflicts;
+
+        Changed(Conflicts conflicts) {
+            super("预览已失效 · 方块已变化，" + conflicts.label() + "，请重新预览");
+            this.conflicts = conflicts;
+        }
+
+        public Conflicts conflicts() {
+            return conflicts;
         }
     }
 
@@ -40,7 +58,8 @@ public final class Edits {
     }
 
     private record Pending(Preview preview, LocalSession session, Mask mask, Map<BlockVector3, Change> changes,
-                           Operation action) {}
+                           Operation action, Map<BlockVector3, BaseBlock> observed,
+                           Conflicts.Scan<BlockVector3, BaseBlock> scan) {}
 
     private final HistoryBook book = new HistoryBook();
     private long sequence;
@@ -104,6 +123,13 @@ public final class Edits {
 
     Preview offer(EditContext ctx, String name, int matched, Map<BlockVector3, Change> changes, int extra,
                   String note, Operation action) {
+        var observed = new LinkedHashMap<BlockVector3, BaseBlock>();
+        changes.forEach((point, change) -> observed.put(point, change.before()));
+        return offer(ctx, name, matched, changes, observed, extra, note, action);
+    }
+
+    Preview offer(EditContext ctx, String name, int matched, Map<BlockVector3, Change> changes,
+                  Map<BlockVector3, BaseBlock> observed, int extra, String note, Operation action) {
         var session = ctx.session();
         int limit = session.getBlockChangeLimit();
         int total = Math.addExact(changes.size(), extra);
@@ -113,9 +139,25 @@ public final class Edits {
         if (changes.size() > samples.size()) {
             note += " · 视口显示前 " + samples.size() + " 格，共 " + changes.size() + " 格";
         }
-        var preview = new Preview(++sequence, name, matched, total, limit, samples, note, List.of());
-        pending = total == 0 ? null : new Pending(preview, session, session.getMask(), changes, action);
+        var skipped = action instanceof HistoryBook.Reversal reversal ? reversal.conflicts() : Conflicts.NONE;
+        var preview = new Preview(++sequence, name, matched, total, limit, samples, note, List.of(),
+                skipped, action instanceof HistoryBook.Reversal);
+        pending = total == 0 ? null : new Pending(preview, session, session.getMask(), changes, action,
+                observed, new Conflicts.Scan<>(observed, skipped));
         return preview;
+    }
+
+    static Cell point(BlockVector3 p) {
+        return new Cell(p.x(), p.y(), p.z());
+    }
+
+    public Conflicts review(EditContext ctx, long id) {
+        var plan = pending;
+        if (plan == null || plan.preview.id() != id) return null;
+        check(plan.session == ctx.session() && plan.mask == plan.session.getMask());
+        var world = ctx.world();
+        return plan.scan.next((position, original) ->
+                world.getFullBlock(position).equals(original) ? null : point(position));
     }
 
     public void cancel(long id) {
@@ -137,9 +179,14 @@ public final class Edits {
         Exception failure = null;
         try (edit) {
             if (!(plan.action instanceof HistoryBook.Reversal)) {
-                for (var item : plan.changes.entrySet()) {
-                    check(edit.getFullBlock(item.getKey()).equals(item.getValue().before()));
+                var conflicts = new Conflicts.Counter();
+                for (var item : plan.observed.entrySet()) {
+                    if (!edit.getFullBlock(item.getKey()).equals(item.getValue())) {
+                        conflicts.add(point(item.getKey()));
+                    }
                 }
+                var changed = conflicts.snapshot();
+                if (changed.total() != 0) throw new Changed(changed);
             }
             plan.action.perform(ctx, edit);
         } catch (Exception error) {

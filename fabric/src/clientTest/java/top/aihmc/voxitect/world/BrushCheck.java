@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -134,11 +135,15 @@ public final class BrushCheck {
     }
 
     private static void biomes(EditContext ctx, BlockVector3 p) throws Exception {
-        biome = BlockVector3.at(p.x() & ~3, p.y(), p.z() & ~3);
-        var other = biome.add(1, 0, 0);
+        biome = BiomeCell.origin(p);
+        var other = biome.add(4, 0, 0);
         var world = ctx.world();
         var before = world.getBiome(biome);
-        var selection = Selections.apply(ctx, new Box(biome, other));
+        Selections.apply(ctx, new Box(biome, biome.add(2, 3, 3)));
+        targetBiome = "minecraft:plains";
+        var clipped = preview(ctx, Mode.BIOME, 0, 0, 50, biome);
+        check(clipped.matched() == 0 && clipped.changes() == 0, "partial cell accepted " + clipped);
+        var selection = Selections.apply(ctx, new Box(biome, other.add(3, 3, 3)));
         targetBiome = before.id();
         var unchanged = preview(ctx, Mode.BIOME, 0, 0, 50, biome);
         check(unchanged.matched() == 1 && unchanged.changes() == 0, "no-op " + unchanged);
@@ -147,22 +152,22 @@ public final class BrushCheck {
         check(changed.changes() == 1 && changed.biomeCells().equals(List.of(biome)), changed);
         commit(ctx, changed);
         check(world.getBiome(biome).id().equals(targetBiome) && world.getBiome(other).equals(before)
-                && world.getBiome(biome.add(4, 0, 0)).equals(before), "adjacent biome affected");
+                && world.getBiome(biome.add(3, 3, 3)).id().equals(targetBiome), "adjacent biome affected");
         var jungle = com.sk89q.worldedit.world.biome.BiomeTypes.get("minecraft:jungle");
         world.setBiome(other, jungle);
-        var place = new Placement(biome.add(4, 0, 0), 0, false, false);
+        var place = new Placement(biome.add(8, 0, 0), 0, false, false);
         var copy = new ClipboardOps.Request(ClipboardOps.Mode.CLONE, biome, place,
                 new ClipboardOps.Options(false, false, true), "air");
         var result = ClipboardOps.preview(ctx, selection, copy);
         check(result.changes() == 2, "collapsed biomes " + result);
         commit(ctx, result);
         check(world.getBiome(place.target()).id().equals(targetBiome)
-                && world.getBiome(place.target().add(1, 0, 0)).equals(jungle), "lost biome pair");
+                && world.getBiome(place.target().add(4, 0, 0)).equals(jungle), "lost biome pair");
         undo(ctx, result);
-        check(world.getBiome(place.target()).equals(before) && world.getBiome(place.target().add(1, 0, 0)).equals(before),
+        check(world.getBiome(place.target()).equals(before) && world.getBiome(place.target().add(4, 0, 0)).equals(before),
                 "biome paste residual");
         world.setBiome(other, before);
-        System.out.println("BIOME_CHECK PASS single block and two adjacent biomes in one former quart");
+        System.out.println("BIOME_CHECK PASS partial cell excluded, two adjacent quart cells copied and restored");
     }
 
     public static void run(EditContext ctx) throws Exception {

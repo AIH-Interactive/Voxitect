@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
@@ -7,6 +8,7 @@ import top.aihmc.voxitect.protocol.Tool;
 
 final class RemoteAdvancedProbe extends RemoteProbe {
     private Cell center;
+    private int reviewFrames;
 
     private Cell at(int x, int z) {
         return center.offset(x, 0, z);
@@ -77,16 +79,24 @@ final class RemoteAdvancedProbe extends RemoteProbe {
             }
             case 7 -> {
                 require(editor.changes == 148 && editor.status.contains("冲突跳过 1 格"), editor.status);
+                require(editor.conflicts.points().equals(java.util.List.of(at(-4, 0))), editor.conflicts.toString());
                 capture(client, "reverse");
                 change(client, at(4, 0), "obsidian");
                 next(5);
             }
             case 8 -> {
+                if (editor.conflicts.total() < 2 || reviewFrames++ < 3) return false;
+                require(editor.conflicts.points().containsAll(java.util.List.of(at(-4, 0), at(4, 0))),
+                        editor.conflicts.toString());
                 require(block(client, at(4, 0)).equals("minecraft:obsidian"), "Second external edit");
+                require(editor.estimatedChanges() == 147 && editor.highlighted() == 147, "Stale recovery counts");
+                System.out.println("REVERSE_REVIEW " + editor.conflicts);
+                capture(client, "reverse-late");
                 editor.confirm();
                 next(8);
             }
             case 9 -> {
+                require(editor.conflicts.total() == 0, "Conflict markers survived confirm");
                 require(editor.status.contains("冲突跳过 2 格") && editor.status.contains("147 / 147"), editor.status);
                 require(block(client, center).equals("minecraft:stone") && block(client, at(-4, 0)).endsWith("glass")
                         && block(client, at(4, 0)).endsWith("obsidian"), "Conflicting cells overwritten");

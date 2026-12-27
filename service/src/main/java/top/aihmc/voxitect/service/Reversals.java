@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import com.sk89q.worldedit.EditSession;
@@ -30,7 +31,7 @@ final class Reversals {
             for (var change : changes) {
                 var point = change.point();
                 if (!draft.read(engine, point).equals(change.after())) {
-                    draft.conflicts++;
+                    draft.skipped.add(point);
                 } else if (!draft.allows(point)) {
                     draft.masked++;
                 } else {

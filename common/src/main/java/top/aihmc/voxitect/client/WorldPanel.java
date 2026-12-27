@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -432,6 +433,13 @@ final class WorldPanel {
                     PanelWidgets.errorBanner(editor.error);
                     ImGui.separator();
                 }
+                if (editor.conflicts.total() > 0 && PanelWidgets.isBlank(editor.error)) {
+                    PanelWidgets.textWrappedColored(PanelWidgets.COL_DANGER, editor.conflicts.label());
+                    PanelWidgets.textWrappedColored(PanelWidgets.COL_WARNING,
+                            editor.preview != null && editor.preview.inverse()
+                                    ? "红框内保留当前方块，确认时再次核对" : "红框内的方块已变化，请重新预览");
+                    ImGui.separator();
+                }
                 drawWorldSection(editor, renderer);
                 ImGui.separator();
                 drawToolInspector(editor, renderer, compact);
@@ -731,8 +739,13 @@ final class WorldPanel {
                 } else if (!PanelWidgets.isBlank(editor.error)) {
                     PanelWidgets.textColored(PanelWidgets.COL_DANGER, "错误: " + editor.error.trim());
                 } else {
-                    String status = PanelWidgets.isBlank(editor.status) ? "就绪" : editor.status.trim();
-                    PanelWidgets.textColored(PanelWidgets.COL_TEXT_PRIMARY, status);
+                    if (editor.conflicts.total() > 0) {
+                        PanelWidgets.textColored(PanelWidgets.COL_DANGER, editor.conflicts.label()
+                                + (editor.preview != null && editor.preview.inverse() ? " · 跳过冲突" : " · 请重新预览"));
+                    } else {
+                        String status = PanelWidgets.isBlank(editor.status) ? "就绪" : editor.status.trim();
+                        PanelWidgets.textColored(PanelWidgets.COL_TEXT_PRIMARY, status);
+                    }
                 }
 
                 String hint = compact

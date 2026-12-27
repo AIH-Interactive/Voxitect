@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import com.sk89q.worldedit.EditSession;
@@ -9,6 +10,7 @@ import com.sk89q.worldedit.session.ClipboardHolder;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockState;
 import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Conflicts;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.Samples;
@@ -27,7 +29,9 @@ final class Draft {
     final Map<Cell, BaseBlock> before = new LinkedHashMap<>();
     final Map<Cell, BaseBlock> after = new LinkedHashMap<>();
     String detail = "";
-    int conflicts;
+    final Conflicts.Counter skipped = new Conflicts.Counter();
+    private Conflicts.Scan<Cell, BaseBlock> scan;
+    private Conflicts visible;
     int masked;
     Runnable validateSource;
     ClipboardHolder copyAfterWrite;
@@ -148,15 +152,38 @@ final class Draft {
 
     String report() {
         if (!tool.equals("history.reverse")) return detail;
-        return " · 冲突跳过 " + conflicts + " 格 · 遮罩跳过 " + masked + " 格";
+        return " · 冲突跳过 " + skipped.snapshot().total() + " 格 · 遮罩跳过 " + masked + " 格";
     }
 
-    private void validate(Engine engine, Session session) {
+    Conflicts markers() {
+        return visible == null ? skipped.snapshot() : visible;
+    }
+
+    Conflicts review(Engine engine, Session session) {
+        engine.requireCurrentWorld();
+        permissions.forEach(session::require);
+        if (System.nanoTime() - created > LIFETIME) throw new IllegalStateException("预览已过期，请重新预览");
+        if (engine.local.getMask() != mask) throw new IllegalStateException("WorldEdit 遮罩已变更");
+        if (scan == null) scan = new Conflicts.Scan<>(before, skipped.snapshot());
+        var world = engine.peer.actor().getWorld();
+        var next = scan.next((point, original) -> {
+            engine.peer.check(point);
+            if (tool.equals("history.reverse") && !after.containsKey(point)) return null;
+            return world.getFullBlock(Engine.vector(point)).equals(original) ? null : point;
+        });
+        if (next == null || next.equals(markers())) return null;
+        next.points().forEach(engine.peer::check);
+        visible = next;
+        return next;
+    }
+
+    private Conflicts validate(Engine engine, Session session) {
         permissions.forEach(session::require);
         if (validateSource != null) validateSource.run();
         if (System.nanoTime() - created > LIFETIME) throw new IllegalStateException("预览已过期，请重新预览");
         if (after.size() > checkLimits(engine)) throw new IllegalStateException("修改上限已变更");
         if (engine.local.getMask() != mask) throw new IllegalStateException("WorldEdit 遮罩已变更");
+        var changed = new Conflicts.Counter();
         for (var entry : before.entrySet()) {
             var point = entry.getKey();
             engine.peer.check(point);
@@ -165,10 +192,11 @@ final class Draft {
             if (!engine.peer.actor().getWorld().getFullBlock(vector).equals(entry.getValue())) {
                 if (tool.equals("history.reverse")) {
                     after.remove(point);
-                    conflicts++;
+                    skipped.add(point);
                     continue;
                 }
-                throw new IllegalStateException("方块已变化 · " + point + "，请重新预览");
+                changed.add(point);
+                continue;
             }
             if (after.containsKey(point) && !allows(point)) {
                 if (tool.equals("history.reverse")) {
@@ -179,10 +207,14 @@ final class Draft {
                 throw new IllegalStateException("遮罩已变化，请重新预览");
             }
         }
+        return changed.snapshot();
     }
 
     Message confirm(Engine engine, Session session) {
-        validate(engine, session);
+        var changed = validate(engine, session);
+        if (changed.total() != 0) {
+            return session.state(Op.ERROR, "方块已变化 · " + changed.total() + " 格，请重新预览", changed);
+        }
         if (after.isEmpty()) return session.state(Op.RESULT, "没有需要修改的方块" + report());
         var queue = engine.peer.jobs().fastEdit();
         if (queue != null) session.host.checkCapacity();
@@ -227,7 +259,7 @@ final class Draft {
                 var vector = Engine.vector(point);
                 var old = before.get(point);
                 if (tool.equals("history.reverse") && !edit.getFullBlock(vector).equals(old)) {
-                    conflicts++;
+                    skipped.add(point);
                     continue;
                 }
                 if (edit.setBlock(vector, entry.getValue())) {

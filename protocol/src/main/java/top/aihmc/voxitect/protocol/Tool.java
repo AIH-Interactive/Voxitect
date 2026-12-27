@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.protocol;
 
 /** Shared tool identifiers. The server validates all parameters, combinations and extra permissions. */

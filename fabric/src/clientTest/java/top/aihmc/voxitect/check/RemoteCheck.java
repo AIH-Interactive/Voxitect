@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.check;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -6,8 +7,11 @@ import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.Screenshot;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.client.PairProbe;
+import top.aihmc.voxitect.client.PermissionProbe;
 import top.aihmc.voxitect.client.ProxyProbe;
+import top.aihmc.voxitect.client.ReloadProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
 import top.aihmc.voxitect.client.RemoteScreen;
 
@@ -18,6 +22,11 @@ final class RemoteCheck {
     private final long deadline = System.nanoTime() + 180_000_000_000L;
     private final String story = System.getProperty("voxitect.test.story");
     private final RemoteProbe probe = RemoteProbe.scenario(story);
+    private final String refusal = switch (story) {
+        case "absent" -> "该服务器未提供 Voxitect Bridge";
+        case "denied" -> "没有 voxitect.use 权限";
+        default -> null;
+    };
     private boolean done;
     private int waitTicks = 15;
     private boolean requested;
@@ -39,12 +48,29 @@ final class RemoteCheck {
             if (pair.reopen()) requested = false;
             else if (pair.changedWorld(client)) saved = true;
         }
+        if (requested && !saved && probe instanceof PermissionProbe permissions && client.gui.screen() == null
+                && permissions.reopen()) {
+            requested = false;
+        }
+        if (requested && !saved && probe instanceof ReloadProbe reload && client.gui.screen() == null
+                && reload.reopen()) {
+            requested = false;
+        }
         if (requested && !saved && probe instanceof ProxyProbe proxy && client.gui.screen() == null
                 && proxy.reopen(client)) {
             requested = false;
         }
         if (!saved && !client.player.onGround()) return;
         if (requested) {
+            if (refusal != null && !captured) {
+                if (client.gui.screen() != null) throw new AssertionError("Unauthorized screen opened");
+                if (story.equals("absent") ? !overlayMatches(client) : !NativeCheck.chatContains(client, refusal)) {
+                    throw new AssertionError("Missing feedback: " + refusal);
+                }
+                System.out.println("REFUSAL PASS " + story + " " + refusal);
+                capture(client);
+                return;
+            }
             if (story.equals("bridgematrix") && client.gui.screen() == null && !saved) {
                 System.out.println("BRIDGE_CLIENT refused: no editor opened");
                 done = true;
@@ -61,15 +87,7 @@ final class RemoteCheck {
                     saved = probe.tick(client, screen);
                     return;
                 }
-                captured = true;
-                Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
-                    try (image) {
-                        image.writeToFile(client.gameDirectory.toPath().resolve(story + ".png"));
-                        saved = true;
-                    } catch (IOException io) {
-                        throw new UncheckedIOException(io);
-                    }
-                });
+                capture(client);
             }
             return;
         }
@@ -81,15 +99,36 @@ final class RemoteCheck {
         if (RemoteScreen.class.getConstructors().length == 0) throw new AssertionError("Missing editor");
         RemoteScreen.class.getDeclaredMethods();
         System.out.println("REMOTE_LINK PASS " + client.player.getUUID());
-        if (!story.equals("link")) {
-            var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0, false);
-            client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
-            client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
-            requested = true;
-            waitTicks = probe instanceof PairProbe || probe instanceof ProxyProbe ? 35 : 250;
-            return;
+        var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0);
+        client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
+        client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
+        requested = true;
+        waitTicks = refusal != null ? 20 : switch (story) {
+            case "pairone", "pairtwo", "languest", "transfer", "permissions", "remotereload" -> 35;
+            default -> 250;
+        };
+    }
+
+    private boolean overlayMatches(Minecraft client) {
+        var hud = client.gui.hud;
+        try {
+            var field = hud.getClass().getDeclaredField("overlayMessageString");
+            field.setAccessible(true);
+            return field.get(hud) instanceof Component message && message.getString().equals(refusal);
+        } catch (ReflectiveOperationException failure) {
+            throw new AssertionError("Cannot inspect the in-game message", failure);
         }
-        done = true;
-        client.stop();
+    }
+
+    private void capture(Minecraft client) {
+        captured = true;
+        Screenshot.takeScreenshot(client.gameRenderer.mainRenderTarget(), image -> {
+            try (image) {
+                image.writeToFile(client.gameDirectory.toPath().resolve(story + ".png"));
+                saved = true;
+            } catch (IOException io) {
+                throw new UncheckedIOException(io);
+            }
+        });
     }
 }

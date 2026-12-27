@@ -641,10 +641,16 @@ def run(platform, engine, *, setup=None, check=None):
     with subprocess.Popen(command, cwd=directory, stdin=subprocess.PIPE, stdout=subprocess.PIPE,
                           stderr=subprocess.STDOUT, text=True, encoding="utf-8", errors="replace") as process:
         ready = queue.Queue()
+        missing = threading.Event()
+        disabled = threading.Event()
 
         def relay():
             for line in process.stdout:
                 print(line.rstrip(), flush=True)
+                if "Install WorldEdit or FastAsyncWorldEdit" in line:
+                    missing.set()
+                if "Disabling VoxitectBridge" in line:
+                    disabled.set()
                 if "Done (" in line:
                     ready.put(True)
             ready.put(False)
@@ -660,11 +666,9 @@ def run(platform, engine, *, setup=None, check=None):
                     check(player, port, platform, engine)
                 elif engine == "None":
                     player.poll(lambda kind, _: kind == 0x3c)
-                    player.send(0x0d, string("minecraft:register") + CHANNEL.encode())
-                    player.send(0x0d, packet(2, 1))
-                    _, _, fields, _ = response(player, 6)
-                    assert "Install WorldEdit" in fields["status"], fields
-                    print("MISSING_ENGINE PASS", flush=True)
+                    if not missing.is_set() or not disabled.is_set():
+                        raise AssertionError("Bridge must disable itself when neither engine is installed")
+                    print("MISSING_ENGINE PASS Bridge disabled, ordinary player joined", flush=True)
                 else:
                     inspect(player, platform, engine, directory)
                     observer = Player(port, "VoxitectGuest")

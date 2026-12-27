@@ -1,5 +1,7 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.fabric;
 
+import net.fabricmc.api.EnvType;
 import net.fabricmc.api.ModInitializer;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
@@ -13,11 +15,16 @@ public final class VoxitectMod implements ModInitializer {
 
     @Override
     public void onInitialize() {
+        var loader = FabricLoader.getInstance();
+        boolean installed = loader.isModLoaded("worldedit");
+        if (!installed && loader.getEnvironmentType() == EnvType.SERVER) {
+            throw new IllegalStateException("Voxitect requires WorldEdit on a dedicated server. Install WorldEdit in mods/.");
+        }
         PayloadTypeRegistry.serverboundPlay().register(BridgePayload.TYPE, BridgePayload.CODEC);
         PayloadTypeRegistry.clientboundPlay().register(BridgePayload.TYPE, BridgePayload.CODEC);
-        FabricHost.register();
+        FabricHost.register(installed);
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            var engine = FabricLoader.getInstance().getModContainer("worldedit");
+            var engine = loader.getModContainer("worldedit");
             LOGGER.info("Voxitect server={} WorldEdit={}", server.isDedicatedServer() ? "dedicated" : "integrated",
                     engine.map(mod -> mod.getMetadata().getVersion().getFriendlyString()).orElse("absent"));
         });

@@ -6,7 +6,7 @@
   "description": "Visual WorldEdit tools for Minecraft with an optional multiplayer endpoint.",
   "authors": ["AI Hobbyist MC"],
   "contact": { "homepage": "https://github.com/aih-mc" },
-  "license": "GPL-3.0-only",
+  "license": "GPL-3.0-or-later",
   "environment": "*",
   "mixins": ["voxitect.mixins.json"],
   "entrypoints": {
@@ -14,12 +14,12 @@
     "client": ["top.aihmc.voxitect.fabric.VoxitectClient"]
   },
   "depends": {
-    "minecraft": "26.4.1",
+    "minecraft": "${minecraft_version}",
     "java": ">=25",
     "fabricloader": ">=0.20.1",
     "fabric-api": "*"
   },
   "suggests": {
-    "worldedit": ">=7.4.7-beta-01"
+    "worldedit": "*"
   }
 }

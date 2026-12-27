@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -36,7 +37,7 @@ final class PanelWidgets {
     static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
     static final int COL_DANGER = rgba(0xEF, 0x44, 0x44, 0xFF);
 
-    // design/actions.json icon tint tokens
+    // docs/design/actions.json icon tint tokens
     static final float[] TINT_DEFAULT = {0xC8 / 255f, 0xCE / 255f, 0xDB / 255f, 1.0f};
     static final float[] TINT_HOVER = {1.0f, 1.0f, 1.0f, 1.0f};
     static final float[] TINT_PRESSED = {0x93 / 255f, 0xC5 / 255f, 0xFD / 255f, 1.0f};
@@ -229,20 +230,26 @@ final class PanelWidgets {
         }
         sectionHeader("修改预览 · " + preview.name());
         keyValueRow("匹配方块", formatVolume(preview.matched()), COL_TEXT_PRIMARY);
-        keyValueRow("预计修改", formatItems(preview.changes()),
-                preview.changes() > 0 ? COL_WARNING : COL_TEXT_MUTED);
+        int estimated = preview.changes();
+        if (editor.conflicts.total() > 0) {
+            int additional = editor.conflicts.total() - preview.conflicts().total();
+            estimated = preview.inverse() ? Math.max(0, estimated - additional) : 0;
+        }
+        keyValueRow("预计修改", formatItems(estimated), estimated > 0 ? COL_WARNING : COL_TEXT_MUTED);
         String limitText = preview.limit() < 0 ? "默认上限" : formatItems(preview.limit());
         keyValueRow("本次限制", limitText, COL_TEXT_SECONDARY);
 
         int shown = preview.samples().size();
-        if (preview.changes() > shown) {
+        if (editor.conflicts.total() == 0 && preview.changes() > shown) {
             String sampleMsg = shown > 0
                     ? String.format(Locale.ROOT, "视口仅高亮前 %,d 格方块 (共 %,d 项变化)", shown, preview.changes())
                     : String.format(Locale.ROOT, "共 %,d 项非方块变化 (群系/实体)", preview.changes());
             textWrappedColored(COL_WARNING, sampleMsg);
         }
         if (!isBlank(preview.note())) {
-            textWrappedColored(COL_TEXT_SECONDARY, preview.note().trim());
+            String prefix = preview.inverse() && editor.conflicts.total() > preview.conflicts().total()
+                    ? "生成预览时 · " : "";
+            textWrappedColored(COL_TEXT_SECONDARY, prefix + preview.note().trim());
         }
         if (preview.changes() == 0) {
             textWrappedColored(COL_TEXT_MUTED, "预计无变化，无需写入世界");

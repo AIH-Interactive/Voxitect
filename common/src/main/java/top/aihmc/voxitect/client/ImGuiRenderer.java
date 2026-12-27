@@ -1,8 +1,10 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
 import com.mojang.blaze3d.vertex.VertexConsumer;
+import com.mojang.renderpearl.api.pipeline.RenderPipeline;
 import com.mojang.renderpearl.api.textures.FilterMode;
 import imgui.ImDrawData;
 import imgui.ImFontAtlas;
@@ -16,12 +18,12 @@ import imgui.internal.ImGuiContext;
 import imgui.type.ImInt;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.GuiPipeline;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import net.minecraft.client.gui.render.TextureSetup;
+import net.minecraft.client.renderer.RenderPipelines;
 import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
 import net.minecraft.client.renderer.state.gui.GuiRenderState;
-import net.minecraft.client.renderer.texture.TextureResources;
+import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.item.ItemStack;
 import org.slf4j.Logger;
@@ -50,7 +52,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     private final List<Model> models = new ArrayList<>();
     private final List<ItemStack> items = new ArrayList<>();
     final BlockCatalog blocks = new BlockCatalog();
-    private final List<TextureResources> textures = new ArrayList<>();
+    private final List<DynamicTexture> textures = new ArrayList<>();
     private final Map<String, Long> icons = new HashMap<>();
     record Picture(long id, int width, int height, String error) {}
     private final Map<String, Picture> pictures = new HashMap<>();
@@ -98,19 +100,17 @@ public final class ImGuiRenderer implements AutoCloseable {
         ImInt width = new ImInt();
         ImInt height = new ImInt();
         ByteBuffer pixels = atlas.getTexDataAsRGBA32(width, height);
-        try (NativeImage image = new NativeImage(width.get(), height.get(), false)) {
-            image.getPixelBytes().put(pixels);
-            atlas.setTexID(upload("font", image));
-        }
+        NativeImage image = new NativeImage(width.get(), height.get(), false);
+        image.getPixelBytes().put(pixels);
+        atlas.setTexID(upload("font", image));
         atlas.clearTexData();
     }
 
     long icon(String name) {
         return icons.computeIfAbsent(name, key -> {
             Identifier id = Identifier.fromNamespaceAndPath("voxitect", "textures/gui/icons/" + key + "_48.png");
-            try (InputStream stream = client.getResourceManager().open(id);
-                 NativeImage image = NativeImage.read(stream)) {
-                return upload(key, image);
+            try (InputStream stream = client.getResourceManager().open(id)) {
+                return upload(key, NativeImage.read(stream));
             } catch (IOException error) {
                 throw new UncheckedIOException("Cannot read " + id, error);
             }
@@ -126,7 +126,8 @@ public final class ImGuiRenderer implements AutoCloseable {
             return new Picture(0, 0, 0, "标注图片缓存已满（16 张）");
         }
         Picture result;
-        try (var image = NativeImage.read(images.read(name))) {
+        try {
+            var image = NativeImage.read(images.read(name));
             result = new Picture(upload("note/" + pictures.size(), image), image.getWidth(), image.getHeight(), "");
         } catch (IOException invalid) {
             result = new Picture(0, 0, 0, invalid.getMessage());
@@ -140,8 +141,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     }
 
     private long upload(String name, NativeImage image) {
-        textures.add(TextureResources.from2dImage(() -> "voxitect/" + name, image,
-                RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR)));
+        textures.add(new DynamicTexture(() -> "voxitect/" + name, image));
         // ImTextureID is an opaque one-based handle, never a GL texture name.
         return textures.size();
     }
@@ -220,8 +220,9 @@ public final class ImGuiRenderer implements AutoCloseable {
                     }
                     continue;
                 }
-                TextureResources texture = textures.get(handle - 1);
-                TextureSetup setup = TextureSetup.singleTexture(texture.textureView(), texture.sampler());
+                DynamicTexture texture = textures.get(handle - 1);
+                TextureSetup setup = TextureSetup.singleTexture(texture.getTextureView(),
+                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
                 gui.addGuiElement(new Draw(mesh, data.getCmdListCmdBufferIdxOffset(list, cmd), count,
                         data.getCmdListCmdBufferVtxOffset(list, cmd), scale, setup, clip));
             }
@@ -245,8 +246,8 @@ public final class ImGuiRenderer implements AutoCloseable {
     private record Draw(ImGuiMesh mesh, int first, int count, int base, int scale,
                         TextureSetup textureSetup, ScreenRectangle scissorArea) implements GuiElementRenderState {
         @Override
-        public GuiPipeline pipeline() {
-            return GuiPipeline.TEXTURED;
+        public RenderPipeline pipeline() {
+            return RenderPipelines.GUI_TEXTURED;
         }
 
         @Override
@@ -273,7 +274,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     @Override
     public void close() {
         closed = true;
-        textures.forEach(TextureResources::close);
+        textures.forEach(DynamicTexture::close);
         ImGui.destroyContext(context);
     }
 }

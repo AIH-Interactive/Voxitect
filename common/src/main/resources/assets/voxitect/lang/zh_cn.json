@@ -2,6 +2,5 @@
   "key.voxitect.open": "打开 Voxitect",
   "voxitect.native_unavailable": "Voxitect 无法加载界面，请检查安装包是否包含当前平台的原生库。%s",
   "voxitect.requires_worldedit": "单机编辑需要安装 WorldEdit，请安装后再使用 Voxitect。",
-  "voxitect.incompatible_worldedit": "已安装的 WorldEdit 版本不兼容，请更新后再使用 Voxitect。",
   "voxitect.singleplayer_only": "Voxitect 仅支持未开放联机的单人世界"
 }

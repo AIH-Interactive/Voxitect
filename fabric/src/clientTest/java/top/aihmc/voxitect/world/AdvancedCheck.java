@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -33,6 +34,25 @@ public final class AdvancedCheck {
         var selection = Selections.apply(ctx, new Box(a, a.add(3, 0, 0)));
         var first = AdvancedOps.expression(ctx, selection,
                 new AdvancedOps.Expression("1", 1, 4, 3, "gold_block", "stone"), List.of(), ShapeOps.Filter.ANY);
+        check(edits.review(ctx, first.id()).total() == 0, "phantom conflict");
+        try (var writer = ctx.open()) {
+            writer.setBlock(a, BlockTypes.STONE.getDefaultState());
+        }
+        int records = book.read(ctx).cursor();
+        check(edits.review(ctx, first.id()).points().equals(List.of(Edits.point(a))), "stale draft point");
+        try {
+            edits.confirm(ctx, first.id());
+            throw new IllegalStateException("stale draft accepted");
+        } catch (Edits.Changed stale) {
+            check(stale.conflicts().points().equals(List.of(Edits.point(a))), stale);
+        }
+        check(book.read(ctx).cursor() == records && is(ctx, a, BlockTypes.STONE)
+                && is(ctx, a.add(1, 0, 0), BlockTypes.AIR), "stale preview wrote blocks or history");
+        try (var writer = ctx.open()) {
+            writer.setBlock(a, BlockTypes.AIR.getDefaultState());
+        }
+        first = AdvancedOps.expression(ctx, selection,
+                new AdvancedOps.Expression("1", 1, 4, 3, "gold_block", "stone"), List.of(), ShapeOps.Filter.ANY);
         check(edits.confirm(ctx, first.id()).changes() == 4, "first action");
         var old = book.read(ctx);
         var b = a.add(1, 0, 0);
@@ -64,9 +84,12 @@ public final class AdvancedCheck {
                 && is(ctx, extra, BlockTypes.DIAMOND_BLOCK), redone);
         var inverse = book.reverse(ctx, redone.timeline().version(), start);
         check(inverse.changes() == 3 && inverse.note().contains("冲突跳过 1 格"), inverse);
+        check(inverse.conflicts().points().equals(List.of(Edits.point(a))), inverse.conflicts());
         try (var writer = ctx.open()) {
             writer.setBlock(b, BlockTypes.STONE.getDefaultState());
         }
+        var latest = edits.review(ctx, inverse.id());
+        check(latest.total() == 2 && latest.points().containsAll(List.of(Edits.point(a), Edits.point(b))), latest);
         var result = edits.confirm(ctx, inverse.id());
         check(!result.partial() && result.changes() == 2 && result.message().contains("冲突跳过 2 格"), result);
         check(is(ctx, a, BlockTypes.RED_CONCRETE) && is(ctx, b, BlockTypes.STONE) && is(ctx, c, BlockTypes.AIR)

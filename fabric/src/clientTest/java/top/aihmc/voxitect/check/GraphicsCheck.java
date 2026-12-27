@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.check;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -27,6 +28,7 @@ import top.aihmc.voxitect.client.AdvancedProbe;
 import top.aihmc.voxitect.client.DeselectProbe;
 import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
+import top.aihmc.voxitect.client.LanProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
 import top.aihmc.voxitect.client.RemoteScreen;
 import top.aihmc.voxitect.client.RoadProbe;
@@ -79,7 +81,7 @@ public final class GraphicsCheck implements ClientModInitializer {
         NOTE_REMOVE, NOTE_PATH, SAVE_TOOL, RELOAD_TOOL, RELOADED_TOOL, EXPR_CONFIRM,
         EXPR_APPLIED, HISTORY_TAB, HISTORY_MARK, HISTORY_MOVE, SEEK, SOUGHT,
         HISTORY_REDO, HISTORY_REDONE, INVERT, INVERTED, WATER_POINT, WATER_READY,
-        WATER_CANCEL, LAN_ACCESS, LAN_EDIT
+        WATER_CANCEL, LAN_ACCESS, LAN_EDIT, LAN_FINISH
     }
 
     private static final String STORY = System.getProperty("voxitect.test.story", "workspace");
@@ -248,7 +250,10 @@ public final class GraphicsCheck implements ClientModInitializer {
                 if (STORY.equals("lanhost")) {
                     var server = client.getSingleplayerServer();
                     require(world.isCurrent() && !server.isPublished(), "Expected a private world");
-                    require(server.publishServer(MinecraftServer.MultiplayerScope.LAN, true, 0), "LAN publish failed");
+                    int port = LanProbe.port();
+                    if (port > 0) server.setUsesAuthentication(false);
+                    require(server.publishServer(MinecraftServer.MultiplayerScope.LAN, false, port), "LAN publish failed");
+                    System.out.println("LAN_READY " + port);
                     step = Step.LAN_ACCESS;
                 } else if (STORY.equals("hotbar")) {
                     checkItems(client);
@@ -302,10 +307,16 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case LAN_EDIT -> {
                 require(client.gui.screen() instanceof RemoteScreen, "Host did not authenticate with Fabric");
+                if (!LanProbe.ready(client)) return;
                 if (lan.tick(client, (RemoteScreen) client.gui.screen())) {
-                    System.out.println("LAN_HOST PASS local=invalid remote=Fabric gizmo=1 changes=63 undo=63 redo=63");
-                    step = Step.FINISH;
+                    LanProbe.finished();
+                    step = Step.LAN_FINISH;
                 }
+            }
+            case LAN_FINISH -> {
+                if (!LanProbe.acknowledged()) return;
+                System.out.println("LAN_HOST PASS local=invalid remote=Fabric gizmo=1 changes=63 undo=63 redo=63");
+                step = Step.FINISH;
             }
             case BUILD -> {
                 key(client, InputConstants.KEY_B, 'b');
@@ -346,8 +357,10 @@ public final class GraphicsCheck implements ClientModInitializer {
                 }
                 var actual = EditorProbe.pen(client);
                 if (STORY.equals("build") && "OpenGL".equals(System.getProperty("voxitect.test.backend"))) {
-                    require(actual.id() != pen.id() && actual.samples().getFirst().point().y()
-                            == pen.samples().getFirst().point().y() - 1, "Changing contact mode did not reproject");
+                    require(actual.id() != pen.id() && actual.changes() == pen.changes()
+                            && pen.samples().stream().allMatch(original -> actual.samples().stream().anyMatch(updated ->
+                            updated.point().equals(original.point().add(0, -1, 0)) && updated.state().equals(original.state()))),
+                            "Changing contact mode must reproject the same stroke without leaving an extra layer");
                 }
                 pen = actual;
                 key(client, InputConstants.KEY_RETURN, 13);
@@ -371,8 +384,8 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case BIOME -> {
                 var p = BrushCheck.biome;
-                require(client.level.getBiome(p.x(), p.y(), p.z()).is(net.minecraft.resources.Identifier.parse(BrushCheck.targetBiome)),
-                        "Client biome did not update " + client.level.getBiome(p.x(), p.y(), p.z()));
+                require(client.level.getNoiseBiome(p.x() >> 2, p.y() >> 2, p.z() >> 2).is(net.minecraft.resources.Identifier.parse(BrushCheck.targetBiome)),
+                        "Client biome did not update " + client.level.getNoiseBiome(p.x() >> 2, p.y() >> 2, p.z() >> 2));
                 operation = world.submit(ctx -> {
                     require(ctx.edits().history(ctx, false).changes() == 1, "Biome undo size");
                     require(!ctx.world().getBiome(p).id().equals(BrushCheck.targetBiome), "Biome undo");
@@ -385,7 +398,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case BRUSH -> {
                 var p = BrushCheck.biome;
-                require(!client.level.getBiome(p.x(), p.y(), p.z()).is(net.minecraft.resources.Identifier.parse(BrushCheck.targetBiome)),
+                require(!client.level.getNoiseBiome(p.x() >> 2, p.y() >> 2, p.z() >> 2).is(net.minecraft.resources.Identifier.parse(BrushCheck.targetBiome)),
                         "Client biome undo was not refreshed");
                 System.out.println("BIOME_CLIENT_CHECK PASS write and undo");
                 operation = screenshot(client, "brush-ring");
@@ -1579,12 +1592,12 @@ public final class GraphicsCheck implements ClientModInitializer {
 
     private static void control(Minecraft client, int key, int code) {
         long window = client.getWindow().handle();
-        client.keyboardHandler.keyPress(window, 1, new KeyEvent(key, code, InputConstants.MOD_CONTROL, false));
-        client.keyboardHandler.keyPress(window, 0, new KeyEvent(key, code, 0, false));
+        client.keyboardHandler.keyPress(window, 1, new KeyEvent(key, code, InputConstants.MOD_CONTROL));
+        client.keyboardHandler.keyPress(window, 0, new KeyEvent(key, code, 0));
     }
 
     private static void key(Minecraft client, int scanCode, int code) {
-        var event = new KeyEvent(scanCode, code, 0, false);
+        var event = new KeyEvent(scanCode, code, 0);
         client.keyboardHandler.keyPress(client.getWindow().handle(), 1, event);
         client.keyboardHandler.keyPress(client.getWindow().handle(), 0, event);
     }

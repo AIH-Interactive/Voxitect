@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import com.sk89q.worldedit.WorldEdit;
@@ -41,6 +42,7 @@ final class ServerLibrary {
 
     private final Session session;
     private final UUID player;
+    private final boolean fawe;
     private final LibraryStore files;
     private final Blueprint.Limits limits;
     private final Map<String, Stored> references = new LinkedHashMap<>();
@@ -50,19 +52,28 @@ final class ServerLibrary {
     private int sent;
 
     ServerLibrary(Session session, Peer peer, LibraryConfig config) {
-        this.session = session;
-        player = peer.id();
-        limits = config.limits(session.grants.contains("admin"));
-        files = new LibraryStore(config, player, engineFolder(config, peer));
+        this(session, peer.id(), peer.engine().startsWith("FastAsyncWorldEdit "), config);
     }
 
-    private LibraryStore.EngineFolder engineFolder(LibraryConfig config, Peer peer) {
+    private ServerLibrary(Session session, UUID player, boolean fawe, LibraryConfig config) {
+        this.session = session;
+        this.player = player;
+        this.fawe = fawe;
+        limits = config.limits(session.grants.contains("admin"));
+        files = new LibraryStore(config, player, engineFolder(config));
+    }
+
+    ServerLibrary reconfigured(LibraryConfig next) {
+        return new ServerLibrary(session, player, fawe, next);
+    }
+
+    private LibraryStore.EngineFolder engineFolder(LibraryConfig config) {
         if (!config.engineReadOnly() || !session.grants.containsAll(Set.of("schematic.list", "blueprint.list"))) {
             return null;
         }
         var we = WorldEdit.getInstance();
         boolean personal = false;
-        if (peer.engine().startsWith("FastAsyncWorldEdit ")) {
+        if (fawe) {
             try {
                 var type = Class.forName("com.fastasyncworldedit.core.configuration.Settings");
                 var paths = type.getField("PATHS").get(type.getMethod("settings").invoke(null));
@@ -157,6 +168,7 @@ final class ServerLibrary {
     private void authorizeRead(Stored file) {
         session.require("blueprint.read");
         if (file.scope().equals("engine")) {
+            if (files.engine() == null) throw new IllegalArgumentException("原引擎目录未授权");
             session.require("schematic.list");
             session.require("schematic.load");
         }

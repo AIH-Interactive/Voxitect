@@ -1,9 +1,11 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.fabric;
 
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayConnectionEvents;
 import net.fabricmc.fabric.api.client.networking.v1.ClientPlayNetworking;
 import net.fabricmc.fabric.api.client.networking.v1.ServerboundPlayChannelEvents;
 import net.fabricmc.loader.api.FabricLoader;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
@@ -77,7 +79,7 @@ final class RemoteLink {
         level = client.level;
         session = 0;
         send(Message.of(Op.HELLO, ++request, 0, 0, Map.of(
-                "game", "26.4.1", "frame", String.valueOf(Message.LIMIT))));
+                "game", SharedConstants.getCurrentVersion().name(), "review", "1", "frame", String.valueOf(Message.LIMIT))));
     }
 
     private void send(Message message) {
@@ -106,6 +108,10 @@ final class RemoteLink {
         }
         if (message.op() == Op.ERROR && message.request() == 0 && deadline != 0) {
             fail(client, message.get("status", "服务端拒绝连接"));
+            return;
+        }
+        if (message.op() == Op.STATUS && message.request() == 0) {
+            if (editor != null && session == message.session()) editor.update(message);
             return;
         }
         if (deadline == 0 || message.request() != request) return;

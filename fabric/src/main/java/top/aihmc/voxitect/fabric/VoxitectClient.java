@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.fabric;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -6,16 +7,13 @@ import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientLifecycleEvents;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.fabricmc.fabric.api.client.keymapping.v1.KeyMappingHelper;
 import net.fabricmc.fabric.api.client.rendering.v1.RenderStateDataKey;
-import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElement;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.HudElementRegistry;
 import net.fabricmc.fabric.api.client.rendering.v1.hud.VanillaHudElements;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelExtractionEvents;
 import net.fabricmc.fabric.api.client.rendering.v1.level.LevelRenderEvents;
 import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.KeyMapping;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import org.slf4j.Logger;
@@ -74,17 +72,9 @@ public final class VoxitectClient implements ClientModInitializer {
     }
 
     private static void hideInEditor(Identifier layer) {
-        HudElementRegistry.replaceElement(layer, original -> new HudElement() {
-            @Override
-            public void update(DeltaTracker delta) {
-                original.update(delta);
-            }
-
-            @Override
-            public void extractRenderState(GuiGraphicsExtractor graphics) {
-                if (!editing()) {
-                    original.extractRenderState(graphics);
-                }
+        HudElementRegistry.replaceElement(layer, original -> (graphics, delta) -> {
+            if (!editing()) {
+                original.extractRenderState(graphics, delta);
             }
         });
     }
@@ -98,16 +88,8 @@ public final class VoxitectClient implements ClientModInitializer {
             remote.open(client);
             return;
         }
-        var loader = FabricLoader.getInstance();
-        var worldEdit = loader.getModContainer("worldedit");
-        if (worldEdit.isEmpty()) {
+        if (!FabricLoader.getInstance().isModLoaded("worldedit")) {
             client.gui.hud.getChat().addClientSystemMessage(Component.translatable("voxitect.requires_worldedit"));
-            return;
-        }
-        var version = worldEdit.get().getMetadata().getVersion();
-        var requirements = loader.getModContainer("voxitect").orElseThrow().getMetadata().getDependencies();
-        if (requirements.stream().anyMatch(dep -> dep.getModId().equals("worldedit") && !dep.matches(version))) {
-            client.gui.hud.getChat().addClientSystemMessage(Component.translatable("voxitect.incompatible_worldedit"));
             return;
         }
         if (initRenderer(client)) LocalEditor.open(client, renderer);

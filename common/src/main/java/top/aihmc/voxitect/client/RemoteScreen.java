@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -12,12 +13,16 @@ import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 
+import java.util.HashSet;
+import java.util.Set;
+
 public final class RemoteScreen extends Screen implements EditorView {
     private final ImGuiRenderer renderer;
     private final ImGuiIO io;
     private final RemoteEditor editor;
     private final RemotePanel panel = new RemotePanel();
     private final RemoteViewport viewport = new RemoteViewport();
+    private final Set<Integer> heldKeys = new HashSet<>();
     private boolean textInput;
     private boolean focused;
     private boolean popup;
@@ -61,7 +66,7 @@ public final class RemoteScreen extends Screen implements EditorView {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics) {
+    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         // Keep the world visible without the menu blur.
     }
 
@@ -70,11 +75,12 @@ public final class RemoteScreen extends Screen implements EditorView {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics) {
+    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
         var player = minecraft.gameRenderer.gameRenderState().levelRenderState.playerRenderState;
         player.firstPersonHandsAndItems.handRenderSelection = null;
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
+            if (!focused) heldKeys.clear();
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
@@ -130,7 +136,7 @@ public final class RemoteScreen extends Screen implements EditorView {
     private boolean key(KeyEvent event, boolean down) {
         ImGuiInput.modifiers(io, event);
         int key = ImGuiInput.key(event.key());
-        if (key != ImGuiKey.None && !event.repeat()) {
+        if (key != ImGuiKey.None) {
             io.addKeyEvent(key, down);
         }
         return true;
@@ -138,8 +144,10 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        // This SDK forwards repeats without an action field on KeyEvent.
+        if (!heldKeys.add(event.key())) return true;
         if (editor.library.visible) {
-            if (!textInput && !popup && !event.repeat() && event.isEscape()) {
+            if (!textInput && !popup && event.isEscape()) {
                 if (!editor.busy) {
                     editor.library.visible = false;
                 }
@@ -147,7 +155,7 @@ public final class RemoteScreen extends Screen implements EditorView {
             }
             return key(event, true);
         }
-        if (!textInput && !popup && !event.repeat()) {
+        if (!textInput && !popup) {
             if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
                     && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
                 editor.history(event.key() == InputConstants.KEY_Y);
@@ -167,7 +175,7 @@ public final class RemoteScreen extends Screen implements EditorView {
             }
             if (event.isEscape()) {
                 if (!editor.busy) {
-                    if (editor.hasDraft()) {
+                    if (editor.hasDraft() || editor.conflicts.total() != 0) {
                         editor.cancel();
                     } else if (!editor.tools.points.isEmpty() || editor.anchor != null) {
                         editor.tools.reset();
@@ -190,6 +198,7 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     @Override
     public boolean keyReleased(KeyEvent event) {
+        heldKeys.remove(event.key());
         return key(event, false);
     }
 

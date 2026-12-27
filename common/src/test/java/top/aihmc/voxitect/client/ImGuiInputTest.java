@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -22,12 +23,12 @@ class ImGuiInputTest {
     @Test
     void onlyControlDSelectsTheDeselectAction() {
         int ctrl = InputConstants.MOD_CONTROL;
-        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl, false)));
-        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl | InputConstants.MOD_CAPS_LOCK, false)));
-        assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_A, 'a', ctrl, false)));
+        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl)));
+        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl | InputConstants.MOD_CAPS_LOCK)));
+        assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_A, 'a', ctrl)));
         for (int modifiers : new int[]{0, ctrl | InputConstants.MOD_SHIFT, ctrl | InputConstants.MOD_ALT,
                 ctrl | InputConstants.MOD_SUPER}) {
-            assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', modifiers, false)));
+            assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', modifiers)));
         }
     }
 

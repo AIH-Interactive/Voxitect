@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import imgui.ImGui;
@@ -266,8 +267,10 @@ final class RemoteViewport {
             endpoint(editor.anchor, 0xFF34D399);
         }
 
-        if (!editor.samples.isEmpty()) {
+        if (!editor.samples.isEmpty() && !editor.conflicts.truncated()) {
+            var hidden = java.util.Set.copyOf(editor.conflicts.points());
             for (var entry : editor.samples.entrySet()) {
+                if (hidden.contains(entry.getKey())) continue;
                 boolean clearing = "minecraft:air".equals(entry.getValue());
                 var style = clearing
                         ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
@@ -275,6 +278,7 @@ final class RemoteViewport {
                 Gizmos.cuboid(bounds(entry.getKey(), entry.getKey()).inflate(0.003), style).setAlwaysOnTop();
             }
         }
+        ConflictGuides.draw(editor.conflicts);
     }
 
     private static void endpoint(Cell point, int color) {

@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.check;
 
 import com.mojang.blaze3d.platform.InputConstants;
@@ -76,7 +77,7 @@ public final class NativeCheck implements ClientModInitializer {
                 if (client.player == null || client.gui.screen() != null || !client.player.onGround()) {
                     return;
                 }
-                var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0, false);
+                var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0);
                 client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
                 client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
                 step = Step.CHAT;
@@ -106,13 +107,17 @@ public final class NativeCheck implements ClientModInitializer {
     }
 
     private static boolean hasMessage(Minecraft client) {
+        String expected = Component.translatable("voxitect.requires_worldedit").getString();
+        return expected.contains("WorldEdit") && chatContains(client, expected);
+    }
+
+    static boolean chatContains(Minecraft client, String expected) {
         var snapshot = client.gui.hud.getChat().storeState();
         try {
             var messages = snapshot.getClass().getDeclaredField("messages");
             messages.setAccessible(true);
-            String expected = Component.translatable("voxitect.requires_worldedit").getString();
-            return expected.contains("WorldEdit") && ((List<?>) messages.get(snapshot)).stream()
-                    .anyMatch(item -> item instanceof GuiMessage line && expected.equals(line.content().getString()));
+            return ((List<?>) messages.get(snapshot)).stream()
+                    .anyMatch(item -> item instanceof GuiMessage line && line.content().getString().contains(expected));
         } catch (ReflectiveOperationException error) {
             throw new AssertionError("Cannot inspect native chat snapshot", error);
         }

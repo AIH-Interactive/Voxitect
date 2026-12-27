@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.math.BlockVector3;
@@ -127,6 +128,8 @@ public final class ScatterCheck {
         try (var edit = ctx.open()) {
             edit.setBlock(center, BlockTypes.GOLD_BLOCK.getDefaultState());
         }
+        var markers = ctx.edits().review(ctx, draft.preview().id());
+        check(markers.points().contains(Edits.point(center)), "Missing support conflict " + markers);
         try {
             ctx.edits().confirm(ctx, draft.preview().id());
             throw new IllegalStateException("ground changed after preview");

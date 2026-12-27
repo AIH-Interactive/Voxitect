@@ -1,19 +1,32 @@
 # Voxitect
 
-Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多人游戏、OpenGL 和 Vulkan。编辑时隐藏手臂和快捷栏，方块操作与服务端 WorldEdit 或 FAWE 共享撤销记录。
+Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多人游戏，使用 OpenGL 和 Vulkan。编辑时隐藏手臂和快捷栏，方块操作与服务端 WorldEdit 或 FAWE 共享撤销记录。
+
+## 26.3 推荐组合
+
+| 使用场景 | 同版实测推荐组合 |
+| --- | --- |
+| 客户端 | Minecraft 26.3、Java 25、Fabric Loader 0.20.1 和 [Fabric API 0.170.0+26.3](https://modrinth.com/mod/fabric-api/versions?g=26.3) |
+| 单机、局域网宿主、Fabric 专用服 | 同版模组和 API，另加 [WorldEdit Fabric 7.4.6](https://modrinth.com/plugin/worldedit/version/ByRNkO83) |
+| Paper 26.3 构建 278 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 或 FAWE Paper 2.16.3 |
+| Spigot 26.3 构建 4666 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 |
+
+专用服缺少 WorldEdit 时中止启动。Bridge 需要已经启用的 WorldEdit 或 FastAsyncWorldEdit，缺少引擎或同时启用两个独立引擎时会自行禁用，服务器仍可运行。Voxitect 不限制引擎版本，安装时请核对引擎自身支持的游戏、加载器及 Java 版本。
+
+**已知问题**　Spigot 4666 + FAWE 2.16.1 在同版直连测试中初始化引擎失败，缺少 `CraftItemStack.asCraftMirror` 和 `BlockState.asBlockData()`，客户端拒绝打开编辑器。该组合记为 FAIL，建议使用上表中的组合。
+
+插件服只选一个引擎。同版本直连无需协议转换。详见[服主指南和本版验收记录](docs/MULTIPLAYER.md#同版直连验收)。
 
 ## 安装
 
-**客户端使用 Minecraft 26.4.1、Java 25、Fabric Loader 0.20.1 或更高兼容版本**。把 `voxitect-0.1.0-universal.jar` 和对应的 [Fabric API](https://modrinth.com/mod/fabric-api) 放进 `mods/`。已内置 ImGui 绑定、对应平台的原生库和中文字体。
+把 `voxitect-26.3-fabric-0.1.0-universal.jar` 和对应的 [Fabric API](https://modrinth.com/mod/fabric-api) 放进 `mods/`。已内置 ImGui 绑定、对应平台的原生库和中文字体。
 
 | 场景 | 还需安装 |
 | --- | --- |
-| 单机 | 在客户端加装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit)。缺少它时按 **Y** 会在聊天框提示安装，编辑器保持关闭 |
+| 单机 | 在客户端加装 [WorldEdit Fabric 7.4.6](https://modrinth.com/plugin/worldedit/version/ByRNkO83)。缺少它时按 **Y** 会在聊天框提示安装，编辑器保持关闭 |
 | 加入多人服 | 客户端可不装 WorldEdit。服务器需按下方方式之一接入 |
 | Fabric 专用服 | 服务端 `mods/` 放同一个通用包、Fabric API、WorldEdit Fabric。专用服不加载 Voxitect 原生库 |
 | Spigot 或 Paper | 服务端 `plugins/` 放 `voxitect-bridge-0.1.0.jar` 和匹配该服的 **WorldEdit 或 FastAsyncWorldEdit 二选一** |
-
-Fabric 实测使用 API `0.170.1+26.4.1` 和 WE `7.4.7-beta-01+113916974`。插件服以 1.20.1 到 26.4.1 为目标范围。新版客户端进入旧服还需服主提供协议转换。安装前请查[服主指南与逐版本实测结果](MULTIPLAYER.md)。
 
 本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
 
@@ -28,10 +41,12 @@ Fabric 实测使用 API `0.170.1+26.4.1` 和 WE `7.4.7-beta-01+113916974`。插�
 
 「复合选区」提供多边形、圆柱、椭球、凸体、魔棒和套索等工具。需要直接画线、塑形或铺设道路时，分别进入「建造」「笔刷与地形」「路径与建模」。
 
+预览里红框和交叉线表示方块已变化。普通编辑请按 **Esc** 取消后重新预览。独立恢复只会还原仍匹配旧结果的方块，确认后请核对恢复数和跳过数。
+
 ## 蓝图与公路示例
 
 单机读取 WorldEdit 配置的蓝图目录，默认是 `config/worldedit/schematics/`，支持 Sponge v1–v3 和 MCEdit，保存为 Sponge v3。单机蓝图不设固定文件大小或体积上限，实际容量取决于内存、格式和引擎。静态模型最多预览 8,192 个非空气方块。
 
-联机时，未安装 WE 的客户端使用 `config/voxitect/blueprints/`。连接成功后可浏览个人库和公共库，按权限保存到本地、服务器或两边。可切换全部蓝图和按文件夹浏览。服务器默认限制为每份 16 MiB 和 262,144 格，服主可以调整。
+联机时，未安装 WE 的客户端使用 `config/voxitect/blueprints/`。连接成功后可浏览个人库和公共库，按权限保存到本地、服务器或两边。可切换全部蓝图和按文件夹浏览。服务器默认限制为每份 16 MiB 和 262,144 格。修改配置后，控制台或获授权的玩家可用 `/voxitect reload` 让新限额立即生效。
 
 把[示例蓝图](examples/roads/)复制到蓝图目录，在「蓝图库」选中一份。单机进入「路径与建模」→「公路」，点「使用已选蓝图路面」。多人选择「路径与散布」→「蓝图延伸」。用 **9×16** 蓝图依次点击四个控制点绘制贝塞尔弯道，或选 **9×3** 蓝图并切到「手绘延伸」左键拖动。两份蓝图都是左右各 4 格灰色混凝土，中间 1 格白线。预览满意后按 **Enter**。

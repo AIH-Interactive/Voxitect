@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
@@ -91,13 +92,21 @@ final class BridgeMatrixProbe extends RemoteProbe {
             case 7 -> {
                 require(editor.status.contains("已撤销"), editor.status);
                 if (!visible(client, original)) return false;
+                capture(client, "undone");
+                editor.history(true);
+                next(6);
+            }
+            case 8 -> {
+                require(editor.status.contains("已重做"), editor.status);
+                if (!visible(client, "minecraft:blue_concrete")) return false;
+                capture(client, "redone");
                 editor.library.open("private");
                 next(4);
             }
-            case 8 -> {
+            case 9 -> {
                 require(editor.library.status.equals("共 0 项"), editor.library.status);
                 System.out.println("BRIDGE_CLIENT PASS " + editor.server + " " + editor.engine
-                        + " selected=24 preview=24 visible=24 history=1 undo=24 private=0 missing=" + missing);
+                        + " selected=24 preview=24 visible=24 history=1 undo=24 redo=24 private=0 missing=" + missing);
                 return true;
             }
             default -> throw new AssertionError(step);

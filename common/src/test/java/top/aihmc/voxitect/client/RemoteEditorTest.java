@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
 import org.junit.jupiter.api.Test;
@@ -15,6 +16,37 @@ class RemoteEditorTest {
     private static Message state(String grants) {
         return Message.of(Op.STATE, 2, 25, 1, Map.of("server", "Fabric", "engine", "WorldEdit",
                 "world", "minecraft:overworld", "grants", grants, "a", "1,2,3", "b", "1,3,3", "volume", "2"));
+    }
+
+    @Test
+    void unsolicitedUpdatesAreBoundToTheSessionAndDoNotCompleteEdits() {
+        var initial = state("use,region.set,blueprint.list,schematic.list");
+        var sent = new ArrayList<Message>();
+        var editor = new RemoteEditor(initial, () -> true, sent::add, java.nio.file.Path.of("blueprints"));
+        editor.materialsReady = true;
+        editor.fill(false);
+        editor.receive(Message.of(Op.STATE, 3, 25, 2, Map.of("tool", "region.set", "snapshot", "true",
+                "changes", "1", "a", "1,2,3", "b", "1,3,3")));
+        var points = Map.of("conflicts", "1", "markers", "AAAAAAAAAAAAAAAA");
+        editor.update(Message.of(Op.STATUS, 0, 26, 2, points));
+        editor.update(Message.of(Op.STATUS, 0, 25, 1, points));
+        assertEquals(0, editor.conflicts.total());
+        editor.update(Message.of(Op.STATUS, 0, 25, 2, points));
+        assertEquals(1, editor.conflicts.total());
+        editor.update(Message.of(Op.STATUS, 0, 25, 2, Map.of("library", "1", "maxCells", "72",
+                "maxBytes", "4096", "engineLibrary", "true")));
+        editor.tick();
+        assertTrue(editor.library.canBrowse("engine"));
+        assertEquals(72, editor.library.maxCells);
+        assertTrue(editor.hasDraft());
+        editor.cancel();
+        editor.update(Message.of(Op.STATUS, 0, 25, 2, Map.of("conflicts", "0")));
+        assertTrue(editor.busy);
+        editor.receive(Message.of(Op.STATE, 4, 25, 3, Map.of("snapshot", "true")));
+        editor.update(Message.of(Op.STATUS, 0, 25, 2, points));
+        assertEquals(0, editor.conflicts.total());
+        assertFalse(editor.hasDraft());
+        assertEquals(2, sent.size());
     }
 
     @Test

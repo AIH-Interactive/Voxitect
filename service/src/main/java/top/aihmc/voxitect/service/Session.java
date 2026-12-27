@@ -1,6 +1,8 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
 import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Conflicts;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.PathPoints;
@@ -24,10 +26,12 @@ final class Session {
     long sequence;
     Message last;
     boolean opened;
+    boolean liveReview;
     Selection selection;
     Draft draft;
     final Strokes strokes = new Strokes();
-    final ServerLibrary library;
+    ServerLibrary library;
+    boolean libraryChanged;
     final History history;
 
     Session(Endpoint host, Peer peer, String server, Set<String> grants) {
@@ -85,8 +89,30 @@ final class Session {
         revision++;
     }
 
+    Message review(Peer peer) {
+        if (libraryChanged) {
+            var fields = new HashMap<String, String>();
+            library.describe(fields);
+            libraryChanged = false;
+            return Message.of(Op.STATUS, 0, id, revision, fields);
+        }
+        if (!liveReview || draft == null) return null;
+        return Engine.run(peer, engine -> {
+            var markers = draft.review(engine, this);
+            if (markers == null) return null;
+            var fields = new HashMap<String, String>();
+            markers.describe(fields);
+            return Message.of(Op.STATUS, 0, id, revision, fields);
+        });
+    }
+
     Message state(Op op, String status) {
+        return state(op, status, draft == null ? Conflicts.NONE : draft.markers());
+    }
+
+    Message state(Op op, String status, Conflicts markers) {
         var fields = new HashMap<String, String>();
+        if (liveReview && markers.total() > 0) markers.describe(fields);
         fields.put("status", status);
         fields.put("snapshot", "true");
         if (selection != null) selection.describe(fields);
@@ -95,6 +121,10 @@ final class Session {
         fields.put("steps", Integer.toString(strokes.size()));
         fields.put("tool", draft.tool);
         fields.put("changes", Integer.toString(draft.after.size()));
+        if (liveReview && draft.tool.equals("history.reverse")) {
+            fields.put("skipped", Integer.toString(draft.skipped.snapshot().total()));
+            fields.put("masked", Integer.toString(draft.masked));
+        }
         return new Message(op, sequence, id, revision, fields, draft.samples());
     }
 

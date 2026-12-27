@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
@@ -38,11 +39,11 @@ final class BiomeBrush {
             if (field.roll(p) >= e.getValue().weight() * stroke.strength() / 100) {
                 continue;
             }
-            int low = vertical ? bottom : p.y();
+            int low = vertical ? bottom & ~3 : p.y();
             int high = vertical ? top : p.y();
-            for (int y = low; y <= high; y++) {
+            for (int y = low; y <= high; y += 4) {
                 if (y >= bottom && y <= top) {
-                    var origin = p.withY(y);
+                    var origin = BiomeCell.origin(p.withY(y));
                     if (region == null || region.contains(origin)) {
                         origins.add(origin);
                         Edits.checkLimit(-1, origins.size());
@@ -62,7 +63,7 @@ final class BiomeBrush {
                 }
             }
         }
-        String note = target.id() + " · 按方块坐标修改群系，青色高亮最多 2048 格";
+        String note = target.id() + " · 仅修改选区和遮罩完整覆盖的 4×4×4 群系单元，最多高亮 2048 个";
         var preview = ctx.edits().offer(ctx, "群系绘制", matched, Map.of(), previous.size(), note, (current, writer) -> {
             Selections.permission(current, "biome.set");
             Edits.check(target.equals(resolve(request.palette().biome())));
@@ -80,6 +81,7 @@ final class BiomeBrush {
     }
 
     private static boolean allowed(EditSession edit, BlockVector3 origin, Region region, Mask filter) {
-        return (region == null || region.contains(origin)) && filter.test(origin) && Edits.allowed(edit, origin);
+        return BiomeCell.allMatch(origin, p -> (region == null || region.contains(p))
+                && filter.test(p) && Edits.allowed(edit, p));
     }
 }

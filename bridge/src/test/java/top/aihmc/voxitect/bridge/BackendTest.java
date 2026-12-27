@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.bridge;
 
 import org.junit.jupiter.api.Test;
@@ -20,6 +21,7 @@ class BackendTest {
         assertThrows(IllegalStateException.class, () -> Backend.single(List.of()));
         assertThrows(IllegalStateException.class,
                 () -> Backend.single(List.of("FastAsyncWorldEdit", "WorldEdit")));
+        assertEquals("WorldEdit", Backend.single(List.of("WorldEdit")));
         assertEquals("FastAsyncWorldEdit", Backend.single(List.of("FastAsyncWorldEdit")));
     }
 }
