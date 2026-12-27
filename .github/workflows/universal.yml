@@ -1,18 +1,51 @@
-name: Build universal JAR
+name: Release all Minecraft versions
 
 on:
   workflow_dispatch:
+    inputs:
+      version:
+        description: Release version (e.g. 0.1.1)
+        required: true
+        type: string
 
 permissions:
   contents: read
 
+concurrency:
+  group: voxitect-release
+  cancel-in-progress: false
+
+env:
+  VERSION: ${{ inputs.version }}
+
 jobs:
+  plan:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    outputs:
+      matrix: ${{ steps.refs.outputs.matrix }}
+      native_sha: ${{ steps.refs.outputs.native_sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - id: refs
+        run: python3 .github/release.py plan
+      - uses: actions/upload-artifact@v7
+        with:
+          name: revisions
+          path: versions.json
+          if-no-files-found: error
+
   prepare:
+    needs: plan
     name: Generate shared JNI sources
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.plan.outputs.native_sha }}
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
@@ -36,7 +69,8 @@ jobs:
 
   native:
     name: ImGui ${{ matrix.id }}
-    needs: prepare
+    needs: [plan, prepare]
+    continue-on-error: true
     strategy:
       fail-fast: false
       matrix:
@@ -44,8 +78,12 @@ jobs:
           - id: windows-x64
             os: windows-2025
             arch: x64
-          - id: linux-x64
+          - id: linux-x64-musl
             os: ubuntu-24.04
+            dockerfile: Dockerfile
+          - id: linux-x64-glibc
+            os: ubuntu-24.04
+            dockerfile: Dockerfile.glibc
           - id: macos-arm64
             os: macos-15
             arch: arm64
@@ -54,8 +92,12 @@ jobs:
             arch: x86_64
           - id: android-arm64-v8a
             os: ubuntu-24.04
-          - id: linux-arm64
+          - id: linux-arm64-musl
             os: ubuntu-24.04-arm
+            dockerfile: Dockerfile
+          - id: linux-arm64-glibc
+            os: ubuntu-24.04-arm
+            dockerfile: Dockerfile.glibc
           - id: windows-arm64
             os: windows-11-arm
             arch: ARM64
@@ -63,6 +105,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ needs.plan.outputs.native_sha }}
           persist-credentials: false
       - uses: actions/download-artifact@v8
         with:
@@ -73,11 +116,11 @@ jobs:
         with:
           distribution: ${{ matrix.id == 'windows-arm64' && 'microsoft' || 'temurin' }}
           java-version: '25'
-      - name: Compile on Alpine with musl
+      - name: Compile Linux native
         if: startsWith(matrix.id, 'linux-')
         run: |
-          docker build -t voxitect-musl native/linux
-          docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-musl "${{ matrix.id }}"
+          docker build -f "native/linux/${{ matrix.dockerfile }}" -t voxitect-linux native/linux
+          docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-linux "${{ matrix.id }}"
       - name: Configure Windows
         if: runner.os == 'Windows'
         run: cmake -S native -B native/build/target -A ${{ matrix.arch }}
@@ -103,25 +146,31 @@ jobs:
         run: cmake --install native/build/target --config Release --strip --prefix native/build/platforms/${{ matrix.id }}
       - uses: actions/upload-artifact@v7
         with:
-          name: ${{ matrix.id }}
+          name: native-${{ matrix.id }}
           # Keep the platform directory inside the archive even if it is the only successful job.
           path: native/build/platforms/
           if-no-files-found: error
           retention-days: 2
 
-  universal:
-    name: Package available platforms
-    needs: [prepare, native]
+  package:
+    needs: [plan, prepare, native]
     if: ${{ !cancelled() && needs.prepare.result == 'success' }}
+    strategy:
+      fail-fast: false
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
     runs-on: ubuntu-24.04
     steps:
       - uses: actions/checkout@v7
         with:
+          ref: ${{ matrix.sha }}
           persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: |
+            17
+            21
+            25
           cache: gradle
       - uses: actions/download-artifact@v8
         with:
@@ -129,18 +178,69 @@ jobs:
           path: native/build/shared
       - uses: actions/download-artifact@v8
         with:
-          pattern: '*-*'
+          pattern: native-*
           path: native/build/platforms
           merge-multiple: true
-      - name: Assemble the universal mod and standalone server plugin
-        run: ./gradlew :fabric:jar :bridge:jar -PnativeDir=native/build/platforms --console=plain
+      - name: Build release JARs without tests
+        env:
+          MC: ${{ matrix.mc }}
+        run: |
+          grep -Fx "minecraft_version=$MC" gradle.properties
+          case "$MC" in
+            1.20.1) tasks=(:forge:reobfJar) ;;
+            1.21.1) tasks=(:fabric:remapJar :neoforge:jar) ;;
+            26.3) tasks=(:fabric:jar :bridge:jar) ;;
+            26.4.1)
+              # Main still uses the original musl directory names.
+              for arch in x64 arm64; do
+                src="native/build/platforms/linux-$arch-musl"
+                if [[ -d "$src" ]]; then cp -r "$src" "native/build/platforms/linux-$arch"; fi
+              done
+              tasks=(:fabric:jar) ;;
+            *) tasks=(:fabric:jar) ;;
+          esac
+          ./gradlew "${tasks[@]}" "-Pmod_version=$VERSION" -PnativeDir=native/build/platforms --console=plain
+          mkdir dist
+          for task in "${tasks[@]}"; do
+            loader=$(cut -d: -f2 <<< "$task")
+            if [[ "$loader" == bridge ]]; then
+              cp "bridge/build/libs/voxitect-bridge-$VERSION.jar" dist/
+            else
+              cp "$loader"/build/libs/voxitect-*"$VERSION"-universal.jar "dist/voxitect-$MC-$loader-$VERSION-universal.jar"
+            fi
+          done
       - uses: actions/upload-artifact@v7
         with:
-          path: fabric/build/libs/voxitect-*-universal.jar
-          archive: false
+          name: jars-${{ matrix.mc }}
+          path: dist/*.jar
           if-no-files-found: error
-      - uses: actions/upload-artifact@v7
+
+  release:
+    needs: package
+    if: ${{ !cancelled() && needs.package.result == 'success' }}
+    permissions:
+      contents: write
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v7
         with:
-          path: bridge/build/libs/voxitect-bridge-*.jar
-          archive: false
-          if-no-files-found: error
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/download-artifact@v8
+        with:
+          name: revisions
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: jars-*
+          path: dist
+          merge-multiple: true
+      - name: Generate changelog and publish verified assets
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          python3 .github/release.py notes
+          cp versions.json dist/
+          (cd dist && sha256sum *.jar versions.json CHANGELOG.md > SHA256SUMS)
+          gh release create "v$VERSION" dist/* --draft --target "$GITHUB_SHA" \
+            --title "Voxitect $VERSION" --notes-file dist/CHANGELOG.md
+          gh release edit "v$VERSION" --draft=false --latest
