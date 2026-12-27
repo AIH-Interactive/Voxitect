@@ -3,6 +3,7 @@ package top.aihmc.voxitect.fabric.mixin;
 
 import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
 import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.client.Camera;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.culling.Frustum;
@@ -16,8 +17,6 @@ import top.aihmc.voxitect.client.EditorCamera;
 import top.aihmc.voxitect.client.FloorSlice;
 import org.spongepowered.asm.mixin.Shadow;
 import org.spongepowered.asm.mixin.Unique;
-import org.spongepowered.asm.mixin.injection.callback.CallbackInfo;
-import org.spongepowered.asm.mixin.injection.Inject;
 import top.aihmc.voxitect.client.EditorView;
 
 @Mixin(LevelRenderer.class)
@@ -25,16 +24,29 @@ abstract class EditorVisibilityMixin {
     @Shadow private double prevCamRotX;
     @Unique private boolean voxitect$editing;
 
-    @Inject(method = "cullTerrain", at = @At("HEAD"))
-    private void voxitect$refresh(CallbackInfo info) {
+    // Sodium overwrites cullTerrain but still samples smartCull while preparing its cull task.
+    @WrapOperation(method = "update", at = @At(value = "INVOKE",
+            target = "Lnet/minecraft/client/renderer/LevelRenderer;cullTerrain("
+                    + "Lnet/minecraft/client/Camera;Lnet/minecraft/client/renderer/culling/Frustum;Z)V"))
+    private void voxitect$cullTerrain(LevelRenderer renderer, Camera camera, Frustum frustum,
+                                      boolean spectator, Operation<Void> original) {
         EditorCamera editor = EditorCamera.active();
-        if (editor == null ? voxitect$editing : editor.takeRefresh()) prevCamRotX = Double.NaN;
+        if (editor == null ? voxitect$editing : editor.takeRefresh()) {
+            if (FabricLoader.getInstance().isModLoaded("sodium")) {
+                renderer.needsUpdate();
+            } else {
+                prevCamRotX = Double.NaN;
+            }
+        }
         voxitect$editing = editor != null;
-    }
-
-    @Redirect(method = "cullTerrain", at = @At(value = "FIELD", target = "Lnet/minecraft/client/Minecraft;smartCull:Z"))
-    private boolean voxitect$smartCull(Minecraft client) {
-        return client.smartCull && !EditorCamera.useFullView();
+        Minecraft client = Minecraft.getInstance();
+        boolean suppress = client.smartCull && editor != null && EditorCamera.useFullView();
+        if (suppress) client.smartCull = false;
+        try {
+            original.call(renderer, camera, frustum, spectator);
+        } finally {
+            if (suppress) client.smartCull = true;
+        }
     }
 
     @WrapOperation(method = "extractVisibleEntities", at = @At(value = "INVOKE",
