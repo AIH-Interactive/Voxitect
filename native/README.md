@@ -4,13 +4,19 @@
 
 ## 手动构建
 
-在 GitHub Actions 里手动运行 [Build universal JAR](../.github/workflows/universal.yml)。工作流仅允许 `workflow_dispatch`，不会编译测试源码、执行测试或启动游戏。
+在 GitHub Actions 中选 `main` 并手动运行 [Release all Minecraft versions](../.github/workflows/universal.yml)。填写新版本号后会构建全部版本并发布 GitHub Release。工作流仅允许 `workflow_dispatch`，不会编译测试源码、执行测试或启动游戏。
 
 1. 使用 JDK 25 从 [imgui-java v1.92.7.1](https://github.com/SpaiR/imgui-java/tree/b164a88602af3e28483efbb4d85aea372010c7c5) 和锁定的子模块生成公共 JNI 源码。
-2. 七个任务独立编译，任一失败都不会取消其余任务。Windows x64 和 ARM64 用 MSVC，macOS ARM64 和 x64 用 Apple Clang，Linux x64 和 ARM64 在对应架构的 Alpine 容器中用 musl。Android arm64-v8a 使用 NDK 28.2、API 26、Bionic，只针对 Java 版启动器。
-3. 汇总任务按二进制格式、架构和 Linux / Android ABI 筛选文件。即使部分任务失败，仍可从汇总任务下载带有成功平台的 `voxitect-<版本>-universal.jar`。若没有兼容的库，汇总任务会失败。构建成功只代表产物已打包，运行验证另行记录。
+2. 九个任务独立编译，任一失败都不会取消其余任务。Windows x64 和 ARM64 用 MSVC，macOS ARM64 和 x64 用 Apple Clang，Linux x64 和 ARM64 各有两个独立作业，Alpine 使用 musl，Rocky Linux 9 使用 glibc 2.34。Android arm64-v8a 使用 NDK 28.2、API 26、Bionic，只针对 Java 版启动器。
+3. 汇总任务按二进制格式、架构和 Linux / Android ABI 筛选文件。即使部分任务失败，仍可从汇总任务下载带有成功平台的 `voxitect-<游戏版本>-fabric-<模组版本>-universal.jar`。若没有兼容的库，汇总任务会失败。构建成功只代表产物已打包，运行验证另行记录。
 
-## 本地两个 x64 目标
+## Linux 选库与兼容性
+
+- 客户端先判断 Android，再按 JVM 的架构和 `/proc/self/maps` 中已加载的 libc 选择 `linux-x64-glibc`、`linux-x64-musl`、`linux-arm64-glibc` 或 `linux-arm64-musl`。启动器自带的 JVM 可能与宿主发行版使用不同的 libc。
+- glibc 支持下限是 2.34，使用系统的 `libgcc_s.so.1` 处理异常展开，静态链接 libstdc++。打包检查 ELF 架构、动态依赖和所需符号版本。依赖过新、缺少目标库或 ABI 不符时，平台清单会列为缺失或不兼容。其他合格平台仍可打包。
+- 无法识别 libc、读不到进程映射或缺少匹配的库时，客户端会提示原因，不跨 ABI 尝试加载。专用服不探测 libc，也不加载客户端原生库。
+
+## 本地 x64 构建
 
 在 Windows x64 项目根目录使用 JDK 25、Git、CMake 3.22+ 和带 C++ 工具的 Visual Studio。先取得固定版本的源码，在同一个 PowerShell 会话前台执行以下命令。已有相应检出时跳过 clone。
 
@@ -32,17 +38,19 @@ if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```bash
 set -eo pipefail
 docker build -t voxitect-musl native/linux 2>&1 | tee -a build.log
-docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-musl linux-x64 2>&1 | tee -a build.log
+docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-musl linux-x64-musl 2>&1 | tee -a build.log
+docker build -f native/linux/Dockerfile.glibc -t voxitect-glibc native/linux 2>&1 | tee -a build.log
+docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-glibc linux-x64-glibc 2>&1 | tee -a build.log
 ```
 
-取回 `native/build/platforms/linux-x64/libimgui-java64.so`，放到 Windows 工作区同名路径。再从 Windows 项目根目录打包。输出位于 `fabric/build/libs/`。
+分别取回 `native/build/platforms/linux-x64-musl/` 和 `native/build/platforms/linux-x64-glibc/` 下的 `libimgui-java64.so`，保留目录名。再从 Windows 项目根目录打包。输出位于 `fabric/build/libs/`。
 
 ```powershell
 & .\gradlew.bat :fabric:jar -PnativeDir=native/build/platforms --console=plain 2>&1 | Tee-Object -FilePath build.log -Append
 if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 ```
 
-本地验证可使用 `:common:test :fabric:verifyPackage :fabric:clientTestJar` 加上相同的 `-PnativeDir`。要验证 JNI，从通用包解出 `META-INF/jars/imgui-java-binding-1.92.7.1.jar`，以通用包和绑定为 classpath，用 JDK 25 运行 [NativeProbe.java](verify/NativeProbe.java)，参数为平台 ID 和缓存目录。Linux 必须使用 musl JVM。探针核对库版本、实际颜色转换和字体解压，游戏内的渲染验证需要真实窗口与 GPU。
+本地验证可使用 `:common:test :fabric:verifyPackage :fabric:clientTestJar` 加上相同的 `-PnativeDir`。要验证 JNI，从通用包解出 `META-INF/jars/imgui-java-binding-1.92.7.1.jar`，以通用包和绑定为 classpath，用 JDK 25 运行 [NativeProbe.java](verify/NativeProbe.java)，参数为平台 ID 和缓存目录。在 Linux 上使用与待测库匹配的 JVM，平台 ID 包括 libc 后缀。探针核对库版本、实际颜色转换和字体解压，游戏内的渲染验证需要真实窗口与 GPU。
 
 ## 随包组件
 

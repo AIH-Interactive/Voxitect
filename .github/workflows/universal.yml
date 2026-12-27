@@ -190,13 +190,6 @@ jobs:
             1.20.1) tasks=(:forge:reobfJar) ;;
             1.21.1) tasks=(:fabric:remapJar :neoforge:jar) ;;
             26.3) tasks=(:fabric:jar :bridge:jar) ;;
-            26.4.1)
-              # Main still uses the original musl directory names.
-              for arch in x64 arm64; do
-                src="native/build/platforms/linux-$arch-musl"
-                if [[ -d "$src" ]]; then cp -r "$src" "native/build/platforms/linux-$arch"; fi
-              done
-              tasks=(:fabric:jar) ;;
             *) tasks=(:fabric:jar) ;;
           esac
           ./gradlew "${tasks[@]}" "-Pmod_version=$VERSION" -PnativeDir=native/build/platforms --console=plain
