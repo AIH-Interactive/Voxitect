@@ -25,7 +25,7 @@ Minecraft Java 1.20.1 使用 Java 17 和原版 OpenGL。该版提供 Forge 包�
 
 附加转服检查中，Velocity 4.4.1 从 Paper 切至 Spigot 后，原草稿、选区与私人库均已隔离。Forge 47.4.32 处理第二个登录包时报 `Duplicate handler name: forge:vanilla_filter`，整条转服路线记为 **FAIL**。推荐同版直连。
 
-客户端包内已包含 ImGui 绑定、中文字体和原生库，详见[服主指南与同版验收记录](docs/MULTIPLAYER.md#同版直连验收)。本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
+客户端包内已包含 ImGui 绑定、中文字体和原生库，详见[服主指南与同版验收记录](docs/MULTIPLAYER.md#同版直连验收)。本地通用包包含 Windows x64 和 Linux x64 原生库，支持 glibc 2.34 及以上（需系统提供 `libgcc_s.so.1`）或 musl。Linux 以启动游戏的 JVM 实际加载的 libc 为准，客户端自动选库。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
 
 ## 开始编辑
 

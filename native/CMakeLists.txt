@@ -55,7 +55,14 @@ if(MSVC)
 else()
     target_compile_options(imgui-java64 PRIVATE -include exception)
     if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
-        target_link_options(imgui-java64 PRIVATE -static-libstdc++ -static-libgcc -Wl,--no-undefined)
+        target_link_options(imgui-java64 PRIVATE -static-libstdc++ -Wl,--no-undefined)
+        # EL9's static unwinder imports _dl_find_object@GLIBC_2.35 despite its 2.34 base.
+        # Let the host libgcc_s use its own unwinder on glibc. Keep musl self-contained.
+        if(VOXITECT_GLIBC)
+            target_link_options(imgui-java64 PRIVATE -shared-libgcc)
+        else()
+            target_link_options(imgui-java64 PRIVATE -static-libgcc)
+        endif()
     endif()
 endif()
 
