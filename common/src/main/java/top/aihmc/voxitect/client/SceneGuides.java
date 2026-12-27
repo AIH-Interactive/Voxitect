@@ -91,10 +91,14 @@ final class SceneGuides {
     private void line(List<BlockVector3> points, SceneNotes.Kind kind, int tint, boolean active) {
         var first = center(points.getFirst());
         var last = first;
-        Gizmos.point(first, tint, active ? 9 : 6).setAlwaysOnTop();
+        if (FloorSlice.visible((int) Math.floor(first.y))) Gizmos.point(first, tint, active ? 9 : 6).setAlwaysOnTop();
         for (int i = 1; i < points.size(); i++) {
             var point = points.get(i);
             var next = center(point);
+            if (!FloorSlice.visible((int) Math.floor(last.y)) || !FloorSlice.visible((int) Math.floor(next.y))) {
+                last = next;
+                continue;
+            }
             Gizmos.line(last, next, tint, active ? 3 : 2).setAlwaysOnTop();
             if (kind == SceneNotes.Kind.RULER) {
                 Gizmos.point(next, tint, 6).setAlwaysOnTop();
@@ -108,7 +112,8 @@ final class SceneGuides {
             }
             last = next;
         }
-        if (kind == SceneNotes.Kind.OUTLINE && points.size() >= 3) {
+        if (kind == SceneNotes.Kind.OUTLINE && points.size() >= 3
+                && FloorSlice.visible((int) Math.floor(first.y)) && FloorSlice.visible((int) Math.floor(last.y))) {
             Gizmos.line(last, first, tint, 2).setAlwaysOnTop();
         }
     }

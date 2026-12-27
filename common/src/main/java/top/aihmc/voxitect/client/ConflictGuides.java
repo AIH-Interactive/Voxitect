@@ -13,6 +13,7 @@ final class ConflictGuides {
 
     static void draw(Conflicts conflicts) {
         for (var cell : conflicts.points()) {
+            if (!FloorSlice.visible(cell.y())) continue;
             var center = new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
             Gizmos.cuboid(AABB.ofSize(center, 1.026, 1.026, 1.026),
                     GizmoStyle.stroke(0xFFFF334D, 2.25f)).setAlwaysOnTop();

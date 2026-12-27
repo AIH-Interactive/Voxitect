@@ -6,15 +6,12 @@ import imgui.ImGuiIO;
 import imgui.flag.ImGuiHoveredFlags;
 import imgui.flag.ImGuiPopupFlags;
 import net.minecraft.client.Minecraft;
-import net.minecraft.core.BlockPos;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
-import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
-import net.minecraft.world.phys.HitResult;
 import net.minecraft.world.phys.Vec3;
-import org.joml.Matrix4f;
-import org.joml.Vector3f;
+import top.aihmc.voxitect.protocol.Construction.Plane;
+import top.aihmc.voxitect.protocol.Tool;
 import top.aihmc.voxitect.protocol.Cell;
 
 /** Remote viewport picking, camera navigation, gizmo integration, and 3D guides. */
@@ -29,11 +26,6 @@ final class RemoteViewport {
     private Cell hoverFace;
     private boolean dragged;
 
-    private static Vec3 direction(Matrix4f viewProjection, float x, float y, float width, float height) {
-        Vector3f ndc = new Vector3f(2 * x / width - 1, 1 - 2 * y / height, 0.5f);
-        return new Vec3(new Matrix4f(viewProjection).invert().transformProject(ndc).normalize());
-    }
-
     private static AABB bounds(Cell a, Cell b) {
         return new AABB(
                 Math.min(a.x(), b.x()), Math.min(a.y(), b.y()), Math.min(a.z(), b.z()),
@@ -44,31 +36,24 @@ final class RemoteViewport {
         return bounds(box.min(), box.max());
     }
 
-    private static Vec3 ray(Minecraft client, ImGuiIO io, float x, float y) {
-        var camera = client.gameRenderer.mainCamera();
-        return direction(
-                camera.getViewRotationProjectionMatrix(new Matrix4f()),
-                x, y, io.getDisplaySizeX(), io.getDisplaySizeY());
-    }
-
     private static Vec3 center(Cell cell) {
         return new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
     }
 
-    private Vec3 pick(Minecraft client, RemoteEditor editor, Vec3 ray) {
-        Vec3 origin = client.gameRenderer.mainCamera().position();
-        var hit = client.level.clip(new ClipContext(
-                origin, origin.add(ray.scale(256)),
-                ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
-        if (hit.getType() == HitResult.Type.BLOCK) {
-            BlockPos p = hit.getBlockPos();
-            var dir = hit.getDirection();
-            editor.hover = new Cell(p.getX(), p.getY(), p.getZ());
-            hoverFace = new Cell(dir.getStepX(), dir.getStepY(), dir.getStepZ());
-            return hit.getLocation();
+    private Vec3 pick(Minecraft client, RemoteEditor editor, ViewRay sight, boolean sample) {
+        var design = editor.camera.design;
+        var tool = editor.tools.tool;
+        boolean real = sample || !design.drawing() && (tool == Tool.WAND || tool == Tool.FLOOD);
+        var hit = sight.pick(client, design, real);
+        if (hit == null) return sight.origin().add(sight.direction().scale(12));
+        if (!design.drawing() && !sample && hit.planar() && design.plane != Plane.Y
+                && (tool == Tool.LASSO || tool == Tool.POLYGON)) {
+            design.reject("选区多边形仅支持 XZ 面，立面请用轮廓拉伸");
+        } else {
+            editor.hover = hit.block();
+            hoverFace = hit.planar() ? null : hit.face();
         }
-        hoverFace = null;
-        return origin.add(ray.scale(12));
+        return hit.position();
     }
 
     private Vec3 projected(Vec3 ray, Vec3 normal) {
@@ -126,13 +111,14 @@ final class RemoteViewport {
                 io.getDisplaySizeX(),
                 io.getDisplaySizeY(),
                 new GizmoProjection.Point(x, y),
-                inside && !overUi && drag == Drag.NONE,
+                inside && !overUi && !editor.camera.design.drawing() && drag == Drag.NONE,
                 ImGui.isMouseClicked(0),
                 ImGui.isMouseDown(0));
 
         if (active && inside && !overUi && !captured) {
-            Vec3 ray = ray(client, io, x, y);
-            Vec3 focus = pick(client, editor, ray);
+            ViewRay sight = ViewRay.at(client, io, x, y);
+            Vec3 ray = sight.direction();
+            Vec3 focus = pick(client, editor, sight, io.getKeyAlt());
 
             if (drag == Drag.NONE && io.getMouseWheel() != 0) {
                 editor.camera.zoom(focus, io.getMouseWheel());
@@ -142,12 +128,14 @@ final class RemoteViewport {
                 button = ImGui.isMouseClicked(2) ? 2 : ImGui.isMouseClicked(1) ? 1 : 0;
                 if (button == 2) {
                     drag = Drag.PAN;
-                    Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
+                    Vec3 forward = ViewRay.at(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2).direction();
                     panDepth = focus.subtract(client.gameRenderer.mainCamera().position()).dot(forward);
                 } else if (button == 1) {
                     drag = Drag.LOOK;
                 } else if (io.getKeyAlt()) {
                     editor.sample(editor.hover, io.getKeyShift());
+                } else if (editor.camera.design.drawing()) {
+                    if (!editor.busy && !editor.hasDraft()) editor.camera.design.point(editor.hover);
                 } else if (editor.tools.standardBox()
                         ? onToolPress(editor, editor.hover)
                         : editor.tools.press(editor.hover, hoverFace)) {
@@ -156,9 +144,10 @@ final class RemoteViewport {
             }
 
             if (drag == Drag.PAN && !ImGui.isMouseClicked(button)) {
-                Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
-                Vec3 last = ray(client, io, x - io.getMouseDeltaX(), y - io.getMouseDeltaY());
-                editor.camera.pan(projected(last, forward).subtract(projected(ray, forward)));
+                Vec3 forward = ViewRay.at(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2).direction();
+                var last = ViewRay.at(client, io, x - io.getMouseDeltaX(), y - io.getMouseDeltaY());
+                editor.camera.pan(editor.camera.orthographic ? last.origin().subtract(sight.origin())
+                        : projected(last.direction(), forward).subtract(projected(ray, forward)));
             }
         }
 
@@ -234,6 +223,7 @@ final class RemoteViewport {
         if (!editor.members.isEmpty()) {
             int shown = 0;
             for (Cell member : editor.members) {
+                if (!FloorSlice.visible(member.y())) continue;
                 if (shown++ >= 2048) {
                     break;
                 }
@@ -245,6 +235,10 @@ final class RemoteViewport {
         if (!editor.tools.points.isEmpty()) {
             Cell last = null;
             for (Cell p : editor.tools.points) {
+                if (!FloorSlice.visible(p.y())) {
+                    last = null;
+                    continue;
+                }
                 if (last != null) {
                     Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
                 }
@@ -254,11 +248,12 @@ final class RemoteViewport {
         }
 
         Cell.Bounds display = editor.dragging != null ? editor.dragging : editor.box;
-        if (display != null) {
+        var selection = display == null ? null : FloorSlice.clip(bounds(display));
+        if (selection != null) {
             boolean draft = editor.dragging != null;
             int color = draft ? 0xFFF59E0B : 0xFF38BDF8;
             int fill = draft ? 0x18F59E0B : (editor.composite ? 0 : 0x1038BDF8);
-            Gizmos.cuboid(bounds(display).inflate(0.006), GizmoStyle.strokeAndFill(color, 2, fill)).setAlwaysOnTop();
+            Gizmos.cuboid(selection.inflate(0.006), GizmoStyle.strokeAndFill(color, 2, fill)).setAlwaysOnTop();
             if (draft || !editor.composite) {
                 endpoint(display.min(), 0xFF34D399);
                 endpoint(display.max(), 0xFFF59E0B);
@@ -270,6 +265,7 @@ final class RemoteViewport {
         if (!editor.samples.isEmpty() && !editor.conflicts.truncated()) {
             var hidden = java.util.Set.copyOf(editor.conflicts.points());
             for (var entry : editor.samples.entrySet()) {
+                if (!FloorSlice.visible(entry.getKey().y())) continue;
                 if (hidden.contains(entry.getKey())) continue;
                 boolean clearing = "minecraft:air".equals(entry.getValue());
                 var style = clearing
@@ -282,6 +278,7 @@ final class RemoteViewport {
     }
 
     private static void endpoint(Cell point, int color) {
+        if (!FloorSlice.visible(point.y())) return;
         Gizmos.cuboid(bounds(point, point).inflate(0.009), GizmoStyle.stroke(color, 2.5f)).setAlwaysOnTop();
     }
 }

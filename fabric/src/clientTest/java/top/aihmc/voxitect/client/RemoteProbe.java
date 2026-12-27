@@ -28,6 +28,7 @@ public class RemoteProbe {
 
     public static RemoteProbe scenario(String story) {
         return switch (story) {
+            case "remotedesign" -> new RemoteDesignProbe(true, false);
             case "remoteedit" -> new RemoteProbe();
             case "remoteroad" -> new RemoteRoadProbe();
             case "remotelibrary", "crosslibrary" -> new RemoteLibraryProbe();
@@ -37,8 +38,8 @@ public class RemoteProbe {
             case "permissions" -> new PermissionProbe();
             case "remotereload" -> new ReloadProbe();
             case "languest" -> new LanProbe();
-            case "pairone" -> new PairProbe(true);
-            case "pairtwo" -> new PairProbe(false);
+            case "pairone", "pairtwo" -> "1".equals(System.getenv("VOXITECT_DESIGN_PAIR"))
+                    ? new RemoteDesignProbe(story.equals("pairone"), true) : new PairProbe(story.equals("pairone"));
             default -> null;
         };
     }
