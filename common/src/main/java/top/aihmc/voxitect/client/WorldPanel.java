@@ -1,5 +1,6 @@
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import com.sk89q.worldedit.math.BlockVector3;
 import imgui.ImGui;
 import imgui.ImGuiViewport;
@@ -12,6 +13,7 @@ import java.util.Locale;
 import top.aihmc.voxitect.world.EditContext;
 
 final class WorldPanel {
+    final KeybindingPanel shortcuts = new KeybindingPanel();
     private static final String TOOLBAR_ID = "##voxitect_toolbar";
     private static final String RAIL_ID = "##voxitect_tool_rail";
     private static final String INSPECTOR_ID = "属性检查器##voxitect_inspector";
@@ -135,6 +137,7 @@ final class WorldPanel {
             if (helpOpen) {
                 drawHelpWindow(vpX + vpW * 0.5f, vpY + vpH * 0.5f);
             }
+            shortcuts.draw();
             layoutResetPending = false;
         } finally {
             PanelWidgets.popBaseTheme();
@@ -182,11 +185,11 @@ final class WorldPanel {
                     try {
                         boolean previewHistory = editor.previewHistory();
                         if (ImGui.menuItem(previewHistory ? "预览撤销" : "撤销 (WorldEdit)",
-                                "Ctrl+Z", false, editor.canHistory(false))) {
+                                Action.UNDO.key(), false, editor.canHistory(false))) {
                             editor.history(false);
                         }
                         if (ImGui.menuItem(previewHistory ? "预览重做" : "重做 (WorldEdit)",
-                                "Ctrl+Y", false, editor.canHistory(true))) {
+                                Action.REDO.key(), false, editor.canHistory(true))) {
                             editor.history(true);
                         }
                         ImGui.separator();
@@ -214,7 +217,7 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("选择")) {
                     try {
-                        if (ImGui.menuItem("取消选择", "Ctrl+D", false, editor.canDeselect())) {
+                        if (ImGui.menuItem("取消选择", Action.DESELECT.key(), false, editor.canDeselect())) {
                             editor.deselect();
                         }
                         ImGui.separator();
@@ -247,13 +250,13 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("视图")) {
                     try {
-                        if (ImGui.menuItem("建筑设计", "V", editor.camera.design.open, true)) {
+                        if (ImGui.menuItem("建筑设计", Action.DESIGN.key(), editor.camera.design.open, true)) {
                             editor.camera.design.open = !editor.camera.design.open;
                         }
-                        if (ImGui.menuItem("俯视", "B", false, true)) {
+                        if (ImGui.menuItem("俯视", Action.OVERHEAD.key(), false, true)) {
                             editor.overhead();
                         }
-                        if (ImGui.menuItem("复位", "Home", false, true)) {
+                        if (ImGui.menuItem("复位", Action.RESET_CAMERA.key(), false, true)) {
                             editor.resetCamera();
                         }
                         ImGui.separator();
@@ -285,6 +288,7 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("窗口")) {
                     try {
+                        if (ImGui.menuItem("快捷键设置")) shortcuts.open();
                         if (ImGui.menuItem("右侧属性检查器", "", inspectorVisible, true)) {
                             inspectorVisible = !inspectorVisible;
                         }
@@ -338,15 +342,15 @@ final class WorldPanel {
                 ImGui.sameLine(0f, compact ? 8f : 16f);
                 if (widgets.iconButton("##tb_undo", renderer.icon("undo"), false, canUndo,
                         previewHistory
-                                ? (canUndo ? "预览撤销 (Ctrl+Z)" : "暂无可撤销预览")
-                                : (canUndo ? "撤销一笔 (WorldEdit, Ctrl+Z)" : "忙碌或存在草稿/预览时不可撤销"))) {
+                                ? (canUndo ? "预览撤销 (" + Action.UNDO.key() + ")" : "暂无可撤销预览")
+                                : (canUndo ? "撤销一笔 (WorldEdit, " + Action.UNDO.key() + ")" : "忙碌或存在草稿/预览时不可撤销"))) {
                     editor.history(false);
                 }
                 ImGui.sameLine(0f, 4f);
                 if (widgets.iconButton("##tb_redo", renderer.icon("redo"), false, canRedo,
                         previewHistory
-                                ? (canRedo ? "预览重做 (Ctrl+Y)" : "暂无可重做预览")
-                                : (canRedo ? "重做一笔 (WorldEdit, Ctrl+Y)" : "忙碌或存在草稿/预览时不可重做"))) {
+                                ? (canRedo ? "预览重做 (" + Action.REDO.key() + ")" : "暂无可重做预览")
+                                : (canRedo ? "重做一笔 (WorldEdit, " + Action.REDO.key() + ")" : "忙碌或存在草稿/预览时不可重做"))) {
                     editor.history(true);
                 }
                 ImGui.sameLine(0f, 4f);
@@ -376,11 +380,11 @@ final class WorldPanel {
 
                 if (ImGui.getItemRectMaxX() - x + 76f <= w - 48f) {
                     ImGui.sameLine(0f, 4f);
-                    if (widgets.iconButton("##tb_overhead", renderer.icon("frame"), false, true, "俯视 B")) {
+                    if (widgets.iconButton("##tb_overhead", renderer.icon("frame"), false, true, "俯视 " + Action.OVERHEAD.key())) {
                         editor.overhead();
                     }
                     ImGui.sameLine(0f, 4f);
-                    if (widgets.iconButton("##tb_reset_cam", renderer.icon("home"), false, true, "复位 Home")) {
+                    if (widgets.iconButton("##tb_reset_cam", renderer.icon("home"), false, true, "复位 " + Action.RESET_CAMERA.key())) {
                         editor.resetCamera();
                     }
                 }
@@ -652,8 +656,8 @@ final class WorldPanel {
             }
         }
         ImGui.sameLine(0f, 8f);
-        if (ImGui.button("快捷键##opt_help", halfW, 0f)) {
-            helpOpen = !helpOpen;
+        if (ImGui.button("快捷键设置##opt_help", halfW, 0f)) {
+            shortcuts.open();
         }
     }
 
@@ -739,8 +743,8 @@ final class WorldPanel {
                 }
 
                 String hint = compact
-                        ? "滚轮缩放 · 中键平移 · 右键旋转 · B 俯视 · Home 复位"
-                        : "滚轮指向缩放 · 中键/查看左键平移 · 右键独立旋转 · B 俯视 · Home 复位 · Esc 返回";
+                        ? "滚轮缩放 · 中键平移 · 右键旋转 · " + Action.OVERHEAD.key() + " 俯视 · " + Action.RESET_CAMERA.key() + " 复位"
+                        : "滚轮指向缩放 · 中键/查看左键平移 · 右键独立旋转 · " + Action.OVERHEAD.key() + " 俯视 · " + Action.RESET_CAMERA.key() + " 复位 · Esc 返回";
                 float hintW = ImGui.calcTextSizeX(hint);
                 float rightX = w - hintW - 12f;
                 if (rightX > ImGui.getCursorPosX() + 16f) {
@@ -764,10 +768,10 @@ final class WorldPanel {
                 PanelWidgets.keyValueRow("右键拖动", "独立旋转编辑器视角", PanelWidgets.COL_TEXT_PRIMARY);
                 PanelWidgets.keyValueRow("中键拖动", "平移编辑器视角", PanelWidgets.COL_TEXT_PRIMARY);
                 PanelWidgets.keyValueRow("滚轮", "指向位置缩放视角", PanelWidgets.COL_TEXT_PRIMARY);
-                PanelWidgets.keyValueRow("B / Home", "俯视 / 复位视角", PanelWidgets.COL_TEXT_PRIMARY);
+                for (var action : Action.values()) {
+                    PanelWidgets.keyValueRow(action.key(), action.title, PanelWidgets.COL_TEXT_PRIMARY);
+                }
                 PanelWidgets.keyValueRow("Enter", "确认参考点 / 选框 / 写入预览", PanelWidgets.COL_TEXT_PRIMARY);
-                PanelWidgets.keyValueRow("Ctrl+Z / Ctrl+Y", "撤销 / 重做（预览或 WorldEdit）", PanelWidgets.COL_TEXT_PRIMARY);
-                PanelWidgets.keyValueRow("Ctrl+D", "清除选区，不改动方块", PanelWidgets.COL_TEXT_PRIMARY);
                 PanelWidgets.keyValueRow("Esc", "取消草稿或预览，或返回游戏", PanelWidgets.COL_TEXT_PRIMARY);
                 ImGui.separator();
                 if (ImGui.button("关闭##close_help", 80f, 0f)) {

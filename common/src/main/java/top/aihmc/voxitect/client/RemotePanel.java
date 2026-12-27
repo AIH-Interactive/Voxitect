@@ -1,5 +1,6 @@
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import imgui.ImGui;
 import imgui.ImGuiViewport;
 import imgui.flag.ImGuiCol;
@@ -16,6 +17,7 @@ import top.aihmc.voxitect.protocol.Message.Op;
 
 /** Remote editor chrome, edit tools, and selection inspector. Independent of WorldEdit classes. */
 final class RemotePanel {
+    final KeybindingPanel shortcuts = new KeybindingPanel();
     private static final String TOOLS_ID = "远程编辑##voxitect_remote_tools";
     private static final String INSPECTOR_ID = "选区信息##voxitect_remote_inspector";
     private static final String STATUS_ID = "##voxitect_remote_status";
@@ -123,6 +125,7 @@ final class RemotePanel {
             }
 
             drawStatusBar(editor, vpX, vpY + vpH - STATUS_H, vpW, compact);
+            shortcuts.draw();
         } finally {
             popTheme();
         }
@@ -166,13 +169,13 @@ final class RemotePanel {
 
                 if (ImGui.beginMenu("视图")) {
                     try {
-                        if (ImGui.menuItem("建筑设计", "V", editor.camera.design.open, true)) {
+                        if (ImGui.menuItem("建筑设计", Action.DESIGN.key(), editor.camera.design.open, true)) {
                             editor.camera.design.open = !editor.camera.design.open;
                         }
-                        if (ImGui.menuItem("俯视", "B", false, true)) {
+                        if (ImGui.menuItem("俯视", Action.OVERHEAD.key(), false, true)) {
                             onOverhead.run();
                         }
-                        if (ImGui.menuItem("复位", "Home", false, true)) {
+                        if (ImGui.menuItem("复位", Action.RESET_CAMERA.key(), false, true)) {
                             onResetCamera.run();
                         }
                         ImGui.separator();
@@ -186,6 +189,14 @@ final class RemotePanel {
                         if (ImGui.menuItem("右侧选区面板", "", inspectorVisible, true)) {
                             inspectorVisible = !inspectorVisible;
                         }
+                    } finally {
+                        ImGui.endMenu();
+                    }
+                }
+
+                if (ImGui.beginMenu("窗口")) {
+                    try {
+                        if (ImGui.menuItem("快捷键设置")) shortcuts.open();
                     } finally {
                         ImGui.endMenu();
                     }
@@ -407,19 +418,19 @@ final class RemotePanel {
         float availW = ImGui.getContentRegionAvailX();
         if (showUndo && showRedo) {
             float halfW = Math.max(60f, (availW - 4f) * 0.5f);
-            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (Ctrl+Z)##rm_undo", halfW, editor.canHistory(false))) {
+            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (" + Action.UNDO.key() + ")##rm_undo", halfW, editor.canHistory(false))) {
                 editor.history(false);
             }
             ImGui.sameLine(0f, 4f);
-            if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", halfW, editor.canHistory(true))) {
+            if (actionButton(compact ? "重做##rm_redo" : "重做 (" + Action.REDO.key() + ")##rm_redo", halfW, editor.canHistory(true))) {
                 editor.history(true);
             }
         } else if (showUndo) {
-            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (Ctrl+Z)##rm_undo", availW, editor.canHistory(false))) {
+            if (actionButton(compact ? "撤销##rm_undo" : "撤销 (" + Action.UNDO.key() + ")##rm_undo", availW, editor.canHistory(false))) {
                 editor.history(false);
             }
         } else if (showRedo) {
-            if (actionButton(compact ? "重做##rm_redo" : "重做 (Ctrl+Y)##rm_redo", availW, editor.canHistory(true))) {
+            if (actionButton(compact ? "重做##rm_redo" : "重做 (" + Action.REDO.key() + ")##rm_redo", availW, editor.canHistory(true))) {
                 editor.history(true);
             }
         }
@@ -438,11 +449,11 @@ final class RemotePanel {
         textColored(COL_TEXT_SECONDARY, "视图");
         float availW = ImGui.getContentRegionAvailX();
         float halfW = Math.max(60f, (availW - 4f) * 0.5f);
-        if (ImGui.button(compact ? "俯视##rm_over" : "俯视 (B)##rm_over", halfW, 32f)) {
+        if (ImGui.button(compact ? "俯视##rm_over" : "俯视 (" + Action.OVERHEAD.key() + ")##rm_over", halfW, 32f)) {
             onOverhead.run();
         }
         ImGui.sameLine(0f, 4f);
-        if (ImGui.button(compact ? "复位##rm_reset" : "复位 (Home)##rm_reset", halfW, 32f)) {
+        if (ImGui.button(compact ? "复位##rm_reset" : "复位 (" + Action.RESET_CAMERA.key() + ")##rm_reset", halfW, 32f)) {
             onResetCamera.run();
         }
         if (toggleButton("隐藏自己##rm_hide", availW, editor.hideSelf)) {
@@ -528,7 +539,7 @@ final class RemotePanel {
         }
         ImGui.sameLine(0f, 4f);
         boolean canClear = !editor.busy && (editor.box != null || editor.anchor != null);
-        if (actionButton(compact ? "清空##rm_clear" : "清空 (Ctrl+D)##rm_clear", halfW, canClear)) {
+        if (actionButton(compact ? "清空##rm_clear" : "清空 (" + Action.DESELECT.key() + ")##rm_clear", halfW, canClear)) {
             editor.clear();
         }
         if (editor.allowed("clipboard.copy")) {
@@ -583,8 +594,8 @@ final class RemotePanel {
                         : reversePreview
                                 ? "核对跳过与预览后按 Enter 确认"
                                 : compact
-                                        ? "左键拖选 · Alt取样 · B俯视 · Esc取消"
-                                        : "左键拖选 · Alt取样 · 中键平移 · 右键环视 · Ctrl+Z/Y撤销重做 · Esc取消/退出";
+                                        ? "左键拖选 · Alt取样 · " + Action.OVERHEAD.key() + " 俯视 · Esc取消"
+                                        : "左键拖选 · Alt取样 · 中键平移 · 右键环视 · " + Action.UNDO.key() + "/" + Action.REDO.key() + " 撤销重做 · Esc取消/退出";
                 float hintW = ImGui.calcTextSizeX(hint);
                 float rightX = w - hintW - 12f;
                 if (rightX > ImGui.getCursorPosX() + 16f) {

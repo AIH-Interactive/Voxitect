@@ -1,6 +1,6 @@
 package top.aihmc.voxitect.client;
 
-import com.mojang.blaze3d.platform.InputConstants;
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import imgui.ImGui;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiPopupFlags;
@@ -87,6 +87,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
         player.firstPersonHandsAndItems.handRenderSelection = null;
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
+            if (!focused) panel.shortcuts.lostFocus();
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
@@ -100,7 +101,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
                     editor.busy() || editor.hasDraft() || editor.previewHistory() || editor.file.active(),
                     true, true, null, editor.build.material, editor::construct, editor.preview != null);
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
-            viewport.frame(minecraft, editor, io);
+            if (!panel.shortcuts.visible()) viewport.frame(minecraft, editor, io);
             SceneOverlay.draw(editor, renderer);
             GizmoOverlay.draw(editor.gizmo);
         });
@@ -159,35 +160,39 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public boolean keyPressed(KeyEvent event) {
+        if (panel.shortcuts.visible()) {
+            if (!event.repeat() && panel.shortcuts.capture(event.key(), event.modifiers())) return true;
+            return key(event, true);
+        }
         if (!textInput && !popup && !event.repeat()) {
-            if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
-                    && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
+            Action action = EditorKeybindings.match(event.key(), event.modifiers());
+            if (action == Action.UNDO || action == Action.REDO) {
                 if (!editor.busy() && !editor.hasDraft() && editor.camera.design.drawing()) {
-                    editor.camera.design.step(event.key() == InputConstants.KEY_Y);
+                    editor.camera.design.step(action == Action.REDO);
                 } else {
-                    editor.history(event.key() == InputConstants.KEY_Y);
+                    editor.history(action == Action.REDO);
                 }
                 return true;
             }
-            if (ImGuiInput.isDeselect(event)) {
+            if (action == Action.DESELECT) {
                 editor.deselect();
                 return true;
             }
-            if (event.key() == InputConstants.KEY_N && editor.tool == EditorState.Tool.NOTE
+            if (action == Action.PIN && editor.tool == EditorState.Tool.NOTE
                     && !editor.busy() && editor.hover != null) {
                 editor.scene.mode(SceneNotes.Kind.PIN);
                 editor.scene.point(editor.hover, true);
                 return true;
             }
-            if (event.key() == InputConstants.KEY_V && !event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()) {
+            if (action == Action.DESIGN) {
                 editor.camera.design.open = !editor.camera.design.open;
                 return true;
             }
-            if (event.key() == InputConstants.KEY_B) {
+            if (action == Action.OVERHEAD) {
                 editor.overhead();
                 return true;
             }
-            if (event.key() == InputConstants.KEY_HOME) {
+            if (action == Action.RESET_CAMERA) {
                 editor.resetCamera();
                 return true;
             }
