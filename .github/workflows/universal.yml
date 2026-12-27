@@ -7,6 +7,42 @@ on:
         description: Release version (e.g. 0.1.1)
         required: true
         type: string
+      windows-x64:
+        description: 缓存未命中时编译 Windows x64
+        type: boolean
+        default: true
+      windows-arm64:
+        description: 缓存未命中时编译 Windows ARM64
+        type: boolean
+        default: true
+      linux-x64-musl:
+        description: 缓存未命中时编译 Linux x64 musl
+        type: boolean
+        default: true
+      linux-x64-glibc:
+        description: 缓存未命中时编译 Linux x64 glibc
+        type: boolean
+        default: true
+      linux-arm64-musl:
+        description: 缓存未命中时编译 Linux ARM64 musl
+        type: boolean
+        default: true
+      linux-arm64-glibc:
+        description: 缓存未命中时编译 Linux ARM64 glibc
+        type: boolean
+        default: true
+      android-arm64-v8a:
+        description: 缓存未命中时编译 Android ARM64-v8a
+        type: boolean
+        default: true
+      macos-arm64:
+        description: 缓存未命中时编译 macOS ARM64
+        type: boolean
+        default: false
+      macos-x64:
+        description: 缓存未命中时编译 macOS x64
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -46,6 +82,7 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       jni_key: ${{ steps.inputs.outputs.key }}
+      cmake_hash: ${{ steps.inputs.outputs.cmake }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -53,10 +90,13 @@ jobs:
           persist-credentials: false
       - id: inputs
         env:
+          CMAKE_HASH: ${{ hashFiles('native/CMakeLists.txt') }}
           GENERATOR: ${{ hashFiles('native/build.gradle', 'native/settings.gradle', 'gradlew', 'gradle/wrapper/*') }}
         run: |
           binding=$(sed -n 's/^imgui_version=//p' gradle.properties)
           test -n "$binding" && test -n "$GENERATOR" || exit 1
+          test -n "$CMAKE_HASH"
+          echo "cmake=$CMAKE_HASH" >> "$GITHUB_OUTPUT"
           echo "key=jni-v1-jdk25-$IMGUI_REV-$binding-$GENERATOR" >> "$GITHUB_OUTPUT"
       - uses: actions/cache@v5
         id: jni
@@ -120,61 +160,74 @@ jobs:
           - id: windows-arm64
             os: windows-11-arm
             arch: ARM64
-    runs-on: ${{ matrix.os }}
+    # Cache-only targets must never queue on a scarce platform runner.
+    runs-on: ${{ inputs[matrix.id] && matrix.os || 'ubuntu-24.04' }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.native_sha }}
           persist-credentials: false
       # Bump native-v1 when changing compiler flags outside the hashed build files.
-      - uses: actions/cache@v5
+      - uses: actions/cache/restore@v5
         id: binary
         with:
+          enableCrossOsArchive: true
           path: native/build/platforms/${{ matrix.id }}
           key: >-
-            native-v1-${{ matrix.id }}-${{ matrix.os }}-${{ needs.prepare.outputs.jni_key }}-${{ hashFiles('native/CMakeLists.txt') }}-${{ matrix.dockerfile && hashFiles('native/linux/build.sh', format('native/linux/{0}', matrix.dockerfile)) || (matrix.id == 'android-arm64-v8a' && env.NDK_VERSION || 'host') }}
+            native-v1-${{ matrix.id }}-${{ matrix.os }}-${{ needs.prepare.outputs.jni_key }}-${{ needs.prepare.outputs.cmake_hash }}-${{ matrix.dockerfile && hashFiles('native/linux/build.sh', format('native/linux/{0}', matrix.dockerfile)) || (matrix.id == 'android-arm64-v8a' && env.NDK_VERSION || 'host') }}
       - uses: actions/download-artifact@v8
-        if: steps.binary.outputs.cache-hit != 'true'
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true'
         with:
           name: sources
           path: native/build/shared
       - uses: actions/setup-java@v6
-        if: steps.binary.outputs.cache-hit != 'true' && (runner.os == 'Windows' || runner.os == 'macOS')
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && (runner.os == 'Windows' || runner.os == 'macOS')
         with:
           distribution: ${{ matrix.id == 'windows-arm64' && 'microsoft' || 'temurin' }}
           java-version: '25'
       - name: Compile Linux native
-        if: steps.binary.outputs.cache-hit != 'true' && startsWith(matrix.id, 'linux-')
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && startsWith(matrix.id, 'linux-')
         run: |
           docker build -f "native/linux/${{ matrix.dockerfile }}" -t voxitect-linux native/linux
           docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-linux "${{ matrix.id }}"
       - name: Configure Windows
-        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         run: cmake -S native -B native/build/target -A ${{ matrix.arch }}
       - name: Configure macOS
-        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'macOS'
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && runner.os == 'macOS'
         run: >-
           cmake -S native -B native/build/target -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
       - name: Install Android command-line tools and NDK
-        if: steps.binary.outputs.cache-hit != 'true' && matrix.id == 'android-arm64-v8a'
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && matrix.id == 'android-arm64-v8a'
         uses: android-actions/setup-android@v3
         with:
           packages: 'ndk;${{ env.NDK_VERSION }}'
       - name: Configure Android with the NDK
-        if: steps.binary.outputs.cache-hit != 'true' && matrix.id == 'android-arm64-v8a'
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && matrix.id == 'android-arm64-v8a'
         run: |
           test -f "$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
           cmake -S native -B native/build/target -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake" \
             -DANDROID_PLATFORM=android-26 -DANDROID_ABI=arm64-v8a -DANDROID_STL=c++_static
       - name: Compile native library
-        if: steps.binary.outputs.cache-hit != 'true' && !startsWith(matrix.id, 'linux-')
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && !startsWith(matrix.id, 'linux-')
         run: cmake --build native/build/target --config Release --target imgui-java64 --parallel 3
       - name: Stage native library
-        if: steps.binary.outputs.cache-hit != 'true' && !startsWith(matrix.id, 'linux-')
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' && !startsWith(matrix.id, 'linux-')
         run: cmake --install native/build/target --config Release --strip --prefix native/build/platforms/${{ matrix.id }}
+      - uses: actions/cache/save@v5
+        if: inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true'
+        continue-on-error: true
+        with:
+          enableCrossOsArchive: true
+          path: native/build/platforms/${{ matrix.id }}
+          key: ${{ steps.binary.outputs.cache-primary-key }}
+      - name: Report unavailable cache-only target
+        if: ${{ !inputs[matrix.id] && steps.binary.outputs.cache-hit != 'true' }}
+        run: echo "::notice::No matching cache for ${{ matrix.id }}. Skipping this platform."
       - uses: actions/upload-artifact@v7
+        if: inputs[matrix.id] || steps.binary.outputs.cache-hit == 'true'
         with:
           name: native-${{ matrix.id }}
           # Keep the platform directory inside the archive even if it is the only successful job.
