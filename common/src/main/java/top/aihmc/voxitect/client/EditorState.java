@@ -6,7 +6,10 @@ import net.minecraft.world.phys.Vec3;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import top.aihmc.voxitect.protocol.Conflicts;
+import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.world.Box;
+import top.aihmc.voxitect.world.BuildOps;
 import top.aihmc.voxitect.world.ClipboardOps;
 import top.aihmc.voxitect.world.EditContext;
 import top.aihmc.voxitect.world.Edits;
@@ -259,10 +262,10 @@ final class EditorState {
         } else if (tool == Tool.RULER || tool == Tool.NOTE) {
             scene.point(point, start);
         } else if (tool == Tool.LIBRARY && file.active()) {
-            file.drag(point.add(0, 1, 0));
+            file.drag(camera.design.planar ? point : point.add(0, 1, 0));
         } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
             invalidateEdit();
-            clip.landing = point.add(0, 1, 0);
+            clip.landing = camera.design.planar ? point : point.add(0, 1, 0);
             status = "目标 " + clip.landing + "，松开计算预览";
         } else if (tool == Tool.SHIFT) {
             if (start) {
@@ -313,6 +316,28 @@ final class EditorState {
         }
     }
 
+    private static Cell cell(BlockVector3 p) {
+        return new Cell(p.getX(), p.getY(), p.getZ());
+    }
+
+    Cell.Bounds designBounds() {
+        var frame = frame();
+        return frame == null ? null : cell(frame.min()).to(cell(frame.max()));
+    }
+
+    void construct(Construction shape, String material) {
+        if (busy() || hasDraft() || previewHistory() || file.active()) {
+            camera.design.message = "请先确认或取消当前草稿";
+            return;
+        }
+        var expected = selection;
+        preview(ctx -> BuildOps.construct(ctx, expected, shape, material));
+    }
+
+    boolean building() {
+        return preview != null && (preview.name().equals("路径墙体") || preview.name().equals("轮廓拉伸"));
+    }
+
     void overhead() {
         var box = frame();
         if (box != null) {
@@ -337,6 +362,7 @@ final class EditorState {
                 return;
             }
             cancel();
+            camera.design.begin(Drafting.Mode.NONE);
             tool = next;
             status = next.label;
             if (tool == Tool.CLIPBOARD) {
@@ -555,6 +581,7 @@ final class EditorState {
         } else if (shape.pending != null) {
             shape.confirm();
         } else if (preview != null) {
+            boolean building = building();
             long id = preview.id();
             strokeCount = strokeCursor = 0;
             status = "正在提交 " + preview.name();
@@ -563,6 +590,7 @@ final class EditorState {
             stats = null;
             run(ctx -> ctx.edits().confirm(ctx, id), result -> {
                 applied(result);
+                if (building) return;
                 if (!result.partial()) {
                     shelf.consumed();
                 }
@@ -604,6 +632,11 @@ final class EditorState {
     }
 
     boolean cancel() {
+        if (!busy() && building()) {
+            invalidateEdit();
+            error = null;
+            return true;
+        }
         if (gizmo.cancel()) {
             return true;
         }

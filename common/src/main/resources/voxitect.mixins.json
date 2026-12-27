@@ -4,6 +4,7 @@
   "package": "top.aihmc.voxitect.client.mixin",
   "compatibilityLevel": "JAVA_17",
   "refmap": "voxitect.refmap.json",
-  "client": ["EditorCameraMixin", "EditorVisibilityMixin", "EditorHudMixin", "EditorHandsMixin"],
+  "client": ["EditorCameraMixin", "EditorVisibilityMixin", "EditorProjectionMixin",
+    "EditorFrustumMixin", "SliceRegionMixin", "SliceEntityMixin", "EditorHudMixin", "EditorHandsMixin"],
   "injectors": { "defaultRequire": 1 }
 }

@@ -17,6 +17,7 @@ import java.util.Set;
 
 public final class VoxitectScreen extends Screen implements EditorView {
     private final ImGuiRenderer renderer;
+    private final DraftPanel architecture = new DraftPanel();
     private final ImGuiIO io;
     private final WorldAccess world;
     private final WorldPanel panel = new WorldPanel();
@@ -99,6 +100,10 @@ public final class VoxitectScreen extends Screen implements EditorView {
                 editor.library.endFrame(minecraft);
                 editor.file.resumePreview();
             }
+            architecture.draw(editor.camera, editor.designBounds(), renderer,
+                    editor.busy() || editor.hasDraft() || editor.previewHistory() || editor.file.active(),
+                    true, true, null, editor.build.material, editor::construct, editor.preview != null,
+                    editor.conflicts.total());
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
             viewport.frame(minecraft, editor, io);
             SceneOverlay.draw(editor, renderer);
@@ -158,7 +163,11 @@ public final class VoxitectScreen extends Screen implements EditorView {
         if (!textInput && !popup) {
             if (ImGuiInput.controlOnly(modifiers)
                     && (code == InputConstants.KEY_Z || code == InputConstants.KEY_Y)) {
-                editor.history(code == InputConstants.KEY_Y);
+                if (!editor.busy() && !editor.hasDraft() && editor.camera.design.drawing()) {
+                    editor.camera.design.step(code == InputConstants.KEY_Y);
+                } else {
+                    editor.history(code == InputConstants.KEY_Y);
+                }
                 return true;
             }
             if (ImGuiInput.isDeselect(code, modifiers)) {
@@ -171,6 +180,10 @@ public final class VoxitectScreen extends Screen implements EditorView {
                 editor.scene.point(editor.hover, true);
                 return true;
             }
+            if (code == InputConstants.KEY_V && modifiers == 0) {
+                editor.camera.design.open = !editor.camera.design.open;
+                return true;
+            }
             if (code == InputConstants.KEY_B) {
                 editor.overhead();
                 return true;
@@ -180,13 +193,18 @@ public final class VoxitectScreen extends Screen implements EditorView {
                 return true;
             }
             if (code == InputConstants.KEY_ESCAPE) {
+                if (!editor.busy() && !editor.hasDraft() && editor.camera.design.escape()) return true;
                 if (!editor.busy() && !editor.cancel()) {
                     onClose();
                 }
                 return true;
             }
             if (code == InputConstants.KEY_RETURN || code == InputConstants.KEY_NUMPADENTER) {
-                editor.confirm();
+                if (!editor.busy() && !editor.hasDraft() && editor.camera.design.drawing()) {
+                    architecture.preview(editor.camera.design, editor::construct);
+                } else {
+                    editor.confirm();
+                }
                 return true;
             }
         }
@@ -209,6 +227,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public void removed() {
+        FloorSlice.install(null);
         editor.close();
         renderer.releaseInput();
     }

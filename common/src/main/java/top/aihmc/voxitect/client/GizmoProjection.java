@@ -61,7 +61,7 @@ abstract class GizmoProjection {
         }
     }
 
-    record Axis(Part part, Point start, Point end, Point direction, float pixelsPerBlock, float perspective) {
+    record Axis(Part part, Point start, Point end, Point direction, float pixelsPerBlock, float perspective, boolean depthAxis) {
         int motion(Point delta) {
             float pixels = direction.dot(delta);
             float denominator = Math.max(pixelsPerBlock * 0.1f, pixelsPerBlock - perspective * pixels);
@@ -119,11 +119,15 @@ abstract class GizmoProjection {
         }
     }
 
+    static boolean outside(Matrix4f matrix, Vector4f clip) {
+        return clip.w <= 0.05f || matrix.m33() == 1 && (clip.z < -1 || clip.z > 1);
+    }
+
     static Layout layout(Matrix4f matrix, Vec3 camera, float width, float height, Vec3 pivot, Vec3 dimensions,
                          boolean turn, IntFunction<Vec3> local) {
         var delta = pivot.subtract(camera);
         var clip = matrix.transform(new Vector4f((float) delta.x, (float) delta.y, (float) delta.z, 1));
-        if (clip.w <= 0.05f) {
+        if (outside(matrix, clip) || !FloorSlice.visible((int) Math.floor(pivot.y))) {
             return null;
         }
         var center = new Point((1 + clip.x / clip.w) * width / 2, (1 - clip.y / clip.w) * height / 2);
@@ -163,7 +167,7 @@ abstract class GizmoProjection {
                 depth = 0;
             }
             axes.add(new Axis(Part.values()[i], center.plus(direction.times(13)),
-                    center.plus(direction.times(82)), direction, length, depth));
+                    center.plus(direction.times(82)), direction, length, depth, folded && matrix.m33() == 1));
             if (dimensions != null) {
                 float half = (float) (i == 0 ? dimensions.x : i == 1 ? dimensions.y : dimensions.z) * 0.5f;
                 for (int sign : new int[]{-1, 1}) {

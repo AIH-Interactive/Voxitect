@@ -4,6 +4,7 @@ package top.aihmc.voxitect.world;
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.extent.transform.BlockTransformExtent;
 import com.sk89q.worldedit.math.BlockVector3;
+import top.aihmc.voxitect.protocol.Construction;
 import com.sk89q.worldedit.regions.CuboidRegion;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.world.block.BaseBlock;
@@ -64,6 +65,20 @@ public final class BuildOps {
     }
 
     private BuildOps() {}
+
+    public static Edits.Preview construct(EditContext ctx, Selections.Snapshot expected, Construction shape,
+                                          String material) throws Exception {
+        try (var edit = ctx.open()) {
+            var plan = new BlockPlan(ctx, edit, expected, ShapeOps.Filter.ANY);
+            plan.require(shape.permission());
+            var pattern = plan.pattern(material);
+            for (var cell : shape.blocks()) {
+                var point = BlockVector3.at(cell.x(), cell.y(), cell.z());
+                plan.put(point, pattern.applyBlock(point));
+            }
+            return plan.offer(shape.wall() ? "路径墙体" : "轮廓拉伸", "沿 " + shape.plane() + " 轴 " + shape.height() + " 格");
+        }
+    }
 
     public static Edits.Preview preview(EditContext ctx, Selections.Snapshot expected, Request r) throws Exception {
         try (var edit = ctx.open()) {

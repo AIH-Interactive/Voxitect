@@ -105,6 +105,7 @@ final class RemoteGizmoOverlay {
                 active ? 1.8f : 1.4f);
 
         String name = AXIS_NAMES[axis.part().axis];
+        if (axis.depthAxis()) name += " 深度";
         float tw = ImGui.calcTextSizeX(name);
         float th = ImGui.calcTextSizeY(name);
         GizmoProjection.Point labelPos = tip.plus(axisLabelSide(dir).times(14f));

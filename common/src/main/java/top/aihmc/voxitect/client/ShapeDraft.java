@@ -25,6 +25,7 @@ final class ShapeDraft {
     boolean nonSolid;
     int depth = 1;
     Sightline.View view;
+    private boolean planarLasso;
     String block = "";
     String mask = "";
     String neighbor = "";
@@ -73,6 +74,7 @@ final class ShapeDraft {
             return;
         }
         changed();
+        if (start && mode == ShapeOps.Mode.LASSO) planarLasso = editor.camera.design.planar;
         switch (mode) {
             case WAND -> points.clear();
             case DRAW, LASSO -> {
@@ -127,7 +129,7 @@ final class ShapeDraft {
         changed();
         var selection = editor.selection;
         try {
-            var sight = sightLasso() ? new Sightline(view, depth, nonSolid) : null;
+            var sight = sightLasso() && !planarLasso ? new Sightline(view, depth, nonSolid) : null;
             var options = new ShapeOps.Request(mode, combine, points, below, above, exactState, gap, limit,
                     within, filter(), horizontalOnly, sight);
             editor.run(ctx -> ShapeOps.preview(ctx, selection, options), result -> {
