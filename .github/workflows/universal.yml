@@ -44,8 +44,12 @@ jobs:
           - id: windows-x64
             os: windows-2025
             arch: x64
-          - id: linux-x64
+          - id: linux-x64-musl
             os: ubuntu-24.04
+            dockerfile: Dockerfile
+          - id: linux-x64-glibc
+            os: ubuntu-24.04
+            dockerfile: Dockerfile.glibc
           - id: macos-arm64
             os: macos-15
             arch: arm64
@@ -54,8 +58,12 @@ jobs:
             arch: x86_64
           - id: android-arm64-v8a
             os: ubuntu-24.04
-          - id: linux-arm64
+          - id: linux-arm64-musl
             os: ubuntu-24.04-arm
+            dockerfile: Dockerfile
+          - id: linux-arm64-glibc
+            os: ubuntu-24.04-arm
+            dockerfile: Dockerfile.glibc
           - id: windows-arm64
             os: windows-11-arm
             arch: ARM64
@@ -73,11 +81,11 @@ jobs:
         with:
           distribution: ${{ matrix.id == 'windows-arm64' && 'microsoft' || 'temurin' }}
           java-version: '25'
-      - name: Compile on Alpine with musl
+      - name: Compile Linux native
         if: startsWith(matrix.id, 'linux-')
         run: |
-          docker build -t voxitect-musl native/linux
-          docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-musl "${{ matrix.id }}"
+          docker build -f "native/linux/${{ matrix.dockerfile }}" -t voxitect-linux native/linux
+          docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-linux "${{ matrix.id }}"
       - name: Configure Windows
         if: runner.os == 'Windows'
         run: cmake -S native -B native/build/target -A ${{ matrix.arch }}

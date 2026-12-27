@@ -20,7 +20,7 @@ Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包
 | Paper 1.21.1 构建 133 | Bukkit 7.3.9 | Paper 2.16.3 |
 | Spigot 1.21.1 构建 4344 | Bukkit 7.3.9 | Bukkit 2.16.1 |
 
-客户端包内已包含 ImGui 绑定、中文字体和原生库，详见[服主指南与同版验收记录](docs/MULTIPLAYER.md#同版直连验收)。本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
+客户端包内已包含 ImGui 绑定、中文字体和原生库，详见[服主指南与同版验收记录](docs/MULTIPLAYER.md#同版直连验收)。本地通用包包含 Windows x64 和 Linux x64 原生库，支持 glibc 2.34 及以上（需系统提供 `libgcc_s.so.1`）或 musl。Linux 以启动游戏的 JVM 实际加载的 libc 为准，客户端自动选库。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
 
 ## 开始编辑
 
