@@ -4,6 +4,7 @@ package top.aihmc.voxitect.world;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.noise.PerlinNoise;
 
+import net.minecraft.util.Mth;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -33,7 +34,7 @@ final class BrushField {
     }
 
     double roll(BlockVector3 p) {
-        return sample(p.x(), p.y(), p.z(), 0);
+        return sample(p.getX(), p.getY(), p.getZ(), 0);
     }
 
     private double sample(int x, int y, int z, int channel) {
@@ -46,9 +47,9 @@ final class BrushField {
 
     /** Difference of the nearest two Voronoi site distances, in cell units. */
     double edge(BlockVector3 p, boolean flat) {
-        double x = p.x() / scale;
-        double y = flat ? 0 : p.y() / scale;
-        double z = p.z() / scale;
+        double x = p.getX() / scale;
+        double y = flat ? 0 : p.getY() / scale;
+        double z = p.getZ() / scale;
         int cx = (int) Math.floor(x);
         int cy = (int) Math.floor(y);
         int cz = (int) Math.floor(z);
@@ -76,19 +77,19 @@ final class BrushField {
     static double along(BlockVector3 p, BlockVector3 a, BlockVector3 b) {
         var line = b.subtract(a);
         double lengthSq = line.dot(line);
-        return lengthSq == 0 ? 0 : Math.clamp(p.subtract(a).dot(line) / lengthSq, 0, 1);
+        return lengthSq == 0 ? 0 : Mth.clamp(p.subtract(a).dot(line) / lengthSq, 0, 1);
     }
 
     static List<BlockVector3> stamps(List<BlockVector3> path, int spacing) {
         var line = Cells.stroke(path);
         var stamps = new ArrayList<BlockVector3>();
         for (var p : line.members()) {
-            if (stamps.isEmpty() || p.distanceSq(stamps.getLast()) >= spacing * spacing) {
+            if (stamps.isEmpty() || p.distanceSq(stamps.get(stamps.size() - 1)) >= spacing * spacing) {
                 stamps.add(p);
             }
         }
-        if (!stamps.getLast().equals(path.getLast())) {
-            stamps.add(path.getLast());
+        if (!stamps.get(stamps.size() - 1).equals(path.get(path.size() - 1))) {
+            stamps.add(path.get(path.size() - 1));
         }
         return stamps;
     }

@@ -43,9 +43,9 @@ class PathSurfaceTest {
         assertTrue(larger.size() > glyphs.size());
         assertEquals(glyphs.size(), rotated.size());
         assertEquals(glyphs.size(), flat.size());
-        assertTrue(glyphs.stream().allMatch(p -> p.x() >= origin.x() && p.y() >= origin.y() && p.z() == origin.z()));
-        assertTrue(rotated.stream().allMatch(p -> p.z() >= origin.z() && p.x() == origin.x()));
-        assertTrue(flat.stream().allMatch(p -> p.z() <= origin.z() && p.y() == origin.y()));
+        assertTrue(glyphs.stream().allMatch(p -> p.getX() >= origin.getX() && p.getY() >= origin.getY() && p.getZ() == origin.getZ()));
+        assertTrue(rotated.stream().allMatch(p -> p.getZ() >= origin.getZ() && p.getX() == origin.getX()));
+        assertTrue(flat.stream().allMatch(p -> p.getZ() <= origin.getZ() && p.getY() == origin.getY()));
     }
 
     @Test

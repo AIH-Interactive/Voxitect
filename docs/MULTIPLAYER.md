@@ -2,18 +2,17 @@
 
 ## 安装
 
-Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包，两个包不能混装。该版未提供 Forge 包。把对应的 JAR 和前置模组放入 `mods/`。
+Minecraft Java 1.20.1 使用 Java 17 和原版 OpenGL。该版提供 Forge 包，未提供 NeoForge 包。把对应的 JAR 和前置模组放入 `mods/`。
 
 | 加载器 | 客户端和对应专用服用包 | 实测环境 |
 | --- | --- | --- |
-| Fabric | `voxitect-1.21.1-fabric-0.1.0-universal.jar` | Fabric Loader 0.20.1、[Fabric API 0.116.19+1.21.1](https://modrinth.com/mod/fabric-api/versions?g=1.21.1) |
-| NeoForge | `voxitect-1.21.1-neoforge-0.1.0-universal.jar` | NeoForge 21.1.268 |
+| Forge | `voxitect-1.20.1-forge-0.1.0-universal.jar` | Forge 47.4.32 |
 
-单机、局域网宿主和模组专用服另装 [WorldEdit 7.3.8](https://modrinth.com/plugin/worldedit/version/WTAFvuRx)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
+单机、局域网宿主和模组专用服另装 [WorldEdit 7.2.15](https://modrinth.com/plugin/worldedit/version/Wrlqaul6)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
 
 | 服务端 | 安装位置 | 所需文件 |
 | --- | --- | --- |
-| Fabric 和 NeoForge | `mods/` | 与客户端加载器匹配的 Voxitect 包、对应前置和 WorldEdit 模组 |
+| Forge | `mods/` | 与客户端加载器匹配的 Voxitect 包、对应前置和 WorldEdit 模组 |
 | Spigot | `plugins/` | `voxitect-bridge-0.1.0.jar` 和对应版本的 WorldEdit Bukkit 或 FAWE Bukkit |
 | Paper | `plugins/` | 同一个 Bridge 包和对应版本的 WorldEdit Bukkit 或 FAWE。分发行包时选 FAWE Paper |
 
@@ -34,7 +33,7 @@ Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Jav
 
 ## 权限
 
-下表为 Bridge、Fabric 和 NeoForge 使用的节点。Fabric 可选接入 [fabric-permissions-api 0.3.1](https://github.com/lucko/fabric-permissions-api) 和兼容的权限管理模组。NeoForge 使用平台 Permission API。无权限管理模组或节点未设置时按下表默认值处理。显式授权或拒绝优先，世界编辑操作还需引擎权限。
+下表为 Bridge 和 Forge 使用的节点。Forge 使用平台 Permission API。无权限管理模组或节点未设置时按下表默认值处理。显式授权或拒绝优先，世界编辑操作还需引擎权限。
 
 | 专属权限 | 默认 | 作用 |
 | --- | --- | --- |
@@ -80,14 +79,16 @@ engine-read-only=false
 
 | 同版直连 | WorldEdit | FastAsyncWorldEdit |
 | --- | --- | --- |
-| Paper 1.21.1 构建 133 | Bukkit 7.3.9 | Paper 2.16.3 |
-| Spigot 1.21.1 构建 4344 | Bukkit 7.3.9 | Bukkit 2.16.1 |
+| Paper 1.20.1 构建 196 | Bukkit 7.2.20 | 2.11.0 |
+| Spigot 1.20.1 构建 3871 | Bukkit 7.2.20 | 2.11.0 |
 
-两种加载器分别使用 Java 21 和 Windows x64 原版 OpenGL，单机与局域网宿主均使用 WE 7.3.8。未安装 WE 的单机客户端会收到安装提示。未安装 WE 的专用服在创建世界前拒绝启动。两种专用服都允许未装 Voxitect 和 WE 的相应加载器客户端正常进服，服务端均未加载客户端界面和原生库。
+模组和 WE 插件服用 Java 17。本版 FAWE 插件服实测运行于 Java 21。
 
-各加载器的多人测试客户端均未安装 WE。每条直连组合都用 24 格选区核对预览、写入、撤销与重做。两人同服时先后修改同一片 60 格区域，过期提交被拒。独立恢复实际还原 50 格，保留另一人后改的 10 格。双方另写入各自的 12 格，撤销与重做互不干扰。Paper + WE 也验证了 NeoForge 和 Fabric 客户端同时在线。
+本机 Spigot 3871 + WE 7.2.20 曾在进入游戏前发生 30 秒读超时。压缩阈值为 `-1` 和默认的 `256` 时都遇到过。上表通过的直连编辑使用默认值 `256`。
 
-Fabric 使用可选权限 API 测试单独授权。NeoForge 使用平台权限处理器。只授予容量豁免不产生世界编辑权，显式拒绝对 OP 生效。撤权后原草稿无法提交。
+Forge 47.4.32 客户端不装 WorldEdit，同版直连上述四种组合。每组均核对 24 格取样、预览、提交、单笔历史、撤销和重做。模组专用服和局域网也用两个不同的玩家同时验证，选区和撤销历史互相独立。
+
+附加转服检查中，Velocity 4.4.1 从 Paper 切至 Spigot 后，原草稿、选区与私人库均已隔离。Forge 47.4.32 处理第二个登录包时报 `Duplicate handler name: forge:vanilla_filter`，整条转服路线记为 **FAIL**。推荐同版直连。
 
 ## 主线 26.4.1 客户端的历史实测表
 

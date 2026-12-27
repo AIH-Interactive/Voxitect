@@ -151,14 +151,14 @@ final class PathDraft {
         }
         var p = onFace ? hit.add(editor.face) : hit;
         if (lockHeight && !nodes.isEmpty() && mode.sweep()) {
-            p = p.withY(nodes.getFirst().position().y());
+            p = p.withY(nodes.get(0).position().getY());
         }
         boolean single = mode == PathOps.Mode.TEXT || mode.transform();
         boolean replace = !nodes.isEmpty() && (single || mode == PathOps.Mode.SUPER && nodes.size() == 2
                 || !start && !(freehand && mode.sweep()));
         if (replace) {
             move(p);
-        } else if (nodes.isEmpty() || !nodes.getLast().position().equals(p)) {
+        } else if (nodes.isEmpty() || !nodes.get(nodes.size() - 1).position().equals(p)) {
             if (nodes.size() >= 1024) {
                 editor.error = "控制点已达上限 1024";
                 return;
@@ -227,16 +227,16 @@ final class PathDraft {
 
     void useProfile(BlueprintLibrary.Model model) {
         var bounds = model.bounds().size();
-        if (bounds.y() != 1 || bounds.x() > 65 || bounds.x() % 2 != 1 || model.blocks() == 0) {
+        if (bounds.getY() != 1 || bounds.getX() > 65 || bounds.getX() % 2 != 1 || model.blocks() == 0) {
             editor.error = "要求非空单层蓝图，X 宽为奇数且不超过 65 格";
             return;
         }
         mode(PathOps.Mode.ROAD);
         profile = model.revision();
-        radius = bounds.x() / 2;
+        radius = bounds.getX() / 2;
         nodes.replaceAll(n -> new PathCurve.Node(n.position(), radius, n.roll(), n.material()));
         changed();
-        editor.status = "已读取 " + bounds.x() + "×" + bounds.z() + " 路面，沿 Z 逐行重复";
+        editor.status = "已读取 " + bounds.getX() + "×" + bounds.getZ() + " 路面，沿 Z 逐行重复";
         preview();
     }
 

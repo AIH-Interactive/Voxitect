@@ -21,7 +21,7 @@ public final class AdvancedOps {
     }
 
     private static Cell cell(BlockVector3 p) {
-        return new Cell(p.x(), p.y(), p.z());
+        return new Cell(p.getX(), p.getY(), p.getZ());
     }
 
     private static BlockVector3 point(Cell p) {

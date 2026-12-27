@@ -3,6 +3,7 @@ package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import top.aihmc.voxitect.service.BlockValues;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -83,7 +84,7 @@ public final class StrokeHistory {
             step.changes.forEach((point, change) -> {
                 var last = result.get(point);
                 var original = last == null ? change.before() : last.before();
-                if (original.equals(change.after())) {
+                if (BlockValues.same(original, change.after())) {
                     result.remove(point);
                 } else {
                     result.put(point, new Edits.Change(original, change.after()));

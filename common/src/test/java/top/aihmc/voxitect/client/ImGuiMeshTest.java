@@ -2,10 +2,8 @@
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.vertex.BufferBuilder;
-import com.mojang.blaze3d.vertex.ByteBufferBuilder;
 import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexFormat;
-import com.mojang.blaze3d.vertex.MeshData;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
 import org.junit.jupiter.api.Test;
 
@@ -30,21 +28,23 @@ class ImGuiMeshTest {
         source.flip();
         ImGuiMesh mesh = new ImGuiMesh(vertices, ImGuiMesh.copyIndices(source, 2));
 
-        try (ByteBufferBuilder buffer = new ByteBufferBuilder(128)) {
-            BufferBuilder builder = new BufferBuilder(buffer, VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
-            mesh.emit(builder, 1, 3, 1, 2);
-            try (MeshData data = builder.buildOrThrow()) {
-                assertEquals(4, data.drawState().vertexCount());
-                ByteBuffer result = data.vertexBuffer().order(ByteOrder.nativeOrder());
-                for (int[] point : new int[][]{{10, 5}, {20, 15}, {20, 5}, {20, 5}}) {
-                    assertEquals(point[0], result.getFloat());
-                    assertEquals(point[1], result.getFloat());
-                    assertEquals(0, result.getFloat());
-                    assertEquals(0.25f, result.getFloat());
-                    assertEquals(0.75f, result.getFloat());
-                    assertEquals(0x80402010, result.getInt());
-                }
+        var builder = new BufferBuilder(128);
+        builder.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+        mesh.emit(builder, 1, 3, 1, 2);
+        var data = builder.end();
+        try {
+            assertEquals(4, data.drawState().vertexCount());
+            ByteBuffer result = data.vertexBuffer().order(ByteOrder.nativeOrder());
+            for (int[] point : new int[][]{{10, 5}, {20, 15}, {20, 5}, {20, 5}}) {
+                assertEquals(point[0], result.getFloat());
+                assertEquals(point[1], result.getFloat());
+                assertEquals(0, result.getFloat());
+                assertEquals(0.25f, result.getFloat());
+                assertEquals(0.75f, result.getFloat());
+                assertEquals(0x80402010, result.getInt());
             }
+        } finally {
+            data.release();
         }
     }
 

@@ -7,6 +7,7 @@ import imgui.flag.ImGuiCond;
 import imgui.flag.ImGuiStyleVar;
 import imgui.flag.ImGuiWindowFlags;
 import imgui.type.ImString;
+import net.minecraft.util.Mth;
 import java.util.Locale;
 import java.util.Objects;
 import top.aihmc.voxitect.protocol.LibraryPage;
@@ -78,7 +79,7 @@ final class RemoteLibraryPanel {
                     }
                     ImGui.endChild();
                 } else {
-                    float leftW = Math.clamp(availW * 0.48f, 300f, 560f);
+                    float leftW = Mth.clamp(availW * 0.48f, 300f, 560f);
                     int colFlags = ImGuiWindowFlags.NoScrollbar | ImGuiWindowFlags.NoScrollWithMouse;
                     if (ImGui.beginChild("##rm_lib_left_col", leftW, availH, false, colFlags)) {
                         if (hasSaveSection(lib)) {
@@ -86,7 +87,7 @@ final class RemoteLibraryPanel {
                             boolean hasRetry = (!lib.localResult.isEmpty() && lib.canRetryLocal())
                                     || (!lib.serverResult.isEmpty() && lib.canRetryServer());
                             float extraSaveH = hasResults ? (hasRetry ? 54f : 36f) : 0f;
-                            float saveH = Math.clamp(availH * 0.40f + extraSaveH, 180f, 280f + extraSaveH);
+                            float saveH = Mth.clamp(availH * 0.40f + extraSaveH, 180f, 280f + extraSaveH);
                             float listH = Math.max(140f, availH - saveH - 8f);
                             if (ImGui.beginChild("##rm_lib_list_pane", 0f, listH, false)) {
                                 drawListPane(lib, compact);
@@ -318,7 +319,7 @@ final class RemoteLibraryPanel {
                 RemoteLibrary.Model model = lib.model(sel);
                 if (model != null) {
                     float availW = ImGui.getContentRegionAvailX();
-                    float canvasH = compact ? 130f : Math.clamp(availW * 0.45f, 150f, 220f);
+                    float canvasH = compact ? 130f : Mth.clamp(availW * 0.45f, 150f, 220f);
                     modelView.draw(model, renderer, availW, canvasH, compact);
                 } else {
                     RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED,

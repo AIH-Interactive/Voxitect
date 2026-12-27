@@ -46,7 +46,7 @@ public final class PlacementCheck {
         var selected = Selections.apply(ctx, street);
         try (var writer = ctx.open()) {
             for (var point : ctx.session().getSelection(ctx.world())) {
-                int distance = landing.x() - point.x();
+                int distance = landing.getX() - point.getX();
                 var type = distance == 2 ? BlockTypes.WHITE_CONCRETE
                         : distance > 0 ? BlockTypes.GRAY_CONCRETE : BlockTypes.SMOOTH_STONE;
                 writer.setBlock(point, type.getDefaultState());

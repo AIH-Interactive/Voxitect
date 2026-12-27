@@ -66,7 +66,7 @@ public final class ShapeCheck {
         var stats = Selections.analyze(ctx, selected);
         check(stats.types().equals(List.of(new Selections.Row("minecraft:air", 1),
                 new Selections.Row("minecraft:stone", 17))), stats);
-        var filter = new ShapeOps.Filter("stone", "!air", "gold_block", false, a.y(), a.y());
+        var filter = new ShapeOps.Filter("stone", "!air", "gold_block", false, a.getY(), a.getY());
         var filtered = ShapeOps.preview(ctx, selected,
                 new ShapeOps.Request(Mode.FILTER, Combine.REPLACE, List.of(), 0, 0, false, 0, 16, false, filter, false, null));
         check(filtered.cells().members().equals(Set.of(hole.add(1, 0, 0), hole.add(-1, 0, 0),

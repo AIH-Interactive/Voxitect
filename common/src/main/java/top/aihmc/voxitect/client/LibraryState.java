@@ -150,7 +150,7 @@ final class LibraryState {
         }
         try {
             var voxels = model.voxels().stream()
-                    .map(v -> new BlueprintMesh.Voxel(new Cell(v.point().x(), v.point().y(), v.point().z()), v.state()))
+                    .map(v -> new BlueprintMesh.Voxel(new Cell(v.point().getX(), v.point().getY(), v.point().getZ()), v.state()))
                     .toList();
             var mesh = new BlueprintMesh(client, voxels);
             if (mesh.faces.isEmpty()) {

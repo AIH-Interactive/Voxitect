@@ -134,7 +134,7 @@ final class BlueprintMesh {
             this.yaw = yaw;
             this.pitch = pitch;
             var rotate = new Matrix3f().rotateX((float) Math.toRadians(pitch)).rotateY((float) Math.toRadians(yaw));
-            var base = faces.getFirst().point;
+            var base = faces.get(0).point;
             for (var face : faces) {
                 int dx = face.point.x() - base.x();
                 int dy = face.point.y() - base.y();
@@ -168,8 +168,8 @@ final class BlueprintMesh {
                 for (int i = 0; i < 4; i++) {
                     var p = surface.corners[i];
                     var quad = surface.face.quad;
-                    target.addVertex(x + p.x * scale, y - p.y * scale, 0)
-                            .setUv(component(quad, i, 4), component(quad, i, 5)).setColor(surface.face.color | 0xff000000);
+                    target.vertex(x + p.x * scale, y - p.y * scale, 0)
+                            .uv(component(quad, i, 4), component(quad, i, 5)).color(surface.face.color | 0xff000000).endVertex();
                 }
             }
         }

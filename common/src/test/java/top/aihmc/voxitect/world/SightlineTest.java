@@ -22,10 +22,10 @@ class SightlineTest {
 
     @Test
     void nearestWallOccludesTheSecondOneAndNegativeDepthFacesTheEye() {
-        Predicate<BlockVector3> wall = block -> block.z() == 0 || block.z() == 3;
+        Predicate<BlockVector3> wall = block -> block.getZ() == 0 || block.getZ() == 3;
         var front = new Sightline(VIEW, 1, false).collect(OUTLINE, wall);
         assertEquals(9, front.size());
-        assertTrue(front.stream().allMatch(block -> block.z() == 0));
+        assertTrue(front.stream().allMatch(block -> block.getZ() == 0));
         var inward = new Sightline(VIEW, 2, false).collect(OUTLINE, wall);
         assertTrue(inward.containsAll(Set.of(p(0), p(1))));
         assertFalse(inward.contains(p(3)));

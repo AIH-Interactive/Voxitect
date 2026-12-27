@@ -71,7 +71,7 @@ final class BuildDraft {
         if (editor.frame() != null) {
             return editor.frame().first();
         }
-        return points.isEmpty() ? BlockVector3.ZERO : position(points.getFirst());
+        return points.isEmpty() ? BlockVector3.ZERO : position(points.get(0));
     }
 
     private BlockVector3 position(Hit hit) {
@@ -108,13 +108,13 @@ final class BuildDraft {
                 if (start) {
                     points.clear();
                 } else {
-                    points.removeLast();
+                    points.remove(points.size() - 1);
                 }
             }
         } else if (start || !mode.stroke()) {
             points.clear();
         }
-        if (points.isEmpty() || !points.getLast().equals(contact)) {
+        if (points.isEmpty() || !points.get(points.size() - 1).equals(contact)) {
             points.add(contact);
         }
         editor.status = mode.label + " · " + position(contact) + " · 松开预览";

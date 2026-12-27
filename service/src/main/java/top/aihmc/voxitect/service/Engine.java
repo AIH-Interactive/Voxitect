@@ -37,7 +37,7 @@ final class Engine {
     }
 
     void syncSelection() {
-        // WE 7.3.8 dispatches a shape packet even when no CUI was negotiated.
+        // Some WE versions dispatch a shape packet even when no CUI was negotiated.
         if (local.hasCUISupport() || local.shouldUseServerCUI()) {
             local.dispatchCUISelection(peer.actor());
         }

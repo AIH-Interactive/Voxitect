@@ -41,18 +41,18 @@ final class SceneGuides {
                 boolean active = editor.tool == EditorState.Tool.NOTE && note.id() == scene.active;
                 int tint = active && scene.erasing ? 0xFFFF7185 : note.color();
                 if (active && scene.kind == SceneNotes.Kind.MOVE && !scene.points.isEmpty()) {
-                    var offset = scene.points.getLast().subtract(points.getFirst());
+                    var offset = scene.points.get(scene.points.size() - 1).subtract(points.get(0));
                     points = points.stream().map(p -> p.add(offset)).toList();
                 }
                 line(editor.camera.guides, points, note.kind(), tint, active);
-                label(points.getFirst(), note.label(), tint, note.image());
+                label(points.get(0), note.label(), tint, note.image());
             }
         }
         if (!scene.points.isEmpty() && scene.mode() != SceneNotes.Kind.MOVE) {
             line(editor.camera.guides, scene.points, scene.mode(), scene.color, true);
             String text = scene.ruler() ? String.format(Locale.ROOT, "总长 %.2f 格", Measurement.of(scene.points).length())
                     : scene.text.isBlank() ? scene.mode().label : scene.text;
-            label(scene.points.getFirst(), text, scene.color, scene.mode() == SceneNotes.Kind.IMAGE ? scene.image : "");
+            label(scene.points.get(0), text, scene.color, scene.mode() == SceneNotes.Kind.IMAGE ? scene.image : "");
         }
         if (editor.tool == EditorState.Tool.SCATTER) {
             var draft = editor.scatter;
@@ -60,7 +60,7 @@ final class SceneGuides {
                 var stamp = draft.stamps.get(i);
                 boolean active = i == draft.active;
                 if (active || draft.stamps.size() <= 32) {
-                    var anchor = stamp.placement().target().withY(stamp.bounds().max().y() + 1);
+                    var anchor = stamp.placement().target().withY(stamp.bounds().max().getY() + 1);
                     label(anchor, "#" + (i + 1), active ? 0xFFFFD78A : 0xFF67E8F9, "");
                 }
             }
@@ -83,11 +83,11 @@ final class SceneGuides {
     }
 
     private static Vec3 center(BlockVector3 p) {
-        return new Vec3(p.x() + 0.5, p.y() + 0.5, p.z() + 0.5);
+        return new Vec3(p.getX() + 0.5, p.getY() + 0.5, p.getZ() + 0.5);
     }
 
     private void line(WorldGuides guides, List<BlockVector3> points, SceneNotes.Kind kind, int tint, boolean active) {
-        var first = center(points.getFirst());
+        var first = center(points.get(0));
         var last = first;
         guides.point(first, tint, active ? 9 : 6);
         for (int i = 1; i < points.size(); i++) {
@@ -118,7 +118,7 @@ final class SceneGuides {
         int level = start == -1 ? 0 : Integer.parseInt(state.substring(start + 6, state.indexOf(']', start)));
         double top = level >= 8 ? 1 : (8 - level) / 9.0;
         int color = state.startsWith("minecraft:lava") ? 0xFFFF8424 : 0xFF35A7FF;
-        var box = new AABB(p.x(), p.y(), p.z(), p.x() + 1, p.y() + top, p.z() + 1);
+        var box = new AABB(p.getX(), p.getY(), p.getZ(), p.getX() + 1, p.getY() + top, p.getZ() + 1);
         guides.cuboid(box, WorldGuides.Style.strokeAndFill(color, 1, (color & 0xFFFFFF) | 0x70000000));
     }
 }

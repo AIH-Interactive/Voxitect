@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 
 /** A temporary camera pose. The player and the saved game options are never modified. */
@@ -40,7 +41,7 @@ public final class EditorCamera {
         if (distance < 1.0e-5) {
             return;
         }
-        double scale = Math.pow(1.23, -Math.clamp(steps, -12, 12));
+        double scale = Math.pow(1.23, -Mth.clamp(steps, -12, 12));
         double next = Math.max(0.22, distance * scale);
         move(hit.add(offset.scale(next / distance)), current.yaw, current.pitch);
     }
@@ -50,12 +51,12 @@ public final class EditorCamera {
     }
 
     void look(float dx, float dy) {
-        move(current.eye, current.yaw + dx * 0.15f, Math.clamp(current.pitch + dy * 0.15f, -90f, 90f));
+        move(current.eye, current.yaw + dx * 0.15f, Mth.clamp(current.pitch + dy * 0.15f, -90f, 90f));
     }
 
     void overhead(Vec3 center, double height) {
         if (current != null) {
-            move(center.add(0, Math.clamp(height, 4, 160), 0), 180, 90);
+            move(center.add(0, Mth.clamp(height, 4, 160), 0), 180, 90);
         }
     }
 }

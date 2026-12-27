@@ -7,13 +7,13 @@ import com.sk89q.worldedit.function.mask.Mask;
 import com.sk89q.worldedit.function.pattern.AbstractPattern;
 import com.sk89q.worldedit.history.change.BiomeChange3D;
 import com.sk89q.worldedit.math.BlockVector3;
-import com.sk89q.worldedit.util.concurrency.LazyReference;
 import com.sk89q.worldedit.world.block.BaseBlock;
-import org.enginehub.linbus.tree.LinIntTag;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.aihmc.voxitect.platform.BiomeUpdates;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Conflicts;
+import top.aihmc.voxitect.service.BlockValues;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -91,20 +91,8 @@ public final class Edits {
         }
     }
 
-    // Sponge readers add absolute source coordinates. Minecraft saveWithId omits those metadata fields.
-    // A change is already keyed by position. All other NBT, including nested coordinates, must match.
     static BaseBlock payload(BaseBlock block) {
-        if (block.getNbtReference() == null) {
-            return block;
-        }
-        var tag = block.getNbt();
-        var data = tag.value();
-        if (data.get("x") instanceof LinIntTag && data.get("y") instanceof LinIntTag
-                && data.get("z") instanceof LinIntTag) {
-            var content = tag.toBuilder().remove("x").remove("y").remove("z").build();
-            return block.toBaseBlock(LazyReference.computed(content));
-        }
-        return block;
+        return BlockValues.payload(block);
     }
 
     static AbstractPattern fixed(Map<BlockVector3, Change> changes) {
@@ -148,7 +136,7 @@ public final class Edits {
     }
 
     static Cell point(BlockVector3 p) {
-        return new Cell(p.x(), p.y(), p.z());
+        return new Cell(p.getX(), p.getY(), p.getZ());
     }
 
     public Conflicts review(EditContext ctx, long id) {
@@ -157,7 +145,7 @@ public final class Edits {
         check(plan.session == ctx.session() && plan.mask == plan.session.getMask());
         var world = ctx.world();
         return plan.scan.next((position, original) ->
-                world.getFullBlock(position).equals(original) ? null : point(position));
+                BlockValues.same(world.getFullBlock(position), original) ? null : point(position));
     }
 
     public void cancel(long id) {
@@ -181,7 +169,7 @@ public final class Edits {
             if (!(plan.action instanceof HistoryBook.Reversal)) {
                 var conflicts = new Conflicts.Counter();
                 for (var item : plan.observed.entrySet()) {
-                    if (!edit.getFullBlock(item.getKey()).equals(item.getValue())) {
+                    if (!BlockValues.same(edit.getFullBlock(item.getKey()), item.getValue())) {
                         conflicts.add(point(item.getKey()));
                     }
                 }
@@ -209,10 +197,10 @@ public final class Edits {
         int matched = 0;
         for (var item : plan.changes.entrySet()) {
             var current = ctx.world().getFullBlock(item.getKey());
-            if (!current.equals(item.getValue().before())) {
+            if (!BlockValues.same(current, item.getValue().before())) {
                 changed++;
             }
-            if (current.equals(item.getValue().after())) {
+            if (BlockValues.same(current, item.getValue().after())) {
                 matched++;
             }
         }
@@ -220,18 +208,21 @@ public final class Edits {
         int biomeChanges = 0;
         int biomeMismatches = 0;
         if (extra) {
+            var updates = new BiomeUpdates();
             var entries = edit.getChangeSet().forwardIterator();
             while (entries.hasNext()) {
                 if (entries.next() instanceof BiomeChange3D change) {
-                    var biome = ctx.world().getBiome(change.position());
-                    if (!biome.equals(change.previous())) {
+                    var biome = ctx.world().getBiome(change.getPosition());
+                    if (!biome.equals(change.getPrevious())) {
                         biomeChanges++;
+                        updates.include(change);
                     }
-                    if (!biome.equals(change.current())) {
+                    if (!biome.equals(change.getCurrent())) {
                         biomeMismatches++;
                     }
                 }
             }
+            updates.send(edit);
         }
         int mismatches = plan.changes.size() - matched + biomeMismatches;
         boolean partial = failure != null || mismatches > 0 || extra && edit.size() < plan.preview.changes();
@@ -272,6 +263,7 @@ public final class Edits {
         if (bag != null) {
             bag.flushChanges();
         }
+        if (original != null) BiomeUpdates.sendHistory(original);
         int count = original == null ? 0 : original.size();
         return new Result(name, count, false, original == null ? "没有可" + name + "的记录"
                 : "WorldEdit 已" + name + "一笔 · " + count + " 条变化");

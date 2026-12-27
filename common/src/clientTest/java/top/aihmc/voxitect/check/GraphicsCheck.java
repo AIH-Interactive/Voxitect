@@ -90,6 +90,7 @@ public final class GraphicsCheck {
     private Step step = Step.CREATE;
     private long deadline;
     private int waitTicks;
+    private boolean requestedFocus;
     private IntegratedWorldAccess world;
     private RemoteProbe lan;
     private CompletableFuture<?> operation = CompletableFuture.completedFuture(null);
@@ -113,7 +114,7 @@ public final class GraphicsCheck {
                 // Let Minecraft pump window events while it flushes the isolated test world's region files.
                 if (client.hasSingleplayerServer()) {
                     if (client.level != null) client.level.disconnect();
-                    client.disconnect();
+                    client.clearLevel();
                 }
                 throw failure;
             }
@@ -128,7 +129,21 @@ public final class GraphicsCheck {
         if (System.nanoTime() > deadline) {
             throw new AssertionError("Timed out at " + step + ", screen=" + client.screen);
         }
-        if (!client.isGameLoadFinished() || client.getOverlay() != null || !operation.isDone()) {
+        if (client.getOverlay() != null || !operation.isDone()) {
+            return;
+        }
+        // Forge can finish its early loading window without transferring OS focus to the game.
+        // A second SDK window also takes focus when the LAN guest joins. Wait for its ready signal
+        // before returning input to the host for the real mouse drag.
+        boolean needsInput = SCENARIO.equals("lanhost")
+                ? step == Step.LAN_EDIT && client.screen instanceof RemoteScreen && LanProbe.ready(client)
+                : client.screen instanceof VoxitectScreen;
+        if (needsInput && !client.isWindowActive()) {
+            if (!requestedFocus) {
+                requestedFocus = true;
+                System.out.println("GPU_INPUT requesting game window focus at " + step);
+                GLFW.glfwFocusWindow(client.getWindow().getWindow());
+            }
             return;
         }
         if (waitTicks > 0) {
@@ -149,7 +164,7 @@ public final class GraphicsCheck {
                 step = Step.SELECT;
                 client.createWorldOpenFlows().createFreshLevel(id, settings, new WorldOptions(4815L, false, false),
                         registries -> registries.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-                                .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), client.screen);
+                                .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
             }
             case SELECT -> {
                 if (client.player == null || client.screen != null || !client.player.onGround()) {
@@ -186,7 +201,7 @@ public final class GraphicsCheck {
                             Selections.apply(context, new Box(a, b));
                             try (var edit = context.open()) {
                                 for (var p : context.session().getSelection(context.world())) {
-                                    var tile = (p.x() + p.z()) % 2 == 0
+                                    var tile = (p.getX() + p.getZ()) % 2 == 0
                                             ? com.sk89q.worldedit.world.block.BlockTypes.OAK_PLANKS
                                             : com.sk89q.worldedit.world.block.BlockTypes.SPRUCE_PLANKS;
                                     edit.setBlock(p, tile.getDefaultState());
@@ -310,7 +325,9 @@ public final class GraphicsCheck {
                 waitTicks = 24;
             }
             case LAN_EDIT -> {
-                require(client.screen instanceof RemoteScreen, "Host did not authenticate with the published server");
+                var overlay = (top.aihmc.voxitect.check.mixin.OverlayMessage) (Object) client.gui;
+                require(client.screen instanceof RemoteScreen, "Host did not authenticate with the published server: "
+                        + overlay.voxitectCheck$message() + " screen=" + client.screen);
                 if (!LanProbe.ready(client)) return;
                 if (lan.tick(client, (RemoteScreen) client.screen)) {
                     LanProbe.finished();
@@ -388,11 +405,11 @@ public final class GraphicsCheck {
             }
             case BIOME -> {
                 var p = BrushCheck.biome;
-                require(client.level.getNoiseBiome(p.x() >> 2, p.y() >> 2, p.z() >> 2).is(net.minecraft.resources.ResourceLocation.parse(BrushCheck.targetBiome)),
-                        "Client biome did not update " + client.level.getNoiseBiome(p.x() >> 2, p.y() >> 2, p.z() >> 2));
+                require(client.level.getNoiseBiome(p.getX() >> 2, p.getY() >> 2, p.getZ() >> 2).is(new net.minecraft.resources.ResourceLocation(BrushCheck.targetBiome)),
+                        "Client biome did not update " + client.level.getNoiseBiome(p.getX() >> 2, p.getY() >> 2, p.getZ() >> 2));
                 operation = world.submit(ctx -> {
                     require(ctx.edits().history(ctx, false).changes() == 1, "Biome undo size");
-                    require(!ctx.world().getBiome(p).id().equals(BrushCheck.targetBiome), "Biome undo");
+                    require(!ctx.world().getBiome(p).getId().equals(BrushCheck.targetBiome), "Biome undo");
                     return null;
                 });
                 key(client, InputConstants.KEY_B, 'b');
@@ -402,7 +419,7 @@ public final class GraphicsCheck {
             }
             case BRUSH -> {
                 var p = BrushCheck.biome;
-                require(!client.level.getNoiseBiome(p.x() >> 2, p.y() >> 2, p.z() >> 2).is(net.minecraft.resources.ResourceLocation.parse(BrushCheck.targetBiome)),
+                require(!client.level.getNoiseBiome(p.getX() >> 2, p.getY() >> 2, p.getZ() >> 2).is(new net.minecraft.resources.ResourceLocation(BrushCheck.targetBiome)),
                         "Client biome undo was not refreshed");
                 System.out.println("BIOME_CLIENT_CHECK PASS write and undo");
                 operation = screenshot(client, "brush-ring");
@@ -1166,6 +1183,7 @@ public final class GraphicsCheck {
                 waitTicks = 3;
             }
             case PRESS -> {
+                GizmoProbe.inspect(client, gestureIndex);
                 operation = screenshot(client, gesture.name());
                 GameInput.mouse(client).button(client.getWindow().getWindow(), InputConstants.MOUSE_BUTTON_LEFT, 1, 0);
                 step = Step.SLIDE;
@@ -1478,7 +1496,7 @@ public final class GraphicsCheck {
             }
             case COMMITTED -> {
                 operation = world.submit(ctx -> {
-                    var actual = ctx.world().getBlock(BlockVector3.at(2, 8, 1)).getBlockType().id();
+                    var actual = ctx.world().getBlock(BlockVector3.at(2, 8, 1)).getBlockType().getId();
                     SelectionCheck.require(PaletteFixture.ID.equals(actual), "Wrong selected block " + actual);
                     SelectionCheck.require(ctx.edits().history(ctx, false).changes() == 1, "Expected one-step undo");
                     System.out.println("PALETTE_UI PASS search, click, confirm and shared undo");
@@ -1580,7 +1598,7 @@ public final class GraphicsCheck {
             case FINISH -> {
                 System.out.println("GPU_CHECK PASS " + GameInput.backend());
                 client.level.disconnect();
-                client.disconnect();
+                client.clearLevel();
                 client.stop();
             }
         }

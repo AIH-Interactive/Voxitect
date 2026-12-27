@@ -58,7 +58,7 @@ public final class BrushCheck {
         }
         Selections.apply(ctx, new Box(p.add(-5, -2, -5), p.add(5, 8, 5)));
         var paint = preview(ctx, Mode.PAINT, 2, 0, 50, p);
-        check(paint.changes() == 13 && paint.samples().stream().allMatch(s -> s.point().y() == p.y()),
+        check(paint.changes() == 13 && paint.samples().stream().allMatch(s -> s.point().getY() == p.getY()),
                 "surface " + paint);
         verify(ctx, paint);
         var noise = preview(ctx, Mode.NOISE, 4, 0, 50, p);
@@ -144,15 +144,15 @@ public final class BrushCheck {
         var clipped = preview(ctx, Mode.BIOME, 0, 0, 50, biome);
         check(clipped.matched() == 0 && clipped.changes() == 0, "partial cell accepted " + clipped);
         var selection = Selections.apply(ctx, new Box(biome, other.add(3, 3, 3)));
-        targetBiome = before.id();
+        targetBiome = before.getId();
         var unchanged = preview(ctx, Mode.BIOME, 0, 0, 50, biome);
         check(unchanged.matched() == 1 && unchanged.changes() == 0, "no-op " + unchanged);
-        targetBiome = before.id().equals("minecraft:desert") ? "minecraft:plains" : "minecraft:desert";
+        targetBiome = before.getId().equals("minecraft:desert") ? "minecraft:plains" : "minecraft:desert";
         var changed = preview(ctx, Mode.BIOME, 0, 0, 50, biome);
         check(changed.changes() == 1 && changed.biomeCells().equals(List.of(biome)), changed);
         commit(ctx, changed);
-        check(world.getBiome(biome).id().equals(targetBiome) && world.getBiome(other).equals(before)
-                && world.getBiome(biome.add(3, 3, 3)).id().equals(targetBiome), "adjacent biome affected");
+        check(world.getBiome(biome).getId().equals(targetBiome) && world.getBiome(other).equals(before)
+                && world.getBiome(biome.add(3, 3, 3)).getId().equals(targetBiome), "adjacent biome affected");
         var jungle = com.sk89q.worldedit.world.biome.BiomeTypes.get("minecraft:jungle");
         world.setBiome(BiomeCell.writePoint(other), jungle);
         var place = new Placement(biome.add(8, 0, 0), 0, false, false);
@@ -161,7 +161,7 @@ public final class BrushCheck {
         var result = ClipboardOps.preview(ctx, selection, copy);
         check(result.changes() == 2, "collapsed biomes " + result);
         commit(ctx, result);
-        check(world.getBiome(place.target()).id().equals(targetBiome)
+        check(world.getBiome(place.target()).getId().equals(targetBiome)
                 && world.getBiome(place.target().add(4, 0, 0)).equals(jungle), "lost biome pair");
         undo(ctx, result);
         check(world.getBiome(place.target()).equals(before) && world.getBiome(place.target().add(4, 0, 0)).equals(before),

@@ -11,6 +11,7 @@ import imgui.flag.ImGuiStyleVar;
 import imgui.flag.ImGuiTableFlags;
 import imgui.flag.ImGuiWindowFlags;
 import imgui.type.ImString;
+import net.minecraft.util.Mth;
 import java.util.List;
 import java.util.Locale;
 import top.aihmc.voxitect.world.BlueprintLibrary;
@@ -350,27 +351,27 @@ final class LibraryPanel {
             if (active && !activated && !ImGui.isMouseClicked(ImGuiMouseButton.Left)) {
                 float yaw = (library.yaw + io.getMouseDeltaX() * 0.65f) % 360f;
                 library.yaw = yaw < 0f ? yaw + 360f : yaw;
-                library.pitch = Math.clamp(library.pitch + io.getMouseDeltaY() * 0.65f, -85f, 85f);
+                library.pitch = Mth.clamp(library.pitch + io.getMouseDeltaY() * 0.65f, -85f, 85f);
             }
             if (hovered) {
                 float wheel = io.getMouseWheel();
                 if (wheel != 0f) {
                     float factor = wheel > 0f ? 1.12f : (1f / 1.12f);
-                    library.zoom = Math.clamp(library.zoom * factor, 0.35f, 4.0f);
+                    library.zoom = Mth.clamp(library.zoom * factor, 0.35f, 4.0f);
                 }
             }
 
             float zoomBtnW = compact ? 28f : 32f;
             float resetW = Math.max(56f, pvW - zoomBtnW * 2f - 8f);
             if (PanelWidgets.toggleButton("-##lib_zoom_out", zoomBtnW, false, true)) {
-                library.zoom = Math.clamp(library.zoom / 1.15f, 0.35f, 4.0f);
+                library.zoom = Mth.clamp(library.zoom / 1.15f, 0.35f, 4.0f);
             }
             if (ImGui.isItemHovered()) {
                 ImGui.setTooltip("缩小预览");
             }
             ImGui.sameLine(0f, 4f);
             if (PanelWidgets.toggleButton("+##lib_zoom_in", zoomBtnW, false, true)) {
-                library.zoom = Math.clamp(library.zoom * 1.15f, 0.35f, 4.0f);
+                library.zoom = Mth.clamp(library.zoom * 1.15f, 0.35f, 4.0f);
             }
             if (ImGui.isItemHovered()) {
                 ImGui.setTooltip("放大预览");
@@ -410,7 +411,7 @@ final class LibraryPanel {
     }
 
     private void drawSaveConvertSection(EditorState editor, boolean compact) {
-        PanelWidgets.sectionHeader("保存与转换 (Sponge v3)");
+        PanelWidgets.sectionHeader("保存与转换 (Sponge v2)");
         LibraryState library = editor.library;
         boolean busy = editor.busy();
 
@@ -471,7 +472,7 @@ final class LibraryPanel {
             } else {
                 PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_SECONDARY, "源文件: " + library.selected.path());
             }
-            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "统一导出为 Sponge v3 (.schem)，保留旧文件。");
+            PanelWidgets.textWrappedColored(PanelWidgets.COL_TEXT_MUTED, "统一导出为 Sponge v2 (.schem)，保留旧文件。");
         }
 
         if (PanelWidgets.textInput("相对文件名", "##lib_export_name", "如 house 或 sub/house", exportName, !busy)) {
@@ -511,7 +512,7 @@ final class LibraryPanel {
                 pendingOverwrite = null;
             }
         } else {
-            String actionLabel = convertMode ? "转换为 Sponge v3##lib_do_export" : "保存为 Sponge v3##lib_do_export";
+            String actionLabel = convertMode ? "转换为 Sponge v2##lib_do_export" : "保存为 Sponge v2##lib_do_export";
             if (PanelWidgets.accentButton(actionLabel, availW, canSubmit)) {
                 if (existing != null) {
                     pendingOverwrite = existing;

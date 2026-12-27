@@ -318,8 +318,8 @@ final class EditorState {
         if (box != null) {
             var size = box.size();
             var center = box.min().toVector3().add(size.toVector3().multiply(0.5));
-            camera.overhead(new Vec3(center.x(), box.max().y() + 1, center.z()),
-                    Math.max(12, Math.max(size.x(), size.z()) * 1.3));
+            camera.overhead(new Vec3(center.getX(), box.max().getY() + 1, center.getZ()),
+                    Math.max(12, Math.max(size.getX(), size.getZ()) * 1.3));
         } else if (focus != null) {
             camera.overhead(focus, 20);
         }

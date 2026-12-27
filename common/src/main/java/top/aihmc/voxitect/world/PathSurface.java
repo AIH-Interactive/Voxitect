@@ -55,10 +55,10 @@ final class PathSurface {
                     nodes.get(i - 1).position().toVector3(), nodes.get(i).position().toVector3());
         }
         if (closed) {
-            mesh.triangle(nodes.getFirst().position().toVector3(), nodes.getLast().position().toVector3(),
+            mesh.triangle(nodes.get(0).position().toVector3(), nodes.get(nodes.size() - 1).position().toVector3(),
                     nodes.get(1).position().toVector3());
             if (!fan && nodes.size() >= 4) {
-                mesh.triangle(nodes.getFirst().position().toVector3(), nodes.getLast().position().toVector3(),
+                mesh.triangle(nodes.get(0).position().toVector3(), nodes.get(nodes.size() - 1).position().toVector3(),
                         nodes.get(nodes.size() - 2).position().toVector3());
             }
         }
@@ -97,9 +97,9 @@ final class PathSurface {
 
     static Set<BlockVector3> lathe(List<PathCurve.Node> nodes, int degrees) {
         var mesh = new PathSurface();
-        var pivot = nodes.getFirst().position().toVector3();
+        var pivot = nodes.get(0).position().toVector3();
         var contour = nodes.stream().skip(1).map(n -> n.position().toVector3().subtract(pivot)).toList();
-        double radius = contour.stream().mapToDouble(p -> Math.hypot(p.x(), p.z())).max().orElseThrow();
+        double radius = contour.stream().mapToDouble(p -> Math.hypot(p.getX(), p.getZ())).max().orElseThrow();
         if (radius > 256 || radius == 0 || degrees == 0) {
             throw new IllegalArgumentException("回转半径应在 0 到 256 格之间，角度不能为零");
         }
@@ -118,8 +118,8 @@ final class PathSurface {
     }
 
     private static Vector3 turn(Vector3 p, double angle) {
-        return Vector3.at(p.x() * Math.cos(angle) - p.z() * Math.sin(angle), p.y(),
-                p.x() * Math.sin(angle) + p.z() * Math.cos(angle));
+        return Vector3.at(p.getX() * Math.cos(angle) - p.getZ() * Math.sin(angle), p.getY(),
+                p.getX() * Math.sin(angle) + p.getZ() * Math.cos(angle));
     }
 
     static Set<BlockVector3> superquadric(PathCurve.Node center, PathCurve.Node end, int exponent, boolean hollow) {

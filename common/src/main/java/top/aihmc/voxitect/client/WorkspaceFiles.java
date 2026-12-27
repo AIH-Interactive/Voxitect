@@ -3,7 +3,9 @@ package top.aihmc.voxitect.client;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonDeserializer;
 import com.google.gson.JsonParseException;
+import com.sk89q.worldedit.math.BlockVector3;
 
 import java.io.IOException;
 import java.nio.charset.StandardCharsets;
@@ -14,7 +16,18 @@ import java.nio.file.StandardCopyOption;
 
 /** Local editor data, never part of the WorldEdit clipboard, history or game save. */
 final class WorkspaceFiles {
-    static final Gson JSON = new GsonBuilder().disableJdkUnsafe().create();
+    // WE 7.2 uses an immutable class without a Gson constructor. Keep the same x/y/z JSON.
+    private record Coordinates(Integer x, Integer y, Integer z) {}
+
+    private static final JsonDeserializer<BlockVector3> VECTOR = (element, type, context) -> {
+        Coordinates point = context.deserialize(element, Coordinates.class);
+        if (point.x == null || point.y == null || point.z == null) {
+            throw new JsonParseException("方块坐标缺少分量");
+        }
+        return BlockVector3.at(point.x, point.y, point.z);
+    };
+    static final Gson JSON = new GsonBuilder().disableJdkUnsafe()
+            .registerTypeAdapter(BlockVector3.class, VECTOR).create();
     private static final int MAX_BYTES = 8 * 1024 * 1024;
     private final Path directory;
 

@@ -90,9 +90,9 @@ final class SelectionPanel {
     }
 
     private static void setVec(BlockVector3 v, ImInt x, ImInt y, ImInt z) {
-        x.set(v.x());
-        y.set(v.y());
-        z.set(v.z());
+        x.set(v.getX());
+        y.set(v.getY());
+        z.set(v.getZ());
     }
 
     private void drawSummarySection(

@@ -39,8 +39,8 @@ final class BiomeBrush {
             if (field.roll(p) >= e.getValue().weight() * stroke.strength() / 100) {
                 continue;
             }
-            int low = vertical ? bottom & ~3 : p.y();
-            int high = vertical ? top : p.y();
+            int low = vertical ? bottom & ~3 : p.getY();
+            int high = vertical ? top : p.getY();
             for (int y = low; y <= high; y += 4) {
                 if (y >= bottom && y <= top) {
                     var origin = BiomeCell.origin(p.withY(y));
@@ -63,7 +63,7 @@ final class BiomeBrush {
                 }
             }
         }
-        String note = target.id() + " · 仅修改选区和遮罩完整覆盖的 4×4×4 群系单元，最多高亮 2048 个";
+        String note = target.getId() + " · 仅修改选区和遮罩完整覆盖的 4×4×4 群系单元，最多高亮 2048 个";
         var preview = ctx.edits().offer(ctx, "群系绘制", matched, Map.of(), previous.size(), note, (current, writer) -> {
             Selections.permission(current, "biome.set");
             Edits.check(target.equals(resolve(request.palette().biome())));

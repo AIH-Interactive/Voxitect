@@ -4,6 +4,7 @@ package top.aihmc.voxitect.client;
 import imgui.ImDrawList;
 import imgui.ImGui;
 import imgui.flag.ImDrawFlags;
+import net.minecraft.util.Mth;
 import java.util.ArrayList;
 import java.util.List;
 
@@ -59,8 +60,8 @@ final class SceneOverlay {
             float boxW = Math.max(tw, imgW) + PAD_X * 2f;
             float boxH = th + PAD_Y * 2f + (pic != null ? imgH + 4f : 0f);
 
-            float bx = Math.clamp(label.x() - boxW * 0.5f, 4f, Math.max(4f, vpW - boxW - 4f));
-            float by = Math.clamp(label.y() - boxH - 8f, 4f, Math.max(4f, vpH - boxH - 4f));
+            float bx = Mth.clamp(label.x() - boxW * 0.5f, 4f, Math.max(4f, vpW - boxW - 4f));
+            float by = Mth.clamp(label.y() - boxH - 8f, 4f, Math.max(4f, vpH - boxH - 4f));
 
             // Simple neighbor avoidance: nudge vertically if overlapping an already-placed label.
             for (int attempt = 0; attempt < 6; attempt++) {

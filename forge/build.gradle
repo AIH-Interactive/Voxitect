@@ -1,0 +1,167 @@
+import groovy.json.JsonSlurper
+import net.neoforged.moddevgradle.legacyforge.tasks.RemapJar
+import java.util.zip.ZipFile
+
+plugins {
+    id 'net.neoforged.moddev.legacyforge' version '2.0.151'
+}
+
+base.archivesName = "voxitect-${minecraft_version}-forge"
+
+legacyForge {
+    version = "${minecraft_version}-${forge_version}"
+    runs {
+        client { client() }
+        server { server() }
+    }
+    mods {
+        voxitect { sourceSet sourceSets.main }
+    }
+}
+
+sourceSets {
+    main {
+        java.srcDir rootProject.file('common/src/main/java')
+        resources.srcDir rootProject.file('common/src/main/resources')
+    }
+    test {
+        java.srcDir rootProject.file('common/src/test/java')
+        resources.srcDir rootProject.file('common/src/test/resources')
+        compileClasspath += sourceSets.main.compileClasspath
+        runtimeClasspath += sourceSets.main.runtimeClasspath
+    }
+    serverTest {
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+    clientTest {
+        java.srcDir rootProject.file('common/src/clientTest/java')
+        resources.srcDir rootProject.file('common/src/clientTest/resources')
+        compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
+    }
+}
+
+mixin {
+    add sourceSets.main, 'voxitect.refmap.json'
+    if (providers.gradleProperty('checkGame').isPresent()) {
+        add sourceSets.clientTest, 'voxitect-check.refmap.json'
+    }
+    config 'voxitect.mixins.json'
+}
+
+configurations {
+    binding {
+        canBeConsumed = false
+        transitive = false
+    }
+}
+
+dependencies {
+    implementation project(':service')
+    modCompileOnly "maven.modrinth:worldedit:${worldedit_version}"
+    testImplementation "maven.modrinth:worldedit:${worldedit_version}"
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    clientTestAnnotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+    binding "io.github.spair:imgui-java-binding:${imgui_version}"
+    implementation files(configurations.binding)
+}
+
+apply from: rootProject.file('native/package.gradle')
+
+processResources {
+    inputs.property 'version', project.version
+    inputs.property 'minecraft_version', minecraft_version
+    filesMatching('META-INF/mods.toml') {
+        expand(version: project.version, minecraft_version: minecraft_version)
+    }
+}
+
+jar {
+    manifest.attributes('MixinConfigs': 'voxitect.mixins.json')
+    from project(':protocol').sourceSets.main.output
+    from project(':service').sourceSets.main.output
+    from rootProject.file('LICENSE')
+    from({ zipTree(configurations.binding.singleFile) }) { include 'imgui/**' }
+}
+
+def verifyPackage = tasks.register('verifyPackage') {
+    group = 'verification'
+    def archive = tasks.named('reobfJar').flatMap { it.archiveFile }
+    inputs.file(archive)
+    doLast {
+        new ZipFile(archive.get().asFile).withCloseable { zip ->
+            def names = zip.entries()*.name
+            def metadata = zip.getInputStream(zip.getEntry('META-INF/mods.toml')).getText('UTF-8')
+            def engine = metadata.split(/\[\[dependencies\.voxitect\]\]/).find { it.contains('modId="worldedit"') }
+            assert engine != null
+            assert engine.readLines().containsAll(['mandatory=true', 'versionRange="*"', 'side="SERVER"'])
+            assert names.contains('top/aihmc/voxitect/forge/VoxitectMod.class')
+            assert names.contains('top/aihmc/voxitect/forge/VoxitectClient.class')
+            assert names.contains('top/aihmc/voxitect/service/Endpoint.class')
+            assert names.contains('top/aihmc/voxitect/protocol/Message.class')
+            assert names.contains('imgui/ImGui.class')
+            assert names.contains('assets/voxitect/textures/gui/icons/undo_48.png')
+            assert new JsonSlurper().parse(zip.getInputStream(zip.getEntry('pack.mcmeta'))).pack.pack_format == 15
+            assert names.contains('META-INF/voxitect/font/NotoSansSC-Regular.otf')
+            assert names.any { it.startsWith('META-INF/voxitect/natives/') && !it.endsWith('/') }
+            assert !names.any { it.startsWith('net/fabricmc/') || it.startsWith('org/lwjgl/')
+                    || it.startsWith('com/sk89q/') || it.contains('/voxitect/check/') || it.startsWith('assets/vxcheck/') || it.startsWith('fixtures/') }
+            assert !names.contains('fabric.mod.json') && !names.contains('voxitect-check.mixins.json')
+            def mixins = new JsonSlurper().parse(zip.getInputStream(zip.getEntry('voxitect.mixins.json')))
+            assert mixins.client && !mixins.mixins && !mixins.server
+            def refmap = new JsonSlurper().parse(zip.getInputStream(zip.getEntry(mixins.refmap)))
+            assert refmap.mappings
+            logger.lifecycle("Verified Forge server dependency, client-only mixins, SRG mappings, binding and natives")
+        }
+    }
+}
+
+check.dependsOn verifyPackage
+
+// Keep the same production classes in the SDK and player archives. Only test fixtures receive probes.
+def checks = tasks.register('clientTestJar', Jar) {
+    archiveClassifier = 'client-test'
+    manifest.attributes('MixinConfigs': 'voxitect.mixins.json,voxitect-check.mixins.json')
+    dependsOn tasks.jar
+    from({ zipTree(tasks.jar.archiveFile.get().asFile) }) { exclude 'META-INF/MANIFEST.MF' }
+    from(sourceSets.clientTest.output) { exclude '**/*OrdinaryCheck.class' }
+    from(rootProject.file('examples/roads')) {
+        include 'concrete-road-*.schem'
+        into 'fixtures/sponge-v3'
+    }
+}
+
+def ordinary = tasks.register('ordinaryClientJar', Jar) {
+    archiveClassifier = 'ordinary-client-test'
+    from(sourceSets.clientTest.output) {
+        include 'top/aihmc/voxitect/check/*OrdinaryCheck.class', 'top/aihmc/voxitect/check/LoopbackJoin.class'
+    }
+    from 'src/main/resources/pack.mcmeta'
+    from 'src/ordinary/resources'
+}
+
+def permissions = tasks.register('permissionFixtureJar', Jar) {
+    archiveClassifier = 'permission-fixture'
+    from sourceSets.serverTest.output
+}
+
+// Tester archives are not published variants. Map them with the same SRG files as the mod.
+def mapFixture = { archive, sources ->
+    archive.configure { destinationDirectory = layout.buildDirectory.dir('devlibs') }
+    tasks.register("reobf${archive.name.capitalize()}", RemapJar) {
+        input = archive.flatMap { it.archiveFile }
+        archiveClassifier = archive.flatMap { it.archiveClassifier }
+        destinationDirectory = layout.buildDirectory.dir('clientTest')
+        libraries.from sources.compileClasspath
+        obfuscation.configureNamedToSrgOperation(remapOperation)
+        remapOperation.mappings.setFrom(tasks.reobfJar.remapOperation.mappings)
+    }
+}
+
+mapFixture(checks, sourceSets.clientTest)
+mapFixture(ordinary, sourceSets.clientTest)
+mapFixture(permissions, sourceSets.serverTest)
+
+// ModDevGradle shares extra Mixin mappings between remappers when building SDK fixtures.
+tasks.withType(RemapJar).configureEach {
+    mustRunAfter tasks.compileClientTestJava
+}

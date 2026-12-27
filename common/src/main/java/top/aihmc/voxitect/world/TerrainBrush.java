@@ -13,7 +13,18 @@ import java.util.Map;
 
 /** Terrain tools operate on column tops. They never rewrite the space underneath a supported surface. */
 final class TerrainBrush {
-    private static final HeightMapFilter SMOOTH = new HeightMapFilter(new GaussianKernel(1, 1));
+    private static final HeightMapFilter SMOOTH = smoothingFilter();
+
+    private static HeightMapFilter smoothingFilter() {
+        // WE 7.2's finite kernel sums to ~0.779. Normalize it so level ground stays at its world Y.
+        float[] weights = new GaussianKernel(1, 1).getKernelData(new float[9]);
+        double total = 0;
+        for (float weight : weights) total += weight;
+        for (int i = 0; i < weights.length; i++) {
+            weights[i] /= total;
+        }
+        return new HeightMapFilter(3, 3, weights);
+    }
 
     private TerrainBrush() {}
 
@@ -30,10 +41,10 @@ final class TerrainBrush {
         int range = Math.max(2, stroke.radius());
         for (var e : coverage.entrySet()) {
             var center = e.getValue().center();
-            for (int y = center.y() + range; y >= center.y() - range; y--) {
+            for (int y = center.getY() + range; y >= center.getY() - range; y--) {
                 var p = e.getKey().withY(y);
                 if (plan.inHeight(p) && terrain(plan.read(p))) {
-                    if ((region == null || region.contains(p)) && plan.read(p).getNbtReference() == null) {
+                    if ((region == null || region.contains(p)) && plan.read(p).getNbtData() == null) {
                         surfaces.put(e.getKey(), p);
                     }
                     break;
@@ -45,19 +56,19 @@ final class TerrainBrush {
             var p = e.getValue();
             var touch = coverage.get(e.getKey());
             int target = switch (request.mode()) {
-                case RAISE -> p.y() + shape.height();
-                case LEVEL -> a.y() + shape.height();
+                case RAISE -> p.getY() + shape.height();
+                case LEVEL -> a.getY() + shape.height();
                 case SLOPE -> {
                     double t = shape.cone() ? Math.max(0, 1 - touch.distance() / Math.max(1, stroke.radius()))
                             : BrushField.along(e.getKey(), a.withY(0), b.withY(0));
-                    int end = shape.cone() ? a.y() : b.y();
-                    yield a.y() + (int) Math.round(t * (end + shape.height() - a.y()));
+                    int end = shape.cone() ? a.getY() : b.getY();
+                    yield a.getY() + (int) Math.round(t * (end + shape.height() - a.getY()));
                 }
                 case HEIGHT_SMOOTH -> smoothed(e.getKey(), surfaces);
                 default -> throw new IllegalArgumentException("请使用地表笔刷");
             };
             double influence = touch.weight() * stroke.strength() / 100;
-            int change = (int) Math.round((target - p.y()) * influence);
+            int change = (int) Math.round((target - p.getY()) * influence);
             if (change != 0 && !column(plan, region, p, change, shape.protect())) {
                 protectedColumns++;
             }
@@ -71,12 +82,12 @@ final class TerrainBrush {
         return !material.isAir() && !material.isLiquid() && !material.isReplacedDuringPlacement();
     }
 
-    private static int smoothed(BlockVector3 key, Map<BlockVector3, BlockVector3> tops) {
+    static int smoothed(BlockVector3 key, Map<BlockVector3, BlockVector3> tops) {
         int[] heights = new int[9];
         var current = tops.get(key);
         for (int z = -1; z <= 1; z++) {
             for (int x = -1; x <= 1; x++) {
-                heights[(z + 1) * 3 + x + 1] = tops.getOrDefault(key.add(x, 0, z), current).y();
+                heights[(z + 1) * 3 + x + 1] = tops.getOrDefault(key.add(x, 0, z), current).getY();
             }
         }
         return SMOOTH.filter(heights, 3, 3)[4];
@@ -93,27 +104,27 @@ final class TerrainBrush {
             return false;
         }
         var target = p.add(0, change, 0);
-        for (int y = Math.min(p.y(), target.y()); y <= Math.max(p.y(), target.y()); y++) {
+        for (int y = Math.min(p.getY(), target.getY()); y <= Math.max(p.getY(), target.getY()); y++) {
             var q = p.withY(y);
             if (!plan.inHeight(q) || region != null && !region.contains(q)) {
                 return false;
             }
             var block = plan.read(q);
-            if (block.getNbtReference() != null || change < 0 && !terrain(block)
-                    || change > 0 && y > p.y() && !block.getBlockType().getMaterial().isAir()) {
+            if (block.getNbtData() != null || change < 0 && !terrain(block)
+                    || change > 0 && y > p.getY() && !block.getBlockType().getMaterial().isAir()) {
                 return false;
             }
         }
         if (change > 0) {
-            var fill = terrain(below) && below.getNbtReference() == null ? below : cap;
-            for (int y = p.y(); y < target.y(); y++) {
+            var fill = terrain(below) && below.getNbtData() == null ? below : cap;
+            for (int y = p.getY(); y < target.getY(); y++) {
                 plan.put(p.withY(y), fill);
             }
         } else {
             if (protect && (!plan.inHeight(target.add(0, -1, 0)) || !terrain(plan.read(target.add(0, -1, 0))))) {
                 return false;
             }
-            for (int y = p.y(); y > target.y(); y--) {
+            for (int y = p.getY(); y > target.getY(); y--) {
                 plan.put(p.withY(y), BlockTypes.AIR.getDefaultState().toBaseBlock());
             }
         }

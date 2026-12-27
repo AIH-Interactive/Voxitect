@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import net.minecraft.util.Mth;
 import imgui.ImGui;
 import imgui.flag.ImGuiStyleVar;
 import imgui.type.ImInt;
@@ -214,7 +215,7 @@ final class AdvancedPanel {
 
     private boolean intSlider(String label, String id, int value, int min, int max, boolean enabled) {
         PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, label);
-        sliderBuf[0] = Math.clamp(value, min, max);
+        sliderBuf[0] = Mth.clamp(value, min, max);
         if (!enabled) {
             ImGui.beginDisabled(true);
         }

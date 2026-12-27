@@ -20,7 +20,7 @@ final class PaletteCheck {
                 "Translated name lookup: " + item.name());
         require(catalog.lookup("oak_stairs[facing=east]").hasIcon(), "Missing state icon");
         require(!catalog.lookup("air").hasIcon(), "Air should not have an item");
-        require(catalog.search("").getFirst().id().equals("minecraft:stone"), "Inventory order changed");
+        require(catalog.search("").get(0).id().equals("minecraft:stone"), "Inventory order changed");
         System.out.println("PALETTE_REGISTRY PASS " + item.id() + " " + item.name() + ", total " + catalog.search("").size());
     }
 
@@ -31,7 +31,7 @@ final class PaletteCheck {
         var fill = new Materials.Request(Materials.Mode.FILL, "", PaletteFixture.ID, "", false);
         var preview = Materials.preview(ctx, selection, fill);
         var result = ctx.edits().confirm(ctx, preview.id());
-        require(!result.partial() && ctx.world().getBlock(p).getBlockType().id().equals(PaletteFixture.ID),
+        require(!result.partial() && ctx.world().getBlock(p).getBlockType().getId().equals(PaletteFixture.ID),
                 "Mod block write failed");
         ctx.edits().history(ctx, false);
         require(ctx.world().getFullBlock(p).equals(old), "Mod block undo failed");

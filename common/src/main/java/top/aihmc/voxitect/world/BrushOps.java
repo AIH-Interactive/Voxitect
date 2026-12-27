@@ -66,11 +66,11 @@ public final class BrushOps {
         }
 
         BlockVector3 first() {
-            return points.getFirst();
+            return points.get(0);
         }
 
         BlockVector3 last() {
-            return points.getLast();
+            return points.get(points.size() - 1);
         }
     }
 
@@ -82,7 +82,7 @@ public final class BrushOps {
         public Shape {
             if (Math.abs((long) height) > 64 || threshold < 0 || threshold > 100
                     || limit < 1 || limit > Cells.MAX_CONNECTED || !Cells.SIDES.contains(direction)
-                    || !binary(axes.x()) || !binary(axes.y()) || !binary(axes.z())) {
+                    || !binary(axes.getX()) || !binary(axes.getY()) || !binary(axes.getZ())) {
                 throw new IllegalArgumentException("检查高度差 ±64、阈值 0–100、坐标轴及连通上限");
             }
         }
@@ -259,7 +259,7 @@ public final class BrushOps {
                             touching++;
                         }
                         double score = field.roll(q) - (request.mode == Mode.BLEND ? 0 : distance);
-                        if (block.getNbtReference() == null && (material == null || score > best)) {
+                        if (block.getNbtData() == null && (material == null || score > best)) {
                             material = block;
                             best = score;
                         }
@@ -283,7 +283,7 @@ public final class BrushOps {
             }
             var old = plan.read(p);
             boolean filled = solid(old);
-            if (old.getNbtReference() != null || old.getBlockType().getMaterial().isLiquid()) {
+            if (old.getNbtData() != null || old.getBlockType().getMaterial().isLiquid()) {
                 continue;
             }
             if (request.mode == Mode.ROCK) {
@@ -298,7 +298,7 @@ public final class BrushOps {
                     int depth = Math.max(1, Math.abs(shape.height));
                     for (int i = 0; i < depth; i++) {
                         var q = p.add(shape.direction.multiply(shape.subtract ? -i : i + 1));
-                        if (!inside(q) || plan.read(q).getNbtReference() != null || shape.subtract != occupied(q)) {
+                        if (!inside(q) || plan.read(q).getNbtData() != null || shape.subtract != occupied(q)) {
                             break;
                         }
                         plan.put(q, shape.subtract ? air : old);
@@ -313,7 +313,7 @@ public final class BrushOps {
                 var q = p.add(offset);
                 if (inside(q) && !thinRoof(p, filled)) {
                     var sample = plan.read(q);
-                    if (sample.getNbtReference() == null && !sample.getBlockType().getMaterial().isLiquid()) {
+                    if (sample.getNbtData() == null && !sample.getBlockType().getMaterial().isLiquid()) {
                         plan.put(p, sample);
                     }
                 }

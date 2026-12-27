@@ -16,10 +16,10 @@ class GizmoTest {
     void resizeStopsAtOneCellAndRetainsCornerOrder() {
         assertEquals(new Box(BlockVector3.at(-1, 1, 5), BlockVector3.at(-7, 0, 3)),
                 Gizmo.resize(REVERSED, Gizmo.Part.LOW_X, -2));
-        assertEquals(1, Gizmo.resize(REVERSED, Gizmo.Part.LOW_Y, 200).size().y());
-        assertEquals(1, Gizmo.resize(REVERSED, Gizmo.Part.HIGH_Z, -200).size().z());
+        assertEquals(1, Gizmo.resize(REVERSED, Gizmo.Part.LOW_Y, 200).size().getY());
+        assertEquals(1, Gizmo.resize(REVERSED, Gizmo.Part.HIGH_Z, -200).size().getZ());
         var point = new Box(BlockVector3.ZERO, BlockVector3.ZERO);
-        assertEquals(3, Gizmo.resize(point, Gizmo.Part.HIGH_X, 2).size().x());
+        assertEquals(3, Gizmo.resize(point, Gizmo.Part.HIGH_X, 2).size().getX());
     }
 
     @Test

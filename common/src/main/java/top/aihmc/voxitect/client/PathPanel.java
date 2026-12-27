@@ -81,9 +81,9 @@ final class PathPanel {
         PathCurve.Node current = path.current();
         if (current != null && (!nodeEditing || editor.gizmo.dragging())) {
             BlockVector3 p = current.position();
-            nodeX.set(p.x());
-            nodeY.set(p.y());
-            nodeZ.set(p.z());
+            nodeX.set(p.getX());
+            nodeY.set(p.getY());
+            nodeZ.set(p.getZ());
             nodeRadius.set((int) Math.round(current.radius()));
             nodeRoll.set((int) Math.round(current.roll()));
             syncString(nodeMaterialInput, current.material());

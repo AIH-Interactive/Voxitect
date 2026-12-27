@@ -81,7 +81,7 @@ class RemoteEditorTest {
         assertTrue(library.canBrowse("private") && library.canBrowse("public"));
         assertFalse(library.canBrowse("engine"));
         library.open("public");
-        assertEquals(Op.LIST, sent.getFirst().op());
+        assertEquals(Op.LIST, sent.get(0).op());
         assertFalse(library.canLoad() || library.canPublish() || library.canSave("both", true));
         assertTrue(library.canSave("server", true));
         online.set(false);
@@ -97,7 +97,7 @@ class RemoteEditorTest {
         var editor = new RemoteEditor(state("use,region.set,undo"), online::get, sent::add, java.nio.file.Path.of("blueprints"));
         editor.materialsReady = true;
         editor.fill(false);
-        assertEquals(Op.PREVIEW, sent.getFirst().op());
+        assertEquals(Op.PREVIEW, sent.get(0).op());
         var preview = Map.of("snapshot", "true", "tool", "region.set", "changes", "2");
         editor.receive(Message.of(Op.STATE, 3, 26, 4, preview));
         editor.receive(Message.of(Op.STATE, 2, 25, 4, preview));
@@ -110,7 +110,7 @@ class RemoteEditorTest {
         editor.confirm();
         editor.confirm();
         assertEquals(2, sent.size());
-        assertEquals(2, sent.getLast().revision());
+        assertEquals(2, sent.get(sent.size() - 1).revision());
         online.set(false);
         editor.receive(Message.of(Op.RESULT, 4, 25, 3, Map.of("snapshot", "true")));
         assertEquals(2, editor.revision);

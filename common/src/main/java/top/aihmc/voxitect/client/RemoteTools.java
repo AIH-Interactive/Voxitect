@@ -102,8 +102,8 @@ final class RemoteTools {
     boolean step(boolean forward) {
         if (points.isEmpty() && redo.isEmpty()) return false;
         if (canStep(forward)) {
-            if (forward) points.add(redo.removeLast());
-            else redo.add(points.removeLast());
+            if (forward) points.add(redo.remove(redo.size() - 1));
+            else redo.add(points.remove(points.size() - 1));
             editor.status = "控制点 " + points.size();
         }
         return true;
@@ -128,7 +128,7 @@ final class RemoteTools {
             editor.status = "控制点已达上限，请分段绘制";
             return;
         }
-        if (points.isEmpty() || !p.equals(points.getLast())) {
+        if (points.isEmpty() || !p.equals(points.get(points.size() - 1))) {
             points.add(p);
             redo.clear();
         }

@@ -82,9 +82,9 @@ final class BridgeMatrixProbe extends RemoteProbe {
             }
             case 6 -> {
                 var page = editor.timeline.page;
-                require(page != null && page.cursor() == 1 && page.total() == 1 && page.rows().getLast().changes() == 24,
+                require(page != null && page.cursor() == 1 && page.total() == 1 && page.rows().get(page.rows().size() - 1).changes() == 24,
                         editor.status + " · " + page);
-                require(page.rows().getLast().reverse(), "Missing inverse record");
+                require(page.rows().get(page.rows().size() - 1).reverse(), "Missing inverse record");
                 editor.timeline.page = null;
                 editor.history(false);
                 next(6);

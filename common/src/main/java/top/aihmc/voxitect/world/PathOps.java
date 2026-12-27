@@ -102,8 +102,8 @@ public final class PathOps {
             case PATCH -> PathSurface.patch(nodes, options.columns);
             case MESH, FAN -> PathSurface.triangles(nodes, r.mode == Mode.FAN, options.closed);
             case LATHE -> PathSurface.lathe(nodes, options.degrees);
-            case SUPER -> PathSurface.superquadric(nodes.getFirst(), nodes.get(1), options.exponent, options.hollow);
-            case TEXT -> PathSurface.text(nodes.getFirst().position(), r.text);
+            case SUPER -> PathSurface.superquadric(nodes.get(0), nodes.get(1), options.exponent, options.hollow);
+            case TEXT -> PathSurface.text(nodes.get(0).position(), r.text);
             default -> throw new IllegalArgumentException("请选择曲面或形体");
         };
         var material = plan.pattern(r.material);
@@ -119,10 +119,10 @@ public final class PathOps {
         static Road load(EditContext ctx, BlueprintLibrary.Revision file) throws Exception {
             var clip = BlueprintLibrary.load(ctx, file);
             var size = clip.getDimensions();
-            if (size.y() != 1 || size.x() % 2 == 0 || size.x() > 65) {
+            if (size.getY() != 1 || size.getX() % 2 == 0 || size.getX() > 65) {
                 throw new IllegalArgumentException("路面蓝图需单层，X 为奇数宽度（至多 65），Z 为行进方向");
             }
-            return new Road(clip, size.x(), size.z());
+            return new Road(clip, size.getX(), size.getZ());
         }
 
         BaseBlock block(PathMesh.Cell c) {
@@ -171,7 +171,7 @@ public final class PathOps {
         }
         int misses = floor == null ? 0 : foundation(plan, blocks, floor, options.supportDepth);
         blocks.forEach(plan::put);
-        String note = r.nodes.size() + " 点 · " + Math.round(line.getLast().distance() * 10) / 10.0 + " 格";
+        String note = r.nodes.size() + " 点 · " + Math.round(line.get(line.size() - 1).distance() * 10) / 10.0 + " 格";
         if (road != null) {
             note += " · " + road.width + "×" + road.length + " 路面逐行循环";
         }
@@ -185,9 +185,9 @@ public final class PathOps {
         if (block.getStates().isEmpty()) {
             return block;
         }
-        double angle = Math.atan2(tangent.x(), tangent.z());
+        double angle = Math.atan2(tangent.getX(), tangent.getZ());
         int turns = (int) Math.round(angle * 2 / Math.PI);
-        if (block.getBlockType().id().endsWith("_stairs") && tangent.y() < 0) {
+        if (block.getBlockType().getId().endsWith("_stairs") && tangent.getY() < 0) {
             turns += 2;
         }
         return BlockTransformExtent.transform(block, new AffineTransform().rotateY(90.0 * turns));
@@ -197,7 +197,7 @@ public final class PathOps {
         var bottoms = new LinkedHashMap<BlockVector3, BlockVector3>();
         for (var p : blocks.keySet()) {
             if (!blocks.get(p).getBlockType().getMaterial().isAir()) {
-                bottoms.merge(p.withY(0), p, (a, b) -> a.y() < b.y() ? a : b);
+                bottoms.merge(p.withY(0), p, (a, b) -> a.getY() < b.getY() ? a : b);
             }
         }
         int misses = 0;
@@ -235,7 +235,7 @@ public final class PathOps {
         }
         plan.require(twist ? "region.deform" : "region.stack");
         Edits.checkLimit(-1, region.getVolume() * copies);
-        var pivot = r.nodes.getFirst().position();
+        var pivot = r.nodes.get(0).position();
         var source = new LinkedHashMap<BlockVector3, BaseBlock>();
         for (var p : region) {
             var block = plan.read(p);
@@ -247,15 +247,15 @@ public final class PathOps {
             plan.requireAll();
             source.keySet().forEach(p -> plan.put(p, BlockTypes.AIR.getDefaultState().toBaseBlock()));
         }
-        int low = region.getMinimumPoint().y();
-        int span = Math.max(1, region.getMaximumPoint().y() - low);
+        int low = region.getMinimumPoint().getY();
+        int span = Math.max(1, region.getMaximumPoint().getY() - low);
         var transforms = new HashMap<Integer, AffineTransform>();
         var placed = new LinkedHashMap<BlockVector3, BaseBlock>();
         int overlaps = 0;
         for (int i = 1; i <= copies; i++) {
             for (var e : source.entrySet()) {
                 var p = e.getKey();
-                int key = twist ? p.y() - low : i;
+                int key = twist ? p.getY() - low : i;
                 var t = transforms.computeIfAbsent(key, k -> new AffineTransform()
                         .rotateY(-r.options.degrees * (twist ? (double) k / span : k)));
                 var q = BuildGeometry.transform(p, pivot, t);

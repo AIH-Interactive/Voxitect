@@ -1,0 +1,30 @@
+modLoader="javafml"
+loaderVersion="[47,)"
+license="GPL-3.0-or-later"
+
+[[mods]]
+modId="voxitect"
+version="${version}"
+displayName="Voxitect"
+authors="AI Hobbyist MC"
+description="Visual WorldEdit tools for Minecraft and compatible multiplayer servers."
+displayTest="IGNORE_ALL_VERSION"
+
+[[dependencies.voxitect]]
+modId="minecraft"
+mandatory=true
+versionRange="[${minecraft_version}]"
+side="BOTH"
+
+[[dependencies.voxitect]]
+modId="forge"
+mandatory=true
+versionRange="[47,48)"
+side="BOTH"
+
+[[dependencies.voxitect]]
+modId="worldedit"
+mandatory=true
+versionRange="*"
+ordering="AFTER"
+side="SERVER"

@@ -31,11 +31,11 @@ final class CandidateGhost {
             return null;
         }
         var voxels = samples.stream()
-                .map(s -> new BlueprintMesh.Voxel(new Cell(s.point().x(), s.point().y(), s.point().z()), s.state()))
+                .map(s -> new BlueprintMesh.Voxel(new Cell(s.point().getX(), s.point().getY(), s.point().getZ()), s.state()))
                 .toList();
         try {
             var mesh = new BlueprintMesh(client, voxels);
-            var origin = samples.getFirst().point();
+            var origin = samples.get(0).point();
             ghost = new WorldGhost(mesh, origin, new Placement(origin, 0, false, false), true);
             complete = mesh.missing == 0;
             if (!complete) {

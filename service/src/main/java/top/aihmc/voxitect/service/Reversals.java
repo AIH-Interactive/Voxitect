@@ -30,7 +30,7 @@ final class Reversals {
             var draft = new Draft(engine, "history.reverse", required);
             for (var change : changes) {
                 var point = change.point();
-                if (!draft.read(engine, point).equals(change.after())) {
+                if (!BlockValues.same(draft.read(engine, point), change.after())) {
                     draft.skipped.add(point);
                 } else if (!draft.allows(point)) {
                     draft.masked++;

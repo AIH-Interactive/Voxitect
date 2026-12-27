@@ -51,7 +51,7 @@ public final class MaterialCheck {
         session.setBlockChangeLimit(3);
         refused(IllegalArgumentException.class, () -> Materials.preview(ctx, selection, REPLACE));
         session.setBlockChangeLimit(prior);
-        session.setMask(A::equals);
+        session.setMask(Materials.mask(A::equals));
         var masked = Materials.preview(ctx, selection, REPLACE);
         require(masked.matched() == 1, "Global mask ignored");
         session.setMask(null);

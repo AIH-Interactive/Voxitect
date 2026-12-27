@@ -154,9 +154,9 @@ final class WorldPanel {
         }
         BlockVector3 source = editor.draft != null ? editor.draft : editor.anchor;
         if (source != null) {
-            coordX.set(source.x());
-            coordY.set(source.y());
-            coordZ.set(source.z());
+            coordX.set(source.getX());
+            coordY.set(source.getY());
+            coordZ.set(source.getZ());
         }
     }
 

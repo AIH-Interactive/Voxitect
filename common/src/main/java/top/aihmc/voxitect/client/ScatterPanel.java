@@ -6,6 +6,7 @@ import imgui.ImGui;
 import imgui.flag.ImGuiStyleVar;
 import imgui.type.ImInt;
 import imgui.type.ImString;
+import net.minecraft.util.Mth;
 import java.util.HashMap;
 import java.util.Locale;
 import java.util.Map;
@@ -166,7 +167,7 @@ final class ScatterPanel {
                             ImGui.setTooltip("权重 (0-1000)");
                         }
                         if (edited && !busy) {
-                            int clamped = Math.clamp(weightInputs[i].get(), 0, 1000);
+                            int clamped = Mth.clamp(weightInputs[i].get(), 0, 1000);
                             if (clamped != src.weight()) {
                                 scatter.weight(i, clamped);
                                 scatter.changed();
@@ -240,7 +241,7 @@ final class ScatterPanel {
                     BlockVector3 t = p.target();
                     String mirror = (p.mirrorX() ? " X" : "") + (p.mirrorZ() ? " Z" : "");
                     String line1 = ellipsize("#" + (i + 1) + " " + name, rowW);
-                    String line2 = "  (" + t.x() + "," + t.y() + "," + t.z() + ") " + (p.turns() * 90) + "°" + mirror;
+                    String line2 = "  (" + t.getX() + "," + t.getY() + "," + t.getZ() + ") " + (p.turns() * 90) + "°" + mirror;
                     if (ImGui.selectable(line1 + "\n" + line2 + "##sc_st_" + i, i == scatter.active) && !busy) {
                         scatter.active = i;
                     }
@@ -250,7 +251,7 @@ final class ScatterPanel {
                     if (ImGui.isItemHovered()) {
                         String mirrorText = p.mirrorX() && p.mirrorZ() ? "X+Z"
                                 : (p.mirrorX() ? "X" : (p.mirrorZ() ? "Z" : "无"));
-                        ImGui.setTooltip(path + "\n坐标: " + t.x() + ", " + t.y() + ", " + t.z()
+                        ImGui.setTooltip(path + "\n坐标: " + t.getX() + ", " + t.getY() + ", " + t.getZ()
                                 + "\n转向: " + (p.turns() * 90) + "° · 镜像: " + mirrorText);
                     }
                 }
@@ -276,15 +277,15 @@ final class ScatterPanel {
         if (scatter.active != syncedActive) {
             syncedActive = scatter.active;
             syncedTarget = target;
-            candX.set(target.x());
-            candY.set(target.y());
-            candZ.set(target.z());
+            candX.set(target.getX());
+            candY.set(target.getY());
+            candZ.set(target.getZ());
             candInputActive = false;
         } else if (!candInputActive && !Objects.equals(target, syncedTarget)) {
             syncedTarget = target;
-            candX.set(target.x());
-            candY.set(target.y());
-            candZ.set(target.z());
+            candX.set(target.getX());
+            candY.set(target.getY());
+            candZ.set(target.getZ());
         }
 
         PanelWidgets.textColored(PanelWidgets.COL_ACCENT_TEXT, "微调 #" + (scatter.active + 1) + " (XYZ / 旋转 / 镜像)");
@@ -502,7 +503,7 @@ final class ScatterPanel {
             }
         }
         if (edited) {
-            int clamped = Math.clamp(value.get(), min, max);
+            int clamped = Mth.clamp(value.get(), min, max);
             value.set(clamped);
             setter.accept(clamped);
             return true;

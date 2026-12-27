@@ -5,15 +5,18 @@ import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.WorldEdit;
 import com.sk89q.worldedit.extension.input.InputParseException;
 import com.sk89q.worldedit.function.mask.Mask;
+import com.sk89q.worldedit.function.mask.Mask2D;
 import com.sk89q.worldedit.function.mask.Masks;
 import com.sk89q.worldedit.function.pattern.Pattern;
 import com.sk89q.worldedit.function.pattern.TypeApplyingPattern;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import top.aihmc.voxitect.service.BlockValues;
 
 import java.util.LinkedHashMap;
 import java.util.Map;
+import java.util.function.Predicate;
 
 public final class Materials {
     public enum Mode { FILL, REPLACE, CLEAR }
@@ -50,6 +53,20 @@ public final class Materials {
         };
     }
 
+    static Mask mask(Predicate<BlockVector3> test) {
+        return new Mask() {
+            @Override
+            public boolean test(BlockVector3 position) {
+                return test.test(position);
+            }
+
+            @Override
+            public Mask2D toMask2D() {
+                return null;
+            }
+        };
+    }
+
     static Mask mask(EditContext ctx, EditSession edit, String input) throws InputParseException {
         if (input.isBlank()) {
             return Masks.alwaysTrue();
@@ -65,13 +82,13 @@ public final class Materials {
         var source = request.mode == Mode.REPLACE ? mask(ctx, edit, request.source) : Masks.alwaysTrue();
         var local = mask(ctx, edit, request.mask);
         Map<BlockVector3, BaseBlock> blocks = new LinkedHashMap<>();
-        int count = edit.countBlocks(region, p -> {
+        int count = edit.countBlocks(region, mask(p -> {
             if (source.test(p) && local.test(p) && Edits.allowed(edit, p)) {
                 blocks.put(p, edit.getFullBlock(p));
                 return true;
             }
             return false;
-        });
+        }));
         Edits.check(count == blocks.size());
         return blocks;
     }
@@ -88,7 +105,7 @@ public final class Materials {
             var changes = new LinkedHashMap<BlockVector3, Edits.Change>();
             for (var item : matched.entrySet()) {
                 var next = target.applyBlock(item.getKey());
-                if (!next.equals(item.getValue())) {
+                if (!BlockValues.same(next, item.getValue())) {
                     changes.put(item.getKey(), new Edits.Change(item.getValue(), next));
                 }
             }
@@ -100,13 +117,15 @@ public final class Materials {
             return ctx.edits().offer(ctx, name, matched.size(), changes, matched, 0, "高亮预计变化范围，随机材质以实际结果为准",
                     (current, writer) -> {
                         var area = Selections.require(current, selection);
-                        Edits.check(matches(current, writer, area, request).equals(matched));
+                        var live = matches(current, writer, area, request);
+                        Edits.check(live.keySet().equals(matched.keySet()));
+                        matched.forEach((p, block) -> Edits.check(BlockValues.same(block, live.get(p))));
                         pattern(current, writer, request.target);
                         var fixed = Edits.fixed(changes);
                         if (request.mode != Mode.REPLACE && changes.size() == area.getVolume()) {
                             writer.setBlocks(area, fixed);
                         } else {
-                            writer.replaceBlocks(area, changes::containsKey, fixed);
+                            writer.replaceBlocks(area, mask(changes::containsKey), fixed);
                         }
                     });
         }

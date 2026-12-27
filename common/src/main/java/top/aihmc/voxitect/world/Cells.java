@@ -78,7 +78,7 @@ public record Cells(Set<BlockVector3> members, Box bounds) {
         while (!queue.isEmpty()) {
             var point = queue.removeFirst();
             for (var step : SIDES) {
-                if (horizontalOnly && step.y() != 0) {
+                if (horizontalOnly && step.getY() != 0) {
                     continue;
                 }
                 var next = point;
@@ -112,15 +112,15 @@ public record Cells(Set<BlockVector3> members, Box bounds) {
         for (var p : points) {
             if (previous != null) {
                 var d = p.subtract(previous);
-                int steps = Math.max(Math.max(Math.abs(d.x()), Math.abs(d.y())), Math.abs(d.z()));
+                int steps = Math.max(Math.max(Math.abs(d.getX()), Math.abs(d.getY())), Math.abs(d.getZ()));
                 work += steps;
                 if (work > Selections.MAX_CELLS) {
                     throw new IllegalArgumentException("笔迹过长，请分段操作");
                 }
                 for (int i = 1; i < steps; i++) {
                     double t = (double) i / steps;
-                    selected.add(previous.add((int) Math.round(d.x() * t),
-                            (int) Math.round(d.y() * t), (int) Math.round(d.z() * t)));
+                    selected.add(previous.add((int) Math.round(d.getX() * t),
+                            (int) Math.round(d.getY() * t), (int) Math.round(d.getZ() * t)));
                 }
             }
             selected.add(p);

@@ -7,6 +7,7 @@ import com.sk89q.worldedit.history.change.BlockChange;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import top.aihmc.voxitect.protocol.Conflicts;
+import top.aihmc.voxitect.service.BlockValues;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
@@ -167,7 +168,7 @@ public final class HistoryBook {
         var undo = edit.getChangeSet().backwardIterator();
         while (undo.hasNext()) {
             if (undo.next() instanceof BlockChange block) {
-                originals.put(block.position(), Edits.payload(block.previous()));
+                originals.put(block.getPosition(), Edits.payload(block.getPrevious()));
             }
         }
         var changes = new LinkedHashMap<BlockVector3, Edits.Change>();
@@ -175,16 +176,16 @@ public final class HistoryBook {
         int other = 0;
         while (sequence.hasNext()) {
             if (sequence.next() instanceof BlockChange block) {
-                var original = originals.get(block.position());
+                var original = originals.get(block.getPosition());
                 if (original == null) {
                     throw new IllegalStateException("历史记录缺少原方块，无法单独恢复");
                 }
-                changes.put(block.position(), new Edits.Change(Edits.payload(block.current()), original));
+                changes.put(block.getPosition(), new Edits.Change(Edits.payload(block.getCurrent()), original));
             } else {
                 other++;
             }
         }
-        changes.values().removeIf(change -> change.before().equals(change.after()));
+        changes.values().removeIf(change -> BlockValues.same(change.before(), change.after()));
         int count = changes.size();
         if (count == 0) {
             throw new IllegalArgumentException("这一笔没有可单独恢复的方块，实体与群系请用共享历史");
@@ -196,7 +197,7 @@ public final class HistoryBook {
             while (iterator.hasNext()) {
                 var e = iterator.next();
                 var p = e.getKey();
-                if (!world.getFullBlock(p).equals(e.getValue().before())) {
+                if (!BlockValues.same(world.getFullBlock(p), e.getValue().before())) {
                     conflicts.add(Edits.point(p));
                     iterator.remove();
                 } else if (!Edits.allowed(world, p)) {
@@ -234,7 +235,7 @@ public final class HistoryBook {
             var iterator = changes.entrySet().iterator();
             while (iterator.hasNext()) {
                 var e = iterator.next();
-                if (!writer.getFullBlock(e.getKey()).equals(e.getValue().before())) {
+                if (!BlockValues.same(writer.getFullBlock(e.getKey()), e.getValue().before())) {
                     conflicts.add(Edits.point(e.getKey()));
                     iterator.remove();
                 } else if (!Edits.allowed(writer, e.getKey())) {

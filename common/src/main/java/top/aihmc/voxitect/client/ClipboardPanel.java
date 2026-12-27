@@ -77,9 +77,9 @@ final class ClipboardPanel {
     }
 
     private static void setVec(BlockVector3 v, ImInt x, ImInt y, ImInt z) {
-        x.set(v.x());
-        y.set(v.y());
-        z.set(v.z());
+        x.set(v.getX());
+        y.set(v.getY());
+        z.set(v.getZ());
     }
 
     private void drawClipboardInfo(ClipDraft clip, boolean busy, boolean hasSelection) {
@@ -340,8 +340,8 @@ final class ClipboardPanel {
         BlockVector3 aMax = a.max();
         BlockVector3 bMin = b.min();
         BlockVector3 bMax = b.max();
-        return aMin.x() <= bMax.x() && aMax.x() >= bMin.x()
-                && aMin.y() <= bMax.y() && aMax.y() >= bMin.y()
-                && aMin.z() <= bMax.z() && aMax.z() >= bMin.z();
+        return aMin.getX() <= bMax.getX() && aMax.getX() >= bMin.getX()
+                && aMin.getY() <= bMax.getY() && aMax.getY() >= bMin.getY()
+                && aMin.getZ() <= bMax.getZ() && aMax.getZ() >= bMin.getZ();
     }
 }

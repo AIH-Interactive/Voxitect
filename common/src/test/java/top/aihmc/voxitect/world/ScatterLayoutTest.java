@@ -64,12 +64,12 @@ class ScatterLayoutTest {
     @Test
     void missesNeverBecomeWorldFloorAndGravityStopsAtFirstContact() {
         assertTrue(ScatterLayout.ground(ORIGIN, 3, -4, p -> false).isEmpty());
-        assertEquals(-4, ScatterLayout.ground(ORIGIN, 3, -4, p -> p.y() == -4).orElseThrow());
-        assertTrue(ScatterLayout.ground(ORIGIN, 2, -4, p -> p.y() == -4).isEmpty());
+        assertEquals(-4, ScatterLayout.ground(ORIGIN, 3, -4, p -> p.getY() == -4).orElseThrow());
+        assertTrue(ScatterLayout.ground(ORIGIN, 2, -4, p -> p.getY() == -4).isEmpty());
         var base = List.of(BlockVector3.ZERO, BlockVector3.at(1, 1, 0));
         var falling = ScatterLayout.fall(base, ORIGIN, 5, -64,
-                p -> p.x() == -21 ? p.y() == -7 : p.y() == -4);
+                p -> p.getX() == -21 ? p.getY() == -7 : p.getY() == -4);
         assertEquals(2, falling.orElseThrow());
-        assertTrue(ScatterLayout.fall(base, ORIGIN, 1, -64, p -> p.y() == -7).isEmpty());
+        assertTrue(ScatterLayout.fall(base, ORIGIN, 1, -64, p -> p.getY() == -7).isEmpty());
     }
 }

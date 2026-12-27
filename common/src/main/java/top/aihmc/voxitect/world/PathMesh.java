@@ -4,6 +4,7 @@ package top.aihmc.voxitect.world;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.math.Vector3;
 
+import net.minecraft.util.Mth;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
@@ -20,7 +21,7 @@ final class PathMesh {
             if (stripe || mid == 0) {
                 return mid;
             }
-            int offset = Math.clamp((int) Math.round(Math.abs(lateral) * mid), 1, mid);
+            int offset = Mth.clamp((int) Math.round(Math.abs(lateral) * mid), 1, mid);
             return mid + (lateral < 0 ? -offset : offset);
         }
     }
@@ -47,7 +48,7 @@ final class PathMesh {
     }
 
     private Map<BlockVector3, Cell> sweep(List<PathCurve.Sample> samples) {
-        slice(samples.getFirst(), samples.getFirst(), 0);
+        slice(samples.get(0), samples.get(0), 0);
         for (int i = 1; i < samples.size(); i++) {
             var a = samples.get(i - 1);
             var b = samples.get(i);
@@ -91,13 +92,13 @@ final class PathMesh {
                 }
                 var exact = y == 0 ? across : across.add(up.multiply(v));
                 var p = exact.round().toBlockPoint();
-                double dx = p.x() - exact.x();
-                double dy = p.y() - exact.y();
-                double dz = p.z() - exact.z();
+                double dx = p.getX() - exact.getX();
+                double dy = p.getY() - exact.getY();
+                double dz = p.getZ() - exact.getZ();
                 double error = dx * dx + dz * dz + (sheet ? 0.025 : 1) * dy * dy;
                 var cell = new Cell(length, radius == 0 ? 0 : u / radius, x == 0, material,
                         error, b.frame().forward());
-                boolean horizontal = sheet && Math.abs(up.y()) > 0.5;
+                boolean horizontal = sheet && Math.abs(up.getY()) > 0.5;
                 insert(p, cell, horizontal);
             }
         }

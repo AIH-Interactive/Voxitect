@@ -63,13 +63,13 @@ public final class AdvancedProbe {
 
     public static void outline(Minecraft client, boolean committed) {
         var editor = EditorProbe.state(client);
-        int y = AdvancedCheck.center.y();
+        int y = AdvancedCheck.center.getY();
         if (committed) {
             check(editor.selection.info().selectedVolume() == 63 && !editor.hasDraft(), editor.status);
         } else {
             check(editor.canConfirm() && editor.shape.view != null, editor.error == null ? editor.status : editor.error);
             var selected = editor.shape.pending.cells().members();
-            check(selected.size() == 63 && selected.stream().allMatch(p -> p.y() == y), editor.shape.points + " " + selected);
+            check(selected.size() == 63 && selected.stream().allMatch(p -> p.getY() == y), editor.shape.points + " " + selected);
         }
         System.out.println("COMPARE_TRACE PASS committed=" + committed + " " + editor.status);
     }
@@ -84,12 +84,12 @@ public final class AdvancedProbe {
         check(editor.preview == null && editor.tool == EditorState.Tool.DRAFTS, editor.status);
         editor.shelf.load();
         var source = notes() ? EditorState.Tool.PATH : EditorState.Tool.EXPRESSION;
-        check(editor.shelf.entries.getFirst().tool() == source, editor.shelf.message);
+        check(editor.shelf.entries.get(0).tool() == source, editor.shelf.message);
     }
 
     public static void restore(Minecraft client) {
         var editor = EditorProbe.state(client);
-        editor.shelf.restore(editor.shelf.entries.getFirst());
+        editor.shelf.restore(editor.shelf.entries.get(0));
     }
 
     public static Edits.Preview restored(Minecraft client) {
@@ -181,7 +181,7 @@ public final class AdvancedProbe {
             var directory = client.gameDirectory.toPath().resolve("config/voxitect/images");
             Files.createDirectories(directory);
             var target = directory.resolve("probe-note.png");
-            var icon = ResourceLocation.fromNamespaceAndPath("voxitect", "textures/gui/icons/measure_48.png");
+            var icon = new ResourceLocation("voxitect", "textures/gui/icons/measure_48.png");
             try (var stream = client.getResourceManager().open(icon)) {
                 if (Files.notExists(target)) {
                     Files.copy(stream, target);
@@ -220,7 +220,7 @@ public final class AdvancedProbe {
     public static void shapes(Minecraft client) {
         var editor = EditorProbe.state(client);
         var scene = editor.scene;
-        check(scene.selected().points().getFirst().equals(offset(8, -4)), scene.selected());
+        check(scene.selected().points().get(0).equals(offset(8, -4)), scene.selected());
         scene.mode(SceneNotes.Kind.DRAW);
         scene.text = "步道";
         scene.tag = "布局";

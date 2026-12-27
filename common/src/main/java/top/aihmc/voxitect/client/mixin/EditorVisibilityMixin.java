@@ -1,10 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client.mixin;
 
-import com.llamalad7.mixinextras.injector.wrapoperation.Operation;
-import com.llamalad7.mixinextras.injector.wrapoperation.WrapOperation;
+import com.mojang.blaze3d.vertex.PoseStack;
 import net.minecraft.client.Camera;
-import net.minecraft.client.DeltaTracker;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.LightTexture;
@@ -24,21 +22,21 @@ import top.aihmc.voxitect.client.WorldGuides;
 @Mixin(LevelRenderer.class)
 abstract class EditorVisibilityMixin {
     @Inject(method = "renderLevel", at = @At("TAIL"))
-    private void voxitect$drawPreview(DeltaTracker tick, boolean outline, Camera camera, GameRenderer renderer,
-                                      LightTexture light, Matrix4f view, Matrix4f perspective, CallbackInfo info) {
-        WorldGuides.render(camera, view, perspective);
+    private void voxitect$drawPreview(PoseStack poses, float tick, long finishTime, boolean outline, Camera camera,
+                                      GameRenderer renderer, LightTexture light, Matrix4f projection, CallbackInfo info) {
+        WorldGuides.render(camera, poses.last().pose(), projection);
     }
 
-    @WrapOperation(method = "renderLevel", at = @At(value = "INVOKE",
+    @Redirect(method = "renderLevel", at = @At(value = "INVOKE",
             target = "Lnet/minecraft/client/renderer/entity/EntityRenderDispatcher;shouldRender("
                     + "Lnet/minecraft/world/entity/Entity;Lnet/minecraft/client/renderer/culling/Frustum;DDD)Z"))
     private boolean voxitect$hideSelf(EntityRenderDispatcher dispatcher, Entity entity, Frustum frustum,
-                                      double x, double y, double z, Operation<Boolean> original) {
+                                      double x, double y, double z) {
         var client = Minecraft.getInstance();
         if (entity == client.player && client.screen instanceof EditorView view && view.hideSelf()) {
             return false;
         }
-        return original.call(dispatcher, entity, frustum, x, y, z);
+        return dispatcher.shouldRender(entity, frustum, x, y, z);
     }
 
     @Redirect(method = "renderLevel", at = @At(value = "INVOKE",

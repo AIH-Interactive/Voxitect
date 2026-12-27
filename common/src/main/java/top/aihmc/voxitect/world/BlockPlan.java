@@ -7,6 +7,7 @@ import com.sk89q.worldedit.function.pattern.Pattern;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.world.block.BaseBlock;
+import top.aihmc.voxitect.service.BlockValues;
 
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -67,7 +68,7 @@ final class BlockPlan {
     }
 
     boolean inHeight(BlockVector3 p) {
-        return p.y() >= context.world().getMinY() && p.y() <= context.world().getMaxY();
+        return p.getY() >= context.world().getMinY() && p.getY() <= context.world().getMaxY();
     }
 
     private void checkPosition(BlockVector3 p) {
@@ -111,7 +112,7 @@ final class BlockPlan {
             }
             matched++;
             var old = read(p);
-            if (!old.equals(e.getValue())) {
+            if (!BlockValues.same(old, e.getValue())) {
                 changes.put(p, new Edits.Change(old, e.getValue()));
             }
         }

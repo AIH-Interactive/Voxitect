@@ -28,7 +28,7 @@ public final class RoadCheck {
         var selection = Selections.apply(ctx, new Box(p.add(-4, 0, 0), p.add(4, 0, length - 1)));
         try (var edit = ctx.open()) {
             for (var q : Selections.require(ctx, selection)) {
-                var type = q.x() == p.x() ? BlockTypes.WHITE_CONCRETE : BlockTypes.GRAY_CONCRETE;
+                var type = q.getX() == p.getX() ? BlockTypes.WHITE_CONCRETE : BlockTypes.GRAY_CONCRETE;
                 edit.setBlock(q, type.getDefaultState());
             }
         }
@@ -38,11 +38,11 @@ public final class RoadCheck {
         var file = BlueprintLibrary.save(ctx, selection, p, SOLID, name, prior);
         var inspected = BlueprintLibrary.inspect(ctx, file);
         var origin = inspected.origin();
-        check(inspected.format().equals("Sponge v3") && inspected.blocks() == 9 * length
+        check(inspected.format().equals("Sponge v2") && inspected.blocks() == 9 * length
                 && inspected.bounds().min().add(4, 0, 0).equals(origin), "profile dimensions/origin " + inspected);
         int white = 0;
         for (var voxel : inspected.voxels()) {
-            if (voxel.point().x() == origin.x()) {
+            if (voxel.point().getX() == origin.getX()) {
                 check(voxel.state().equals("minecraft:white_concrete"), "wrong center");
                 white++;
             } else {
@@ -110,9 +110,9 @@ public final class RoadCheck {
         for (var mode : List.of(PathOps.Mode.PATCH, PathOps.Mode.FAN, PathOps.Mode.MESH, PathOps.Mode.LATHE)) {
             roundTrip(ctx, prepare(ctx, mode, net, 360, 0, null));
         }
-        var lettering = prepare(ctx, PathOps.Mode.TEXT, List.of(net.getFirst()), 0, 0, null);
-        check(lettering.samples().stream().allMatch(s -> s.point().x() == a.x() && s.point().y() >= a.y()
-                && s.point().z() >= a.z()), "letter bounds");
+        var lettering = prepare(ctx, PathOps.Mode.TEXT, List.of(net.get(0)), 0, 0, null);
+        check(lettering.samples().stream().allMatch(s -> s.point().getX() == a.getX() && s.point().getY() >= a.getY()
+                && s.point().getZ() >= a.getZ()), "letter bounds");
         roundTrip(ctx, lettering);
 
         var corner = a.add(2, 0, 0);
@@ -121,7 +121,7 @@ public final class RoadCheck {
             edit.setBlock(corner, BlockTypes.STONE.getDefaultState());
             edit.setBlock(corner.add(0, 1, 0), BlockTypes.GOLD_BLOCK.getDefaultState());
         }
-        var axis = List.of(net.getFirst());
+        var axis = List.of(net.get(0));
         var array = prepare(ctx, PathOps.Mode.ARRAY, axis, 90, 0, null);
         check(array.changes() == 6, "rotational copies " + array.changes());
         roundTrip(ctx, array);
@@ -153,23 +153,23 @@ public final class RoadCheck {
             var p = start.add(x, 0, 0);
             check(ctx.world().getBlock(p).getBlockType() == (x == 0 ? BlockTypes.WHITE_CONCRETE
                     : BlockTypes.GRAY_CONCRETE), "broken joint " + p);
-            rows.computeIfAbsent(p.z(), z -> new java.util.TreeSet<>()).add(p.x());
+            rows.computeIfAbsent(p.getZ(), z -> new java.util.TreeSet<>()).add(p.getX());
         }
         stripes.add(start);
         for (var sample : draft.samples()) {
             var p = sample.point();
             before.put(p, ctx.world().getFullBlock(p));
-            check(rows.computeIfAbsent(p.z(), z -> new java.util.TreeSet<>()).add(p.x()), "stacked deck " + p);
+            check(rows.computeIfAbsent(p.getZ(), z -> new java.util.TreeSet<>()).add(p.getX()), "stacked deck " + p);
             if (sample.state().equals("minecraft:white_concrete")) {
                 stripes.add(p);
             } else {
                 check(sample.state().equals("minecraft:gray_concrete"), sample);
             }
         }
-        var last = nodes.getLast().position();
-        check(stripes.contains(last) && last.y() == start.y() + 3, "wrong end " + last);
-        check(rows.firstKey() == start.z() && rows.lastKey() == last.z()
-                && rows.size() == last.z() - start.z() + 1, "missing row " + rows.keySet());
+        var last = nodes.get(nodes.size() - 1).position();
+        check(stripes.contains(last) && last.getY() == start.getY() + 3, "wrong end " + last);
+        check(rows.firstKey() == start.getZ() && rows.lastKey() == last.getZ()
+                && rows.size() == last.getZ() - start.getZ() + 1, "missing row " + rows.keySet());
         for (var row : rows.entrySet()) {
             var xs = row.getValue();
             check(xs.size() == xs.last() - xs.first() + 1, "seam " + row);
@@ -177,10 +177,10 @@ public final class RoadCheck {
         var curve = PathCurve.sample(nodes, hand() ? PathCurve.Kind.CATMULL : PathCurve.Kind.BEZIER, false, 15);
         for (var point : curve) {
             var p = point.block();
-            check(stripes.stream().anyMatch(q -> p.x() == q.x() && p.z() == q.z() && Math.abs(p.y() - q.y()) <= 1),
+            check(stripes.stream().anyMatch(q -> p.getX() == q.getX() && p.getZ() == q.getZ() && Math.abs(p.getY() - q.getY()) <= 1),
                     "stripe gap " + p);
         }
-        check(rows.get(start.z()).size() == 9 && rows.get(last.z()).size() == 9, "width " + rows);
+        check(rows.get(start.getZ()).size() == 9 && rows.get(last.getZ()).size() == 9, "width " + rows);
         System.out.println("ROAD_GEOMETRY PASS hand=" + hand() + " nodes=" + nodes.size()
                 + " changed=" + draft.changes() + " stripe=" + stripes.size() + " rows=" + rows.size());
     }

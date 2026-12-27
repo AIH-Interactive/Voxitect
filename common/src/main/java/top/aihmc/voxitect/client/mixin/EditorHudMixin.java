@@ -11,7 +11,7 @@ import top.aihmc.voxitect.client.EditorView;
 
 @Mixin(Gui.class)
 abstract class EditorHudMixin {
-    @Inject(method = {"renderHotbarAndDecorations", "renderCrosshair"}, at = @At("HEAD"), cancellable = true)
+    @Inject(method = {"renderHotbar", "renderCrosshair", "renderSelectedItemName"}, at = @At("HEAD"), cancellable = true)
     private void voxitect$hideHud(CallbackInfo info) {
         if (Minecraft.getInstance().screen instanceof EditorView) info.cancel();
     }

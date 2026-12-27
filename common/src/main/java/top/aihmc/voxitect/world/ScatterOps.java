@@ -126,8 +126,8 @@ public final class ScatterOps {
         var bottoms = new LinkedHashMap<BlockVector3, BlockVector3>();
         int low = Integer.MAX_VALUE;
         for (var p : projected.blocks.keySet()) {
-            low = Math.min(low, p.y());
-            bottoms.merge(p.withY(0), p, (a, b) -> a.y() < b.y() ? a : b);
+            low = Math.min(low, p.getY());
+            bottoms.merge(p.withY(0), p, (a, b) -> a.getY() < b.getY() ? a : b);
         }
         var model = new Model(projected.blocks, List.copyOf(bottoms.values()), low);
         models.put(key, model);
@@ -141,7 +141,7 @@ public final class ScatterOps {
         if (request.selection) {
             var columns = new LinkedHashMap<BlockVector3, BlockVector3>();
             for (var p : Selections.require(ctx, selection)) {
-                columns.merge(p.withY(0), p, (a, b) -> a.y() > b.y() ? a : b);
+                columns.merge(p.withY(0), p, (a, b) -> a.getY() > b.getY() ? a : b);
             }
             sites = new ArrayList<>(columns.values());
             area = new ScatterLayout.Area(selection.bounds(), columns.keySet());
@@ -193,7 +193,7 @@ public final class ScatterOps {
     private BlockVector3 land(EditContext ctx, BlockVector3 site, Model model) {
         var options = request.options;
         int min = ctx.world().getMinY();
-        int y = site.y();
+        int y = site.getY();
         if (options.ground) {
             var hit = ScatterLayout.ground(site, options.depth, min, this::solid);
             if (hit.isEmpty()) {

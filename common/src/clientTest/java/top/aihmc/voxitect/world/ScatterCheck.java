@@ -42,12 +42,12 @@ public final class ScatterCheck {
         try (var edit = ctx.open()) {
             for (var p : Selections.require(ctx, selection)) {
                 var delta = p.subtract(center);
-                boolean corner = Math.abs(delta.x()) == halfX && Math.abs(delta.z()) == halfZ;
-                var type = switch (delta.y()) {
+                boolean corner = Math.abs(delta.getX()) == halfX && Math.abs(delta.getZ()) == halfZ;
+                var type = switch (delta.getY()) {
                     case 0 -> BlockTypes.SMOOTH_STONE;
-                    case 3 -> delta.x() == 0 && delta.z() == -halfZ ? BlockTypes.CARVED_PUMPKIN
+                    case 3 -> delta.getX() == 0 && delta.getZ() == -halfZ ? BlockTypes.CARVED_PUMPKIN
                             : halfX == 1 ? BlockTypes.ORANGE_CONCRETE : BlockTypes.CYAN_CONCRETE;
-                    default -> corner ? BlockTypes.DARK_OAK_LOG : delta.x() == 0 && delta.z() == 0
+                    default -> corner ? BlockTypes.DARK_OAK_LOG : delta.getX() == 0 && delta.getZ() == 0
                             ? BlockTypes.SHROOMLIGHT : BlockTypes.AIR;
                 };
                 edit.setBlock(p, type.getDefaultState());
@@ -62,8 +62,8 @@ public final class ScatterCheck {
     private static ScatterOps.Result generate(EditContext ctx, List<BlockVector3> points, int chance,
                                                boolean ground, int fall, int lift, int support) throws Exception {
         var options = new ScatterOps.Options(9, chance, 2, 50, 1, 10, ground, 3, lift, fall, support, "stone");
-        var pool = List.of(new ScatterOps.Source(models.getFirst().revision(), 0),
-                new ScatterOps.Source(models.getLast().revision(), 5));
+        var pool = List.of(new ScatterOps.Source(models.get(0).revision(), 0),
+                new ScatterOps.Source(models.get(models.size() - 1).revision(), 5));
         return ScatterOps.preview(ctx, Selections.read(ctx), new ScatterOps.Request(pool, options, List.of(),
                 points, false, ShapeOps.Filter.ANY));
     }
@@ -86,8 +86,8 @@ public final class ScatterCheck {
         sites = List.copyOf(points);
         Selections.apply(ctx, new Box(BlockVector3.at(-18, BASE_Y, 4), BlockVector3.at(18, BASE_Y + 10, 38)));
         var options = new ScatterOps.Options(42, 72, 2, 40, -1, 10, true, 64, 2, 0, 6, "stone");
-        var pool = List.of(new ScatterOps.Source(models.getFirst().revision(), 3),
-                new ScatterOps.Source(models.getLast().revision(), 2));
+        var pool = List.of(new ScatterOps.Source(models.get(0).revision(), 3),
+                new ScatterOps.Source(models.get(models.size() - 1).revision(), 2));
         var scatter = ScatterOps.preview(ctx, Selections.read(ctx), new ScatterOps.Request(pool, options,
                 List.of(), List.of(), true, ShapeOps.Filter.ANY));
         check(scatter.stamps().size() == 10 && scatter.preview().changes() == 877,
@@ -104,12 +104,12 @@ public final class ScatterCheck {
         var unsupported = generate(ctx, List.of(sky), 100, false, 0, 0, 2);
         check(unsupported.unsupported() == 35 && unsupported.foundations() == 0, "missed support");
         var fall = generate(ctx, List.of(center, center.add(2, 0, 0)), 100, true, 5, 4, 0);
-        var stamp = fall.stamps().getFirst();
+        var stamp = fall.stamps().get(0);
         check(fall.stamps().size() == 1 && fall.rejected() == 1 && stamp.source() == 1, "weighted placement");
-        check(stamp.placement().target().y() == center.y() + 2, "fall through slope " + stamp.placement());
+        check(stamp.placement().target().getY() == center.getY() + 2, "fall through slope " + stamp.placement());
         check(stamp.bounds().size().equals(BlockVector3.at(5, 4, 7)), "rotated dimensions");
         var stale = generate(ctx, List.of(center), 100, true, 0, 2, 5);
-        var file = SchematicFiles.resolve(BlueprintLibrary.root(), models.getLast().revision().entry());
+        var file = SchematicFiles.resolve(BlueprintLibrary.root(), models.get(models.size() - 1).revision().entry());
         var time = Files.getLastModifiedTime(file);
         var bytes = Files.readAllBytes(file);
         try {
@@ -163,7 +163,7 @@ public final class ScatterCheck {
             }
             var model = models.get(stamp.source());
             var target = stamp.placement().target();
-            check(target.y() == height(target.z()) + 3 || target.y() == height(target.z()) + 4, "snap " + target);
+            check(target.getY() == height(target.getZ()) + 3 || target.getY() == height(target.getZ()) + 4, "snap " + target);
             for (var voxel : model.voxels()) {
                 var p = stamp.placement().project(voxel.point(), model.origin());
                 String state = actual.get(p);
@@ -175,8 +175,8 @@ public final class ScatterCheck {
                     check(state.equals(voxel.state()), p + " " + state + " vs " + voxel.state());
                 }
                 expected++;
-                if (voxel.point().y() == model.bounds().min().y()) {
-                    for (int y = height(p.z()) + 1; y < p.y(); y++) {
+                if (voxel.point().getY() == model.bounds().min().getY()) {
+                    for (int y = height(p.getZ()) + 1; y < p.getY(); y++) {
                         check("minecraft:stone".equals(actual.get(p.withY(y))), "support gap " + p.withY(y));
                         foundation++;
                     }

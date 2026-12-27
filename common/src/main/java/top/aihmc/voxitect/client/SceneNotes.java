@@ -37,7 +37,7 @@ final class SceneNotes {
         }
 
         Note moved(BlockVector3 destination) {
-            var delta = destination.subtract(points.getFirst());
+            var delta = destination.subtract(points.get(0));
             return new Note(id, kind, points.stream().map(p -> p.add(delta)).toList(), text, tag, color, image);
         }
 
@@ -142,10 +142,10 @@ final class SceneNotes {
         if (focus) {
             var box = Measurement.of(note.points).bounds();
             var center = box.min().toVector3().add(box.size().toVector3().multiply(0.5));
-            editor.camera.overhead(new Vec3(center.x(), box.max().y() + 1, center.z()),
-                    Math.max(12, Math.max(box.size().x(), box.size().z()) * 1.4));
+            editor.camera.overhead(new Vec3(center.getX(), box.max().getY() + 1, center.getZ()),
+                    Math.max(12, Math.max(box.size().getX(), box.size().getZ()) * 1.4));
         }
-        editor.status = note.label() + " · " + note.points.getFirst();
+        editor.status = note.label() + " · " + note.points.get(0);
     }
 
     void point(BlockVector3 p, boolean start) {
@@ -165,9 +165,9 @@ final class SceneNotes {
         if (mode == Kind.DRAW && start || mode == Kind.MOVE || mode == Kind.PIN || mode == Kind.IMAGE) {
             points.clear();
         } else if (!start && mode != Kind.DRAW && !points.isEmpty()) {
-            points.removeLast();
+            points.remove(points.size() - 1);
         }
-        if (points.size() < 1024 && (points.isEmpty() || !points.getLast().equals(p))) {
+        if (points.size() < 1024 && (points.isEmpty() || !points.get(points.size() - 1).equals(p))) {
             points.add(p);
         }
         editor.status = mode.label + " · " + points.size() + " 点 · " + p;
@@ -244,7 +244,7 @@ final class SceneNotes {
                 result.remove(current);
                 id = -1;
             } else if (mode() == Kind.MOVE) {
-                result.set(result.indexOf(current), current.moved(points.getLast()));
+                result.set(result.indexOf(current), current.moved(points.get(points.size() - 1)));
             } else {
                 id = notes.stream().mapToInt(Note::id).max().orElse(0) + 1;
                 result.add(new Note(id, mode(), points, text, tag, color, mode() == Kind.IMAGE ? image : ""));

@@ -11,8 +11,8 @@ public record Box(BlockVector3 first, BlockVector3 second) {
     }
 
     public static void checkCoordinates(BlockVector3 p) {
-        if (p.x() < -30_000_000 || p.x() >= 30_000_000 || p.z() < -30_000_000 || p.z() >= 30_000_000
-                || p.y() < -2048 || p.y() > 2047) {
+        if (p.getX() < -30_000_000 || p.getX() >= 30_000_000 || p.getZ() < -30_000_000 || p.getZ() >= 30_000_000
+                || p.getY() < -2048 || p.getY() > 2047) {
             throw new IllegalArgumentException("坐标超出方块范围");
         }
     }
@@ -31,7 +31,7 @@ public record Box(BlockVector3 first, BlockVector3 second) {
 
     public long volume() {
         var size = size();
-        return Math.multiplyExact((long) size.x() * size.y(), size.z());
+        return Math.multiplyExact((long) size.getX() * size.getY(), size.getZ());
     }
 
     public Box shift(BlockVector3 offset) {
@@ -39,7 +39,7 @@ public record Box(BlockVector3 first, BlockVector3 second) {
     }
 
     public Box resize(BlockVector3 size) {
-        if (size.x() <= 0 || size.y() <= 0 || size.z() <= 0) {
+        if (size.getX() <= 0 || size.getY() <= 0 || size.getZ() <= 0) {
             throw new IllegalArgumentException("三个方向的尺寸均须大于零");
         }
         return new Box(min(), min().add(size).subtract(1, 1, 1));

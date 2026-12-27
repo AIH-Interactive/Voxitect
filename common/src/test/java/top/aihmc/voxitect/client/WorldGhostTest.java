@@ -17,13 +17,13 @@ class WorldGhostTest {
         for (int i = 0; i < 16; i++) {
             var place = new Placement(target, i % 4, (i & 4) != 0, (i & 8) != 0);
             var delta = source.subtract(origin);
-            var center = new Vector3f(delta.x(), delta.y(), delta.z());
+            var center = new Vector3f(delta.getX(), delta.getY(), delta.getZ());
             var transform = WorldGhost.rotation(place);
             transform.transform(center);
             var expected = place.project(source, origin).subtract(target);
-            assertEquals(expected.x(), center.x, 0.0001f);
-            assertEquals(expected.y(), center.y, 0.0001f);
-            assertEquals(expected.z(), center.z, 0.0001f);
+            assertEquals(expected.getX(), center.x, 0.0001f);
+            assertEquals(expected.getY(), center.y, 0.0001f);
+            assertEquals(expected.getZ(), center.z, 0.0001f);
             assertEquals(place.mirrorX() != place.mirrorZ(), transform.determinant() < 0);
         }
     }

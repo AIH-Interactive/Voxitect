@@ -10,7 +10,7 @@ import java.util.List;
 record Measurement(BlockVector3 delta, double direct, double length, long manhattan, Box bounds,
                    List<Double> segments) {
     static Measurement of(List<BlockVector3> points) {
-        var start = points.getFirst();
+        var start = points.get(0);
         var previous = start;
         var low = start;
         var high = start;
@@ -23,7 +23,7 @@ record Measurement(BlockVector3 delta, double direct, double length, long manhat
             lengths.add(distance);
             total += distance;
             var step = next.subtract(previous);
-            manhattan += Math.abs(step.x()) + Math.abs(step.y()) + Math.abs(step.z());
+            manhattan += Math.abs(step.getX()) + Math.abs(step.getY()) + Math.abs(step.getZ());
             low = low.getMinimum(next);
             high = high.getMaximum(next);
             previous = next;

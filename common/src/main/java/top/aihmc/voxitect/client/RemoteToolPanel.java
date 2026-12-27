@@ -5,6 +5,7 @@ import imgui.ImGui;
 import imgui.flag.ImGuiStyleVar;
 import imgui.type.ImInt;
 import imgui.type.ImString;
+import net.minecraft.util.Mth;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Objects;
@@ -29,7 +30,7 @@ final class RemoteToolPanel {
             return false;
         }
         if (!tools.allowed(tools.tool)) {
-            Tool fallback = firstTool(tools, groups.getFirst());
+            Tool fallback = firstTool(tools, groups.get(0));
             if (fallback != null) {
                 tools.choose(fallback);
             }
@@ -441,10 +442,10 @@ final class RemoteToolPanel {
     }
 
     private int slider(String id, int value, int min, int max, String format, float width) {
-        sliderBuf[0] = Math.clamp(value, min, max);
+        sliderBuf[0] = Mth.clamp(value, min, max);
         ImGui.setNextItemWidth(width);
         if (ImGui.sliderInt(id, sliderBuf, min, max, format)) {
-            return Math.clamp(sliderBuf[0], min, max);
+            return Mth.clamp(sliderBuf[0], min, max);
         }
         return value;
     }

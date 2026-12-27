@@ -48,7 +48,7 @@ public final class NativeCheck {
         if (System.nanoTime() > deadline) {
             throw new AssertionError("Timeout at " + step);
         }
-        if (!client.isGameLoadFinished() || client.getOverlay() != null || waitTicks-- > 0) {
+        if (client.getOverlay() != null || waitTicks-- > 0) {
             return;
         }
         switch (step) {
@@ -64,7 +64,7 @@ public final class NativeCheck {
                 step = Step.OPEN;
                 client.createWorldOpenFlows().createFreshLevel(id, settings, new WorldOptions(4815L, false, false),
                         registries -> registries.registryOrThrow(net.minecraft.core.registries.Registries.WORLD_PRESET)
-                                .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions(), client.screen);
+                                .getHolderOrThrow(WorldPresets.FLAT).value().createWorldDimensions());
             }
             case OPEN -> {
                 if (client.player == null || client.screen != null || !client.player.onGround()) {

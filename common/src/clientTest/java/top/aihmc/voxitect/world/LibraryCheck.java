@@ -125,9 +125,9 @@ public final class LibraryCheck {
         try (var edit = ctx.open()) {
             for (var p : ctx.session().getSelection(ctx.world())) {
                 var v = p.subtract(base);
-                int x = v.x();
-                int y = v.y();
-                int z = v.z();
+                int x = v.getX();
+                int y = v.getY();
+                int z = v.getZ();
                 int roof = 6 - Math.abs(z - 3);
                 var type = BlockTypes.AIR;
                 if (y == roof) {
@@ -168,7 +168,7 @@ public final class LibraryCheck {
         var saved = BlueprintLibrary.save(ctx, selection, anchor, BLOCKS, "00-cabin", find(ctx, "00-cabin.schem"));
         var model = BlueprintLibrary.inspect(ctx, saved);
         check(model.bounds().equals(selection.bounds()) && model.origin().equals(anchor), model.bounds() + "/" + model.origin());
-        check(model.format().equals("Sponge v3") && model.voxels().stream()
+        check(model.format().equals("Sponge v2") && model.voxels().stream()
                 .anyMatch(v -> v.point().equals(base.add(4, 6, 3)) && v.state().contains("red_terracotta")), "cabin");
         try {
             BlueprintLibrary.save(ctx, selection, base, BLOCKS, "00-cabin", null);
@@ -177,17 +177,31 @@ public final class LibraryCheck {
             BlueprintLibrary.check(ctx, model.revision());
         }
         long ms = (System.nanoTime() - start) / 1_000_000;
+        for (var length : List.of(3, 16)) {
+            var name = "concrete-road-9x" + length + ".schem";
+            var file = root.resolve("Converted").resolve(name);
+            try (var originalFile = LibraryCheck.class.getResourceAsStream("/fixtures/sponge-v3/" + name)) {
+                Files.copy(originalFile, file, java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            }
+            try {
+                BlueprintLibrary.inspect(ctx, find(ctx, "Converted/" + name));
+                throw new IllegalStateException("Unsupported Sponge v3 accepted " + name);
+            } catch (IOException expected) {
+                check(expected.getMessage().contains("Sponge v1/v2"), expected);
+                System.out.println("LIBRARY_V3_REJECT PASS " + name);
+            }
+        }
         legacy(root);
         var arch = BlueprintLibrary.inspect(ctx, find(ctx, "01-arch.schem"));
         var beacon = BlueprintLibrary.inspect(ctx, find(ctx, "02-beacon.schem"));
         var old = BlueprintLibrary.inspect(ctx, find(ctx, "03-wall.schematic"));
         check(arch.format().equals("Sponge v1") && beacon.format().equals("Sponge v2"), "Sponge versions");
         check(old.format().equals("MCEdit") && old.blocks() == 90 && old.warning().contains("原点"), old.warning());
-        check(old.voxels().getFirst().state().contains("cobblestone"), "Legacy numeric mapping");
+        check(old.voxels().get(0).state().contains("cobblestone"), "Legacy numeric mapping");
         var target = "Converted/arch.schem";
         var converted = BlueprintLibrary.convert(ctx, arch.revision(), target, find(ctx, target));
         var modern = BlueprintLibrary.inspect(ctx, converted);
-        check(modern.format().equals("Sponge v3") && modern.origin().equals(arch.origin())
+        check(modern.format().equals("Sponge v2") && modern.origin().equals(arch.origin())
                 && modern.bounds().equals(arch.bounds()) && modern.voxels().equals(arch.voxels()), "converted arch");
         BlueprintLibrary.check(ctx, arch.revision());
         String copy = "Houses/Loft/00-cabin.schem";
@@ -217,7 +231,7 @@ public final class LibraryCheck {
         var index = BlueprintLibrary.index(ctx);
         check(index.view(true, "", "00-cabin").size() == 2
                 && index.view(false, "Houses/Loft", "00-cabin").size() == 1, index);
-        System.out.println("LIBRARY_FILES PASS MCEdit + Sponge v1/v2/v3, saved " + model.blocks()
+        System.out.println("LIBRARY_FILES PASS MCEdit + Sponge v1/v2, saved " + model.blocks()
                 + " blocks, anchor " + anchor + " in " + ms + "ms including reread and overwrite rejection");
     }
 

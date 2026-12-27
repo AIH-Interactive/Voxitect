@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -55,7 +56,7 @@ abstract class GizmoProjection {
 
         float distance(Point a, Point b) {
             var ab = b.minus(a);
-            float t = Math.clamp(minus(a).dot(ab) / Math.max(0.0001f, ab.dot(ab)), 0, 1);
+            float t = Mth.clamp(minus(a).dot(ab) / Math.max(0.0001f, ab.dot(ab)), 0, 1);
             return minus(a.plus(ab.times(t))).length();
         }
     }
@@ -158,7 +159,7 @@ abstract class GizmoProjection {
             }
             if (folded) {
                 direction = spareDirection(slopes, i);
-                length = Math.clamp(scale, 10f, 40f);
+                length = Mth.clamp(scale, 10f, 40f);
                 depth = 0;
             }
             axes.add(new Axis(Part.values()[i], center.plus(direction.times(13)),

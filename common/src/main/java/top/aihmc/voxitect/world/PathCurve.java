@@ -100,8 +100,8 @@ public final class PathCurve {
             throw new IllegalArgumentException("需要 2–1024 个点，悬链垂度 1–100");
         }
         var nodes = new ArrayList<>(input);
-        if (closed && !nodes.getFirst().position.equals(nodes.getLast().position)) {
-            nodes.add(nodes.getFirst());
+        if (closed && !nodes.get(0).position.equals(nodes.get(nodes.size() - 1).position)) {
+            nodes.add(nodes.get(0));
         }
         double length = 0;
         for (int i = 1; i < nodes.size(); i++) {
@@ -148,7 +148,7 @@ public final class PathCurve {
     }
 
     private static void add(List<Mark> out, Vector3 point, double parameter) {
-        if (out.isEmpty() || out.getLast().center.distance(point) > 1e-7) {
+        if (out.isEmpty() || out.get(out.size() - 1).center.distance(point) > 1e-7) {
             Box.checkCoordinates(point.round().toBlockPoint());
             out.add(new Mark(point, parameter));
         }
@@ -222,20 +222,20 @@ public final class PathCurve {
 
     private static Vector3 cable(Vector3 from, Vector3 to, double t, int sag) {
         var point = mix(from, to, t);
-        double width = Math.hypot(to.x() - from.x(), to.z() - from.z());
+        double width = Math.hypot(to.getX() - from.getX(), to.getZ() - from.getZ());
         if (width < 1e-6 || t == 0 || t == 1) {
             return point;
         }
         double scale = width * 100 / (8 * sag);
-        double ratio = (to.y() - from.y()) / (2 * scale * Math.sinh(width / (2 * scale)));
+        double ratio = (to.getY() - from.getY()) / (2 * scale * Math.sinh(width / (2 * scale)));
         double shift = Math.copySign(Math.log(Math.abs(ratio) + Math.hypot(1, ratio)), ratio);
         double low = width / 2 - scale * shift;
-        return point.withY(from.y() + scale * (Math.cosh((width * t - low) / scale) - Math.cosh(low / scale)));
+        return point.withY(from.getY() + scale * (Math.cosh((width * t - low) / scale) - Math.cosh(low / scale)));
     }
 
     private static void gridLine(List<Mark> marks, BlockVector3 from, BlockVector3 to, int base) {
-        int[] p = {from.x(), from.y(), from.z()};
-        int[] diff = {to.x() - p[0], to.y() - p[1], to.z() - p[2]};
+        int[] p = {from.getX(), from.getY(), from.getZ()};
+        int[] diff = {to.getX() - p[0], to.getY() - p[1], to.getZ() - p[2]};
         int length = Math.max(Math.abs(diff[0]), Math.max(Math.abs(diff[1]), Math.abs(diff[2])));
         int[] error = {length / 2, length / 2, length / 2};
         for (int i = 0; i <= length; i++) {

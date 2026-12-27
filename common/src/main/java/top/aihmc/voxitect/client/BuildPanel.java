@@ -57,9 +57,9 @@ final class BuildPanel {
         grow.set(build.grow);
         if (!pivotEditing) {
             BlockVector3 p = build.pivot();
-            pivotX.set(p.x());
-            pivotY.set(p.y());
-            pivotZ.set(p.z());
+            pivotX.set(p.getX());
+            pivotY.set(p.getY());
+            pivotZ.set(p.getZ());
         }
     }
 

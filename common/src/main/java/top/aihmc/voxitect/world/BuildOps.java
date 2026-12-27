@@ -77,7 +77,7 @@ public final class BuildOps {
                     var bounds = expected.bounds();
                     var offsets = BuildGeometry.offsets(bounds, r.direction, r.mode == Mode.STACK ? 0 : r.step, r.count);
                     stack(plan, edit, region, r, offsets);
-                    note = "每份偏移 " + offsets.getFirst() + " · 新增 " + r.count + " 份，保留源区";
+                    note = "每份偏移 " + offsets.get(0) + " · 新增 " + r.count + " 份，保留源区";
                 }
                 case MIRROR -> {
                     plan.require("clipboard.copy");
@@ -100,7 +100,7 @@ public final class BuildOps {
                 }
                 case SMEAR -> {
                     plan.require("region.set");
-                    var source = r.points.getFirst();
+                    var source = r.points.get(0);
                     var block = plan.read(source);
                     if (air(block)) {
                         throw new IllegalArgumentException("请从非空气方块开始拖抹");
@@ -110,7 +110,7 @@ public final class BuildOps {
                             output.put(p.add(r.direction), block);
                         }
                     }
-                    note = "取样 " + block.getBlockType().id() + " · 最远 " + r.count + " 格";
+                    note = "取样 " + block.getBlockType().getId() + " · 最远 " + r.count + " 格";
                 }
                 default -> {
                     plan.require(r.mode == Mode.LINE ? "region.line" : "region.set");
@@ -171,7 +171,7 @@ public final class BuildOps {
             var edges = new LinkedHashSet<BlockVector3>();
             for (var p : region) {
                 for (var step : Cells.SIDES) {
-                    if ((r.mode == Mode.FACES || step.y() == 0) && !region.contains(p.add(step))) {
+                    if ((r.mode == Mode.FACES || step.getY() == 0) && !region.contains(p.add(step))) {
                         edges.add(p);
                         break;
                     }
@@ -185,7 +185,7 @@ public final class BuildOps {
     }
 
     private static int connected(BlockPlan plan, Region region, Request r, Map<BlockVector3, BaseBlock> output) {
-        var seed = r.points.getFirst();
+        var seed = r.points.get(0);
         var source = plan.read(seed);
         if (air(source)) {
             throw new IllegalArgumentException("请点选非空气方块");

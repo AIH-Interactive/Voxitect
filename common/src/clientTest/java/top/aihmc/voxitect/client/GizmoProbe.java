@@ -62,9 +62,17 @@ public final class GizmoProbe {
         return new Gesture("axis-" + step, start.x(), start.y(), end.x(), end.y());
     }
 
+    public static void inspect(Minecraft client, int step) {
+        var editor = EditorProbe.state(client);
+        System.out.println("GIZMO_INPUT step=" + step + " focus=" + client.isWindowActive()
+                + " mouse=" + client.mouseHandler.xpos() + "," + client.mouseHandler.ypos()
+                + " hover=" + editor.gizmo.hover + " busy=" + editor.busy());
+    }
+
     public static void held(Minecraft client, int step) {
         var editor = EditorProbe.state(client);
-        check(editor.gizmo.dragging() && !editor.canConfirm(), "Pointer capture or confirm failed at " + step);
+        check(editor.gizmo.dragging() && !editor.canConfirm(), "Pointer capture or confirm failed at " + step
+                + " focus=" + client.isWindowActive() + " hover=" + editor.gizmo.hover + " busy=" + editor.busy());
         if (step == 1) {
             check(editor.frame().equals(original.shift(BlockVector3.at(2, 3, 0))), "Height drag " + editor.frame());
         }
@@ -99,7 +107,7 @@ public final class GizmoProbe {
 
     public static void file(Minecraft client) {
         var editor = EditorProbe.state(client);
-        editor.library.choose(editor.library.files("").getFirst());
+        editor.library.choose(editor.library.files("").get(0));
         editor.file.start();
         editor.file.landing = target.add(-2, 0, 0);
         editor.file.mirrorX = true;

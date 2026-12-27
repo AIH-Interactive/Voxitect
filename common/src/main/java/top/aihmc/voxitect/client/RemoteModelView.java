@@ -13,6 +13,7 @@ import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.resources.model.BakedModel;
+import net.minecraft.util.Mth;
 import top.aihmc.voxitect.protocol.Cell;
 
 /**
@@ -142,11 +143,11 @@ final class RemoteModelView {
         } else if (active && !activated && !ImGui.isMouseClicked(ImGuiMouseButton.Left)) {
             float nextYaw = (yaw + io.getMouseDeltaX() * 0.65f) % 360f;
             yaw = nextYaw < 0f ? nextYaw + 360f : nextYaw;
-            pitch = Math.clamp(pitch + io.getMouseDeltaY() * 0.65f, -85f, 85f);
+            pitch = Mth.clamp(pitch + io.getMouseDeltaY() * 0.65f, -85f, 85f);
         }
         if (hovered && io.getMouseWheel() != 0f) {
             float factor = io.getMouseWheel() > 0f ? 1.12f : (1f / 1.12f);
-            zoom = Math.clamp(zoom * factor, 0.35f, 4.0f);
+            zoom = Mth.clamp(zoom * factor, 0.35f, 4.0f);
         }
 
         dl.pushClipRect(x0 + 1f, y0 + 1f, x1 - 1f, y1 - 1f, true);

@@ -83,9 +83,9 @@ record ImGuiMesh(ByteBuffer vertices, int[] indices) {
     }
 
     private void vertex(VertexConsumer target, int offset, float scale) {
-        target.addVertex(vertices.getFloat(offset) / scale, vertices.getFloat(offset + 4) / scale, 0)
-                .setUv(vertices.getFloat(offset + 8), vertices.getFloat(offset + 12))
-                .setColor(vertices.get(offset + 16) & 255, vertices.get(offset + 17) & 255,
-                        vertices.get(offset + 18) & 255, vertices.get(offset + 19) & 255);
+        target.vertex(vertices.getFloat(offset) / scale, vertices.getFloat(offset + 4) / scale, 0)
+                .uv(vertices.getFloat(offset + 8), vertices.getFloat(offset + 12))
+                .color(vertices.get(offset + 16) & 255, vertices.get(offset + 17) & 255,
+                        vertices.get(offset + 18) & 255, vertices.get(offset + 19) & 255).endVertex();
     }
 }

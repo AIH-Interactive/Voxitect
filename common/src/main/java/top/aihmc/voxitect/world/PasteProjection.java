@@ -13,6 +13,7 @@ import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockStateHolder;
+import com.sk89q.worldedit.world.block.BlockTypes;
 
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -42,12 +43,13 @@ final class PasteProjection extends NullExtent {
                 .subtract(transform.apply(Vector3.ZERO)).toBlockPoint();
         var out = new PasteProjection();
         Operations.complete(holder.createPaste(out).to(place.target().add(offset)).ignoreAirBlocks(ignoreAir)
-                .ignoreStructureVoidBlocks(true).copyEntities(entities).copyBiomes(biomes).build());
+                .copyEntities(entities).copyBiomes(biomes).build());
         return out;
     }
 
     @Override
     public <B extends BlockStateHolder<B>> boolean setBlock(BlockVector3 p, B block) {
+        if (block.getBlockType() == BlockTypes.STRUCTURE_VOID) return false;
         blocks.put(p, Edits.payload(block.toBaseBlock()));
         return true;
     }
@@ -59,7 +61,7 @@ final class PasteProjection extends NullExtent {
         if (old != null && !old.type().equals(biome)) {
             throw new IllegalArgumentException("同一 4×4×4 单元包含不同群系，请对齐落点或关闭群系粘贴");
         }
-        int bit = (p.x() & 3) + 4 * (p.z() & 3) + 16 * (p.y() & 3);
+        int bit = (p.getX() & 3) + 4 * (p.getZ() & 3) + 16 * (p.getY() & 3);
         long coverage = (old == null ? 0 : old.coverage()) | (1L << bit);
         biomes.put(origin, new Biome(origin, biome, coverage));
         return true;

@@ -21,6 +21,13 @@ class WorkspaceFilesTest {
     private final BlockVector3 b = BlockVector3.at(-24, 77, -4);
 
     @Test
+    void rejectsMissingCoordinateRatherThanRestoringAtOrigin(@TempDir Path folder) throws IOException {
+        var files = new WorkspaceFiles(folder);
+        Files.writeString(folder.resolve("point.json"), "{\"x\":12,\"z\":-7}");
+        assertThrows(IOException.class, () -> files.read("point.json", BlockVector3.class, a));
+    }
+
+    @Test
     void rulerDistinguishesEndToEndPolylineAndInclusiveBounds() {
         var ruler = Measurement.of(List.of(a, a.add(18, 0, 0), b));
         assertEquals(BlockVector3.at(18, 13, 14), ruler.delta());
@@ -43,7 +50,7 @@ class WorkspaceFilesTest {
         var files = new WorkspaceFiles(folder);
         files.write("drafts.json", new ToolShelf.Page(1, List.of(entry)));
         var page = files.read("drafts.json", ToolShelf.Page.class, null);
-        assertEquals(draft, page.entries().getFirst().read(PathDraft.Saved.class));
+        assertEquals(draft, page.entries().get(0).read(PathDraft.Saved.class));
         assertFalse(Files.readString(folder.resolve("drafts.json")).contains("preview"));
     }
 

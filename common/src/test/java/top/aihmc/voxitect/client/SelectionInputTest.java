@@ -129,7 +129,7 @@ class SelectionInputTest {
         assertEquals(box.shift(BlockVector3.at(2, 2, 2)), editor.frame());
         editor.select(EditorState.Tool.INSPECT);
         assertEquals(box, editor.frame());
-        assertEquals(box.shift(BlockVector3.at(2, 2, 2)), editor.shelf.entries.getFirst().read(Box.class));
+        assertEquals(box.shift(BlockVector3.at(2, 2, 2)), editor.shelf.entries.get(0).read(Box.class));
         assertFalse(editor.hasDraft());
     }
 }

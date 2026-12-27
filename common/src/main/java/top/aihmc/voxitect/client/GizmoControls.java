@@ -20,11 +20,11 @@ final class GizmoControls {
 
         Vec3 center() {
             if (box == null) {
-                return new Vec3(pivot.x() + .5, pivot.y() + .5, pivot.z() + .5);
+                return new Vec3(pivot.getX() + .5, pivot.getY() + .5, pivot.getZ() + .5);
             }
             var min = box.min();
             var size = box.size();
-            return new Vec3(min.x() + size.x() * .5, min.y() + size.y() * .5, min.z() + size.z() * .5);
+            return new Vec3(min.getX() + size.getX() * .5, min.getY() + size.getY() * .5, min.getZ() + size.getZ() * .5);
         }
     }
 

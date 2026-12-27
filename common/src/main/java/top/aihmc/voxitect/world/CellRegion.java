@@ -52,7 +52,7 @@ final class CellRegion extends AbstractRegion {
     @Override
     public void shift(BlockVector3 delta) throws RegionOperationException {
         var bounds = cells.bounds().shift(delta);
-        if (world != null && (bounds.min().y() < world.getMinY() || bounds.max().y() > world.getMaxY())) {
+        if (world != null && (bounds.min().getY() < world.getMinY() || bounds.max().getY() > world.getMaxY())) {
             throw new RegionOperationException(TextComponent.of("超出当前世界高度"));
         }
         cells = Cells.of(cells.members().stream().map(p -> p.add(delta)).toList());

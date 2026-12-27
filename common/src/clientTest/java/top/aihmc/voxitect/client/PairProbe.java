@@ -167,7 +167,7 @@ public final class PairProbe extends RemoteProbe {
             case 10 -> {
                 var page = editor.timeline.page;
                 require(page != null && page.cursor() == 1 && page.total() == 1, editor.status);
-                editor.timeline.reverse(page.rows().getLast());
+                editor.timeline.reverse(page.rows().get(page.rows().size() - 1));
                 next(4);
             }
             case 11 -> {
@@ -251,7 +251,7 @@ public final class PairProbe extends RemoteProbe {
             }
             case 3 -> {
                 require(library.page.total() == 1, library.status);
-                var row = library.page.rows().getFirst();
+                var row = library.page.rows().get(0);
                 require(!row.mine() && row.path().equals("双人/公开平台.schem"), row.toString());
                 library.select(row);
                 next(7);

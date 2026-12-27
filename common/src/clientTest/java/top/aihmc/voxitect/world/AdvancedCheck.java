@@ -165,7 +165,7 @@ public final class AdvancedCheck {
 
     public static void run(EditContext ctx) throws Exception {
         var foot = ctx.actor().getBlockIn().toVector().toBlockPoint();
-        center = BlockVector3.at(0, foot.y() + 2, 18);
+        center = BlockVector3.at(0, foot.getY() + 2, 18);
         history(ctx, center.add(10, 8, -31));
         expression(ctx, center.add(-13, 8, -31));
         fluids(ctx, center.add(0, 10, -30));
@@ -173,7 +173,7 @@ public final class AdvancedCheck {
         var selected = Selections.apply(ctx, box);
         try (var writer = ctx.open()) {
             for (var p : Selections.require(ctx, selected)) {
-                if (p.y() == center.y()) {
+                if (p.getY() == center.getY()) {
                     writer.setBlock(p, BlockTypes.SMOOTH_STONE.getDefaultState());
                 }
             }
@@ -184,7 +184,7 @@ public final class AdvancedCheck {
         check(preview.changes() == preview.samples().size() && preview.changes() > 20, preview.note());
         for (var sample : preview.samples()) {
             var p = sample.point();
-            check(p.y() == center.y() && Math.abs(p.x()) <= 13 && Math.abs(p.z() - center.z()) <= 13, sample);
+            check(p.getY() == center.getY() && Math.abs(p.getX()) <= 13 && Math.abs(p.getZ() - center.getZ()) <= 13, sample);
             before.put(p, ctx.world().getFullBlock(p));
         }
         check(preview.samples().stream().map(Edits.Sample::state).distinct().count() == 2, "two materials");

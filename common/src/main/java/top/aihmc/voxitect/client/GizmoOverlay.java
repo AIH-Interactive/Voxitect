@@ -4,6 +4,7 @@ package top.aihmc.voxitect.client;
 import imgui.ImDrawList;
 import imgui.ImGui;
 import imgui.flag.ImDrawFlags;
+import net.minecraft.util.Mth;
 import java.util.List;
 
 /** Pure background-draw-list overlay for the 3D translation, resize, and Y-rotation gizmo. */
@@ -219,8 +220,8 @@ final class GizmoOverlay {
 
         float maxX = Math.max(8f, ImGui.getIO().getDisplaySizeX() - w - 8f);
         float maxY = Math.max(8f, ImGui.getIO().getDisplaySizeY() - h - 8f);
-        bx = Math.clamp(bx, 8f, maxX);
-        by = Math.clamp(by, 8f, maxY);
+        bx = Mth.clamp(bx, 8f, maxX);
+        by = Mth.clamp(by, 8f, maxY);
 
         int borderCol = dragging ? AXIS_HOVER[hover.axis] : PanelWidgets.COL_BORDER;
         draw.addRectFilled(bx, by, bx + w, by + h, PanelWidgets.COL_POPUP_BG, 4f);

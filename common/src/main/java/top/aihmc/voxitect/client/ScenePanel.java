@@ -6,6 +6,7 @@ import imgui.ImGui;
 import imgui.flag.ImGuiCol;
 import imgui.flag.ImGuiColorEditFlags;
 import imgui.type.ImString;
+import net.minecraft.util.Mth;
 import java.util.List;
 import java.util.Locale;
 
@@ -48,7 +49,7 @@ final class ScenePanel {
                 : (selected != null && selected.kind() == SceneNotes.Kind.RULER ? selected.points() : List.of());
 
         if (PanelWidgets.toggleButton("撤点##ruler_pop", thirdW, false, !locked && hasPoints)) {
-            scene.points.removeLast();
+            scene.points.remove(scene.points.size() - 1);
         }
         ImGui.sameLine(0f, 4f);
         if (PanelWidgets.toggleButton("清空##ruler_clr", thirdW, false, !locked && hasPoints)) {
@@ -68,8 +69,8 @@ final class ScenePanel {
 
         Measurement m = Measurement.of(source);
         PanelWidgets.keyValueRow("点数", source.size() + " 点", PanelWidgets.COL_ACCENT_TEXT);
-        PanelWidgets.keyValueRow("起点", PanelWidgets.formatPoint(source.getFirst()), PanelWidgets.COL_TEXT_PRIMARY);
-        PanelWidgets.keyValueRow("终点", PanelWidgets.formatPoint(source.getLast()), PanelWidgets.COL_TEXT_PRIMARY);
+        PanelWidgets.keyValueRow("起点", PanelWidgets.formatPoint(source.get(0)), PanelWidgets.COL_TEXT_PRIMARY);
+        PanelWidgets.keyValueRow("终点", PanelWidgets.formatPoint(source.get(source.size() - 1)), PanelWidgets.COL_TEXT_PRIMARY);
         PanelWidgets.keyValueRow("坐标差", PanelWidgets.formatPoint(m.delta()), PanelWidgets.COL_TEXT_PRIMARY);
         PanelWidgets.keyValueRow("欧氏直线", String.format(Locale.ROOT, "%.2f 格", m.direct()), PanelWidgets.COL_SELECTION);
         PanelWidgets.keyValueRow("折线总长", String.format(Locale.ROOT, "%.2f 格", m.length()), PanelWidgets.COL_WARNING);
@@ -196,9 +197,9 @@ final class ScenePanel {
         try {
             ImGui.setNextItemWidth(availW);
             if (ImGui.colorEdit3("##note_rgb", colorBuf, ImGuiColorEditFlags.NoInputs) && !locked) {
-                int r = Math.clamp(Math.round(colorBuf[0] * 255f), 0, 255);
-                int g = Math.clamp(Math.round(colorBuf[1] * 255f), 0, 255);
-                int b = Math.clamp(Math.round(colorBuf[2] * 255f), 0, 255);
+                int r = Mth.clamp(Math.round(colorBuf[0] * 255f), 0, 255);
+                int g = Mth.clamp(Math.round(colorBuf[1] * 255f), 0, 255);
+                int b = Mth.clamp(Math.round(colorBuf[2] * 255f), 0, 255);
                 scene.color = 0xFF000000 | (r << 16) | (g << 8) | b;
             }
         } finally {

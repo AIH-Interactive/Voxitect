@@ -97,7 +97,8 @@ public final class WorldGuides {
         var stack = RenderSystem.getModelViewStack();
         var shader = RenderSystem.getShader();
         float width = RenderSystem.getShaderLineWidth();
-        stack.pushMatrix().mul(view);
+        stack.pushPose();
+        stack.mulPoseMatrix(view);
         RenderSystem.applyModelViewMatrix();
         try {
             var layer = editor.layer();
@@ -122,22 +123,22 @@ public final class WorldGuides {
             RenderSystem.depthMask(true);
             RenderSystem.enableCull();
             RenderSystem.disableBlend();
-            stack.popMatrix();
+            stack.popPose();
             RenderSystem.applyModelViewMatrix();
         }
     }
 
     private void draw(PoseStack poses, List<Box> boxes, boolean overlay) {
         if (boxes.isEmpty() && (!overlay || lines.isEmpty())) return;
-        var tessellator = Tesselator.getInstance();
+        var buffer = Tesselator.getInstance().getBuilder();
         RenderSystem.setShader(GameRenderer::getPositionColorShader);
-        var fill = tessellator.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
+        buffer.begin(VertexFormat.Mode.TRIANGLE_STRIP, DefaultVertexFormat.POSITION_COLOR);
         Map<Float, List<Box>> outlines = new LinkedHashMap<>();
         for (var box : boxes) {
             var bounds = box.bounds;
             int argb = box.style.fill;
             if ((argb >>> 24) != 0) {
-                LevelRenderer.addChainedFilledBoxVertices(poses, fill, bounds.minX - eye.x, bounds.minY - eye.y,
+                LevelRenderer.addChainedFilledBoxVertices(poses, buffer, bounds.minX - eye.x, bounds.minY - eye.y,
                         bounds.minZ - eye.z, bounds.maxX - eye.x, bounds.maxY - eye.y, bounds.maxZ - eye.z,
                         red(argb), green(argb), blue(argb), (argb >>> 24) / 255f);
             }
@@ -145,11 +146,11 @@ public final class WorldGuides {
                 outlines.computeIfAbsent(box.style.width, ignored -> new ArrayList<>()).add(box);
             }
         }
-        submit(fill);
+        submit(buffer);
         RenderSystem.setShader(GameRenderer::getRendertypeLinesShader);
         outlines.forEach((width, group) -> {
             RenderSystem.lineWidth(width);
-            var buffer = tessellator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+            buffer.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
             for (var box : group) {
                 int argb = box.style.color;
                 LevelRenderer.renderLineBox(poses, buffer, box.bounds.move(-eye.x, -eye.y, -eye.z),
@@ -161,7 +162,7 @@ public final class WorldGuides {
         lines.forEach((width, group) -> {
             if (group.isEmpty()) return;
             RenderSystem.lineWidth(width);
-            var buffer = tessellator.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
+            buffer.begin(VertexFormat.Mode.LINES, DefaultVertexFormat.POSITION_COLOR_NORMAL);
             for (var line : group) {
                 var normal = line.b.subtract(line.a).normalize();
                 vertex(buffer, line.a, line.color, normal);
@@ -172,12 +173,12 @@ public final class WorldGuides {
     }
 
     private void vertex(BufferBuilder buffer, Vec3 position, int color, Vec3 normal) {
-        buffer.addVertex((float) (position.x - eye.x), (float) (position.y - eye.y), (float) (position.z - eye.z))
-                .setColor(color).setNormal((float) normal.x, (float) normal.y, (float) normal.z);
+        buffer.vertex((float) (position.x - eye.x), (float) (position.y - eye.y), (float) (position.z - eye.z))
+                .color(color).normal((float) normal.x, (float) normal.y, (float) normal.z).endVertex();
     }
 
     private static void submit(BufferBuilder buffer) {
-        var mesh = buffer.build();
+        var mesh = buffer.endOrDiscardIfEmpty();
         if (mesh != null) BufferUploader.drawWithShader(mesh);
     }
 

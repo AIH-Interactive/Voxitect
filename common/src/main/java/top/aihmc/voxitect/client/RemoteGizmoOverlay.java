@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import net.minecraft.util.Mth;
 import imgui.ImDrawList;
 import imgui.ImGui;
 import imgui.flag.ImDrawFlags;
@@ -183,8 +184,8 @@ final class RemoteGizmoOverlay {
 
         float maxX = Math.max(8f, ImGui.getIO().getDisplaySizeX() - w - 8f);
         float maxY = Math.max(8f, ImGui.getIO().getDisplaySizeY() - h - 8f);
-        bx = Math.clamp(bx, 8f, maxX);
-        by = Math.clamp(by, 8f, maxY);
+        bx = Mth.clamp(bx, 8f, maxX);
+        by = Mth.clamp(by, 8f, maxY);
 
         int borderCol = dragging ? AXIS_HOVER[focus.axis] : COL_BORDER;
         draw.addRectFilled(bx, by, bx + w, by + h, COL_POPUP_BG, 4f);

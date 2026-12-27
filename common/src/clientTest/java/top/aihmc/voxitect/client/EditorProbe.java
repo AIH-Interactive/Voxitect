@@ -58,7 +58,7 @@ public final class EditorProbe {
                 || library.yaw != 35 || library.zoom != 1) {
             throw new AssertionError("Subfolder navigation or camera reset " + library.folder);
         }
-        System.out.println("LIBRARY_NESTED PASS " + library.files("").getFirst().path());
+        System.out.println("LIBRARY_NESTED PASS " + library.files("").get(0).path());
     }
 
     public static boolean ready(Minecraft client) {

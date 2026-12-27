@@ -15,7 +15,7 @@ import zipfile
 
 from bridge_check import CACHE, LAB, ROOT, prepare
 import reload_check
-from fabric_check import CLIENT, CLIENT_RUNS, MOD, PLATFORM, client_args, configure_pair, paired_clients, prepare_library
+from mod_check import CLIENT, CLIENT_RUNS, MOD, PLATFORM, client_args, configure_pair, paired_clients, prepare_library
 
 # Modrinth version IDs. Each column is a distinct build, never a substitute for a missing release.
 # Minecraft: (WorldEdit, FAWE Bukkit, FAWE Paper)
@@ -90,7 +90,7 @@ def base_game(server, directory):
 def scenario(version, platform, engine, backend, story="bridgematrix", variant=None):
     if story not in ("bridgematrix", "bridgepair", "crosslibrary", "denied", "permissions", "remotereload"):
         raise ValueError("Unknown Bridge acceptance scenario")
-    if platform not in ("Paper", "Spigot") or backend != "OpenGL":
+    if platform not in ("Paper", "Spigot") or backend not in ("OpenGL", "Vulkan"):
         raise ValueError("Select the exact server and rendering platform")
     if engine not in ("WorldEdit", "FastAsyncWorldEdit"):
         raise ValueError("Choose exactly one engine")
@@ -202,8 +202,8 @@ def verify(directory, port, server, data):
             if data["platform"] != data["route"] or data["engine"] != data["activeEngine"]:
                 raise AssertionError("Incorrect server or engine dispatch")
             if data["story"] == "bridgepair":
-                data["guestLoader"] = os.getenv("VOXITECT_BRIDGE_GUEST", PLATFORM)
-                paired_clients(directory, port, guest_loader=data["guestLoader"])
+                data["guestLoader"] = PLATFORM
+                paired_clients(directory, port)
                 data["observed"] = "two players, shared library, stale preview, undo, conflict-safe inverse"
             else:
                 run_client(directory, port, data, process.stdin)

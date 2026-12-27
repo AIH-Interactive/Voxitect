@@ -21,9 +21,9 @@ final class BiomeCellTest {
             var source = BlockVector3.at(axis, axis - 59, 11 - axis);
             var point = BiomeCell.writePoint(source);
             assertEquals(BiomeCell.origin(source), BiomeCell.origin(point));
-            assertEquals((source.x() >> 2) & 3, point.x() & 3);
-            assertEquals((source.y() >> 2) & 3, point.y() & 3);
-            assertEquals((source.z() >> 2) & 3, point.z() & 3);
+            assertEquals((source.getX() >> 2) & 3, point.getX() & 3);
+            assertEquals((source.getY() >> 2) & 3, point.getY() & 3);
+            assertEquals((source.getZ() >> 2) & 3, point.getZ() & 3);
         }
     }
 
@@ -35,6 +35,6 @@ final class BiomeCellTest {
         assertEquals(64, points.size());
         assertTrue(points.contains(origin.add(3, 3, 3)));
         assertFalse(BiomeCell.allMatch(origin, p -> !p.equals(origin.add(1, 2, 3))));
-        assertFalse(BiomeCell.allMatch(origin, p -> p.y() < -61));
+        assertFalse(BiomeCell.allMatch(origin, p -> p.getY() < -61));
     }
 }

@@ -2,6 +2,7 @@
 package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import top.aihmc.voxitect.world.BlueprintLibrary;
 import top.aihmc.voxitect.world.Placement;
@@ -73,7 +74,7 @@ final class ScatterDraft {
     }
 
     void weight(int index, int value) {
-        pool.set(index, new ScatterOps.Source(pool.get(index).file(), Math.clamp(value, 0, 1000)));
+        pool.set(index, new ScatterOps.Source(pool.get(index).file(), Mth.clamp(value, 0, 1000)));
     }
 
     void removeSource(int index) {

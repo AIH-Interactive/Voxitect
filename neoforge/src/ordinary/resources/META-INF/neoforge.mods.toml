@@ -1,8 +1,0 @@
-modLoader="javafml"
-loaderVersion="[4,)"
-license="GPL-3.0-or-later"
-
-[[mods]]
-modId="ordinary_join_check"
-version="1.0.0"
-displayName="Ordinary client join check"

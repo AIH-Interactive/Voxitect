@@ -25,6 +25,7 @@ import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
 import net.minecraft.client.renderer.texture.TextureAtlas;
 import net.minecraft.resources.ResourceLocation;
+import net.minecraft.util.Mth;
 import net.minecraft.world.item.ItemStack;
 import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
@@ -115,7 +116,7 @@ public final class ImGuiRenderer implements AutoCloseable {
 
     long icon(String name) {
         return icons.computeIfAbsent(name, key -> {
-            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("voxitect", "textures/gui/icons/" + key + "_48.png");
+            ResourceLocation id = new ResourceLocation("voxitect", "textures/gui/icons/" + key + "_48.png");
             try (InputStream stream = client.getResourceManager().open(id)) {
                 return upload(NativeImage.read(stream));
             } catch (IOException error) {
@@ -177,7 +178,7 @@ public final class ImGuiRenderer implements AutoCloseable {
         ImGui.setCurrentContext(context);
         try {
             long now = System.nanoTime();
-            io.setDeltaTime(lastFrame == 0 ? 1f / 60 : Math.clamp((now - lastFrame) / 1e9f, 0.001f, 0.1f));
+            io.setDeltaTime(lastFrame == 0 ? 1f / 60 : Mth.clamp((now - lastFrame) / 1e9f, 0.001f, 0.1f));
             lastFrame = now;
             io.setDisplaySize(width * scale, height * scale);
             float density = (float) client.getWindow().getGuiScale() / scale;
@@ -265,9 +266,10 @@ public final class ImGuiRenderer implements AutoCloseable {
             RenderSystem.disableDepthTest();
             RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
             RenderSystem.setShaderColor(1, 1, 1, 1);
-            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            var buffer = Tesselator.getInstance().getBuilder();
+            buffer.begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
             emit.accept(buffer);
-            var mesh = buffer.build();
+            var mesh = buffer.endOrDiscardIfEmpty();
             if (mesh != null) BufferUploader.drawWithShader(mesh);
         } finally {
             graphics.disableScissor();
@@ -292,7 +294,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     }
 
     void releaseInput() {
-        // Fabric can fire CLIENT_STOPPING before Minecraft disconnects and removes the screen.
+        // A loader shutdown event can precede the final screen removal.
         if (!closed) {
             io.clearEventsQueue();
             io.clearInputKeys();

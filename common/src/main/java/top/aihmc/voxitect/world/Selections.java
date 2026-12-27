@@ -93,7 +93,7 @@ public final class Selections {
     }
 
     public static void checkHeight(EditContext ctx, Box box) {
-        if (box.min().y() < ctx.world().getMinY() || box.max().y() > ctx.world().getMaxY()) {
+        if (box.min().getY() < ctx.world().getMinY() || box.max().getY() > ctx.world().getMaxY()) {
             throw new IllegalArgumentException("超出当前维度高度 " + ctx.world().getMinY() + " 至 " + ctx.world().getMaxY());
         }
     }

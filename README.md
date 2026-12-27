@@ -2,23 +2,28 @@
 
 Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多人游戏。编辑时隐藏手臂和快捷栏，方块操作与服务端 WorldEdit 或 FAWE 共享撤销记录。
 
-## 1.21.1 推荐组合
+## 1.20.1 推荐组合
 
-Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包，两个包不能混装。该版未提供 Forge 包。把对应的 JAR 和前置模组放入 `mods/`。
+Minecraft Java 1.20.1 使用 Java 17 和原版 OpenGL。该版提供 Forge 包，未提供 NeoForge 包。把对应的 JAR 和前置模组放入 `mods/`。
 
 | 加载器 | 客户端和对应专用服用包 | 实测环境 |
 | --- | --- | --- |
-| Fabric | `voxitect-1.21.1-fabric-0.1.0-universal.jar` | Fabric Loader 0.20.1、[Fabric API 0.116.19+1.21.1](https://modrinth.com/mod/fabric-api/versions?g=1.21.1) |
-| NeoForge | `voxitect-1.21.1-neoforge-0.1.0-universal.jar` | NeoForge 21.1.268 |
+| Forge | `voxitect-1.20.1-forge-0.1.0-universal.jar` | Forge 47.4.32 |
 
-单机、局域网宿主和模组专用服另装 [WorldEdit 7.3.8](https://modrinth.com/plugin/worldedit/version/WTAFvuRx)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
+单机、局域网宿主和模组专用服另装 [WorldEdit 7.2.15](https://modrinth.com/plugin/worldedit/version/Wrlqaul6)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
 
 插件服在 `plugins/` 安装 `voxitect-bridge-0.1.0.jar` 和匹配的 WorldEdit 或 FastAsyncWorldEdit，启用其中一种。Voxitect 不限制引擎版本，推荐选择已验证的组合。
 
 | 同版直连 | WorldEdit | FastAsyncWorldEdit |
 | --- | --- | --- |
-| Paper 1.21.1 构建 133 | Bukkit 7.3.9 | Paper 2.16.3 |
-| Spigot 1.21.1 构建 4344 | Bukkit 7.3.9 | Bukkit 2.16.1 |
+| Paper 1.20.1 构建 196 | Bukkit 7.2.20 | 2.11.0 |
+| Spigot 1.20.1 构建 3871 | Bukkit 7.2.20 | 2.11.0 |
+
+模组和 WE 插件服用 Java 17。本版 FAWE 插件服实测运行于 Java 21。
+
+本机 Spigot 3871 + WE 7.2.20 曾在进入游戏前发生 30 秒读超时。压缩阈值为 `-1` 和默认的 `256` 时都遇到过。上表通过的直连编辑使用默认值 `256`。
+
+附加转服检查中，Velocity 4.4.1 从 Paper 切至 Spigot 后，原草稿、选区与私人库均已隔离。Forge 47.4.32 处理第二个登录包时报 `Duplicate handler name: forge:vanilla_filter`，整条转服路线记为 **FAIL**。推荐同版直连。
 
 客户端包内已包含 ImGui 绑定、中文字体和原生库，详见[服主指南与同版验收记录](docs/MULTIPLAYER.md#同版直连验收)。本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
 
@@ -37,8 +42,8 @@ Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包
 
 ## 蓝图与公路示例
 
-单机读取 WorldEdit 配置的蓝图目录，默认是 `config/worldedit/schematics/`，支持 Sponge v1–v3 和 MCEdit，保存为 Sponge v3。单机蓝图不设固定文件大小或体积上限，实际容量取决于内存、格式和引擎。静态模型最多预览 8,192 个非空气方块。
+单机读取 WorldEdit 配置的蓝图目录，默认是 `config/worldedit/schematics/`，支持 Sponge v1、v2 和 MCEdit，保存为 Sponge v2。WE 7.2.15 无法读取 v3，转换时请保留原件。单机蓝图不设固定文件大小或体积上限，实际容量取决于内存、格式和引擎。静态模型最多预览 8,192 个非空气方块。
 
 联机时，未安装 WE 的客户端使用 `config/voxitect/blueprints/`。连接成功后可浏览个人库和公共库，按权限保存到本地、服务器或两边。可切换全部蓝图和按文件夹浏览。服务器默认限制为每份 16 MiB 和 262,144 格。修改配置后，控制台或获授权的玩家可用 `/voxitect reload` 让新限额立即生效。
 
-把[示例蓝图](examples/roads/)复制到蓝图目录，在「蓝图库」选中一份。单机进入「路径与建模」→「公路」，点「使用已选蓝图路面」。多人选择「路径与散布」→「蓝图延伸」。用 **9×16** 蓝图依次点击四个控制点绘制贝塞尔弯道，或选 **9×3** 蓝图并切到「手绘延伸」左键拖动。两份蓝图都是左右各 4 格灰色混凝土，中间 1 格白线。预览满意后按 **Enter**。
+单机把[1.20.1 版路面](examples/roads/1.20.1/)复制到蓝图目录。联机可用[通用版路面](examples/roads/)下的同名文件，在「蓝图库」选中一份。单机进入「路径与建模」→「公路」，点「使用已选蓝图路面」。多人选择「路径与散布」→「蓝图延伸」。用 **9×16** 蓝图依次点击四个控制点绘制贝塞尔弯道，或选 **9×3** 蓝图并切到「手绘延伸」左键拖动。两份蓝图都是左右各 4 格灰色混凝土，中间 1 格白线。预览满意后按 **Enter**。

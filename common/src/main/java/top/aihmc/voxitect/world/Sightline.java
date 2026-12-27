@@ -36,7 +36,7 @@ public record Sightline(View view, int depth, boolean nonSolid) {
         }
 
         public BlockVector3 project(BlockVector3 anchor, Vec3 ray) {
-            var normal = new Vec3(face.x(), face.y(), face.z());
+            var normal = new Vec3(face.getX(), face.getY(), face.getZ());
             double rate = normal.dot(ray);
             if (Math.abs(rate) < 1e-8) {
                 return null;
@@ -50,22 +50,22 @@ public record Sightline(View view, int depth, boolean nonSolid) {
         }
 
         BlockVector2 flatten(BlockVector3 p) {
-            return BlockVector2.at(face.x() == 0 ? p.x() : p.z(), face.y() == 0 ? p.y() : p.z());
+            return BlockVector2.at(face.getX() == 0 ? p.getX() : p.getZ(), face.getY() == 0 ? p.getY() : p.getZ());
         }
 
         BlockVector3 expand(BlockVector3 anchor, BlockVector3 uv) {
-            if (face.x() != 0) {
-                return BlockVector3.at(anchor.x(), uv.z(), uv.x());
+            if (face.getX() != 0) {
+                return BlockVector3.at(anchor.getX(), uv.getZ(), uv.getX());
             }
-            if (face.y() != 0) {
-                return BlockVector3.at(uv.x(), anchor.y(), uv.z());
+            if (face.getY() != 0) {
+                return BlockVector3.at(uv.getX(), anchor.getY(), uv.getZ());
             }
-            return BlockVector3.at(uv.x(), uv.z(), anchor.z());
+            return BlockVector3.at(uv.getX(), uv.getZ(), anchor.getZ());
         }
     }
 
     private static Vec3 center(BlockVector3 point) {
-        return new Vec3(point.x() + 0.5, point.y() + 0.5, point.z() + 0.5);
+        return new Vec3(point.getX() + 0.5, point.getY() + 0.5, point.getZ() + 0.5);
     }
 
     Set<BlockVector3> collect(List<BlockVector3> points, Predicate<BlockVector3> surface) {
@@ -78,7 +78,7 @@ public record Sightline(View view, int depth, boolean nonSolid) {
         var trace = new Trace(surface);
         var eye = view.eye();
         for (var uv : polygon) {
-            var direction = center(view.expand(points.getFirst(), uv)).subtract(eye).normalize();
+            var direction = center(view.expand(points.get(0), uv)).subtract(eye).normalize();
             trace.remaining = 0;
             trace.front.clear();
             BlockGetter.traverseBlocks(eye, eye.add(direction.scale(RANGE)), trace,

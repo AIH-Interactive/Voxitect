@@ -84,9 +84,9 @@ final class PlacementPanel {
     }
 
     private static void setVec(BlockVector3 v, ImInt x, ImInt y, ImInt z) {
-        x.set(v.x());
-        y.set(v.y());
-        z.set(v.z());
+        x.set(v.getX());
+        y.set(v.getY());
+        z.set(v.getZ());
     }
 
     private void drawHeader(EditorState editor, FileDraft file, BlueprintLibrary.Model model, boolean busy) {
@@ -192,9 +192,9 @@ final class PlacementPanel {
         }
         ImGui.sameLine(0f, 4f);
         boolean atFileOrigin = model.origin().equals(file.origin)
-                && origX.get() == model.origin().x()
-                && origY.get() == model.origin().y()
-                && origZ.get() == model.origin().z();
+                && origX.get() == model.origin().getX()
+                && origY.get() == model.origin().getY()
+                && origZ.get() == model.origin().getZ();
         if (PanelWidgets.toggleButton("恢复文件原点##place_reset_orig", halfW, false, !busy && !atFileOrigin)) {
             file.origin = model.origin();
             setVec(model.origin(), origX, origY, origZ);

@@ -11,12 +11,12 @@ import com.sk89q.worldedit.world.block.BlockTypes;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
-import net.minecraft.nbt.NbtAccounterException;
 import net.minecraft.nbt.NbtIo;
 import net.minecraft.resources.ResourceLocation;
 import top.aihmc.voxitect.world.SchematicFiles.Entry;
 
 import java.io.ByteArrayInputStream;
+import java.io.DataInputStream;
 import java.io.EOFException;
 import java.io.IOException;
 import java.nio.file.Files;
@@ -25,9 +25,10 @@ import java.nio.file.StandardCopyOption;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.CRC32;
+import java.util.zip.GZIPInputStream;
 import java.util.zip.ZipException;
 
-import static com.sk89q.worldedit.extent.clipboard.io.BuiltInClipboardFormat.SPONGE_V3_SCHEMATIC;
+import static com.sk89q.worldedit.extent.clipboard.io.BuiltInClipboardFormat.SPONGE_SCHEMATIC;
 
 /** WorldEdit readers and registry lookups execute in the integrated server's request. */
 public final class BlueprintLibrary {
@@ -88,10 +89,11 @@ public final class BlueprintLibrary {
 
     private static CompoundTag preflight(byte[] bytes) throws IOException {
         CompoundTag root;
-        try {
-            root = NbtIo.readCompressed(new ByteArrayInputStream(bytes), NbtAccounter.create(availableHeap()));
-        } catch (NbtAccounterException limit) {
-            throw new IOException("蓝图所需内存不足或 NBT 嵌套过深", limit);
+        try (var in = new DataInputStream(new GZIPInputStream(new ByteArrayInputStream(bytes)))) {
+            root = NbtIo.read(in, new NbtAccounter(availableHeap()));
+        } catch (RuntimeException invalid) {
+            // 1.20.1 reports quota, depth and decoder failures as unchecked exceptions.
+            throw new IOException("蓝图所需内存不足、嵌套过深或 NBT 无效", invalid);
         } catch (ZipException | EOFException corrupt) {
             throw new IOException("蓝图压缩数据损坏或不完整", corrupt);
         }
@@ -118,6 +120,9 @@ public final class BlueprintLibrary {
         var path = SchematicFiles.resolve(root(), entry);
         var bytes = contents(path);
         var metadata = preflight(bytes);
+        if (metadata.getInt("Version") > 2) {
+            throw new IOException("当前 WorldEdit 仅支持 Sponge v1/v2，请使用适合 1.20.1 的蓝图");
+        }
         if (!(ClipboardFormats.findByFile(path.toFile()) instanceof BuiltInClipboardFormat format)) {
             throw new IOException("蓝图损坏或格式暂不支持");
         }
@@ -160,9 +165,8 @@ public final class BlueprintLibrary {
             if (!tag.contains("Offset")) {
                 notes.add("缺少 Offset，按默认偏移定位");
             }
-            var blocks = source.format == SPONGE_V3_SCHEMATIC ? tag.getCompound("Blocks") : tag;
             int unknown = 0;
-            for (var state : blocks.getCompound("Palette").getAllKeys()) {
+            for (var state : tag.getCompound("Palette").getAllKeys()) {
                 int bracket = state.indexOf('[');
                 var id = ResourceLocation.tryParse(bracket < 0 ? state : state.substring(0, bracket));
                 if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
@@ -173,8 +177,7 @@ public final class BlueprintLibrary {
                 notes.add(unknown + " 项旧版或未知方块，可能被替换");
             }
         }
-        var blocks = source.format == SPONGE_V3_SCHEMATIC ? tag.getCompound("Blocks") : tag;
-        int tiles = blocks.getList("BlockEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).size() + blocks.getList("TileEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).size();
+        int tiles = tag.getList("BlockEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).size() + tag.getList("TileEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).size();
         if (tiles != blockEntities) {
             notes.add("方块实体 " + tiles + " → " + blockEntities);
         }
@@ -193,7 +196,7 @@ public final class BlueprintLibrary {
         int tiles = 0;
         for (var point : clip.getRegion()) {
             var block = clip.getFullBlock(point);
-            if (block.getNbtReference() != null) {
+            if (block.getNbtData() != null) {
                 tiles++;
             }
             if (!block.getBlockType().getMaterial().isAir() && block.getBlockType() != BlockTypes.STRUCTURE_VOID
@@ -203,9 +206,7 @@ public final class BlueprintLibrary {
         }
         String format = switch (source.format) {
             case MCEDIT_SCHEMATIC -> "MCEdit";
-            case SPONGE_V1_SCHEMATIC -> "Sponge v1";
-            case SPONGE_V2_SCHEMATIC -> "Sponge v2";
-            case SPONGE_V3_SCHEMATIC -> "Sponge v3";
+            case SPONGE_SCHEMATIC -> "Sponge v" + source.metadata.getInt("Version");
         };
         return new Model(source.revision, format, new Box(clip.getMinimumPoint(), clip.getMaximumPoint()),
                 clip.getOrigin(), nonAir, tiles, clip.getEntities().size(), clip.hasBiomes(),
@@ -236,7 +237,7 @@ public final class BlueprintLibrary {
         var temp = Files.createTempFile(file.getParent(), ".voxitect-", ".tmp");
         try {
             try (var stream = Files.newOutputStream(temp);
-                 var writer = SPONGE_V3_SCHEMATIC.getWriter(stream)) {
+                 var writer = SPONGE_SCHEMATIC.getWriter(stream)) {
                 writer.write(clip);
             }
             preflight(contents(temp));
@@ -248,8 +249,8 @@ public final class BlueprintLibrary {
                         || source != null && Files.isSameFile(file, SchematicFiles.resolve(root, source))) {
                     throw new IOException("请使用不同于源文件的新名称");
                 }
-                preflight(contents(file));
-                if (ClipboardFormats.findByFile(file.toFile()) != SPONGE_V3_SCHEMATIC) {
+                var existing = preflight(contents(file));
+                if (existing.getInt("Version") != 2 || ClipboardFormats.findByFile(file.toFile()) != SPONGE_SCHEMATIC) {
                     throw new IOException("保留旧格式及未知文件，请另存为新名称");
                 }
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);

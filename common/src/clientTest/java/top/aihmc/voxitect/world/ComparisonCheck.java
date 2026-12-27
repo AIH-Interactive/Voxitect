@@ -30,7 +30,7 @@ public final class ComparisonCheck {
     }
 
     private static BlockPos pos(BlockVector3 point) {
-        return new BlockPos(point.x(), point.y(), point.z());
+        return new BlockPos(point.getX(), point.getY(), point.getZ());
     }
 
     private static void archive(EditContext ctx, ServerLevel level, BlockVector3 base) throws Exception {
@@ -44,7 +44,7 @@ public final class ComparisonCheck {
         ((ChestBlockEntity) level.getBlockEntity(chest)).setItem(4, new ItemStack(Items.DIAMOND, 7));
         var text = new SignText().setMessage(0, Component.literal("东门 07"));
         ((SignBlockEntity) level.getBlockEntity(sign)).setText(text, true);
-        var stand = new ArmorStand(level, base.x() + 4.5, base.y() + 1, base.z() + 0.5);
+        var stand = new ArmorStand(level, base.getX() + 4.5, base.getY() + 1, base.getZ() + 0.5);
         stand.setYRot(90);
         check(level.addFreshEntity(stand), "stand");
         var anchor = base.add(1, 0, 0);
@@ -55,7 +55,7 @@ public final class ComparisonCheck {
         var root = BlueprintLibrary.root();
         var file = root.resolve("gate-v2.schem");
         try (var stream = Files.newOutputStream(file);
-             var writer = BuiltInClipboardFormat.SPONGE_V2_SCHEMATIC.getWriter(stream)) {
+             var writer = BuiltInClipboardFormat.SPONGE_SCHEMATIC.getWriter(stream)) {
             writer.write(original.getClipboard());
         }
         var model = BlueprintLibrary.inspect(ctx, SchematicFiles.describe(root, file));
@@ -77,7 +77,7 @@ public final class ComparisonCheck {
             var spawned = ctx.world().getEntities(region);
             check(spawned.size() == (entities ? 1 : 0), spawned);
             if (entities) {
-                var where = spawned.getFirst().getLocation();
+                var where = spawned.get(0).getLocation();
                 check(where.toVector().toBlockPoint().equals(target.add(4, 1, 0))
                         && Math.abs(where.getYaw() - 90) < 0.1, where);
             }
@@ -106,7 +106,7 @@ public final class ComparisonCheck {
 
     private static ShapeOps.Preview lasso(EditContext ctx, Selections.Snapshot selection, BlockVector3 origin,
                                            int depth, boolean include) throws Exception {
-        var view = new Sightline.View(origin.x() + 1.5, origin.y() + 1.5, origin.z() - 8.5, BlockVector3.at(0, 0, -1));
+        var view = new Sightline.View(origin.getX() + 1.5, origin.getY() + 1.5, origin.getZ() - 8.5, BlockVector3.at(0, 0, -1));
         var corners = List.of(origin, origin.add(2, 0, 0), origin.add(2, 2, 0), origin.add(0, 2, 0));
         var request = new ShapeOps.Request(ShapeOps.Mode.LASSO, Cells.Combine.REPLACE, corners, 0, 0, false, 0, 32,
                 false, ShapeOps.Filter.ANY, false, new Sightline(view, depth, include));
@@ -130,7 +130,7 @@ public final class ComparisonCheck {
         var front = lasso(ctx, selection, origin, 1, false);
         var outside = lasso(ctx, selection, origin, -1, false);
         var all = lasso(ctx, selection, origin, 1, true);
-        check(front.cells().members().size() == 9 && front.cells().members().stream().allMatch(p -> p.z() == origin.z()), front);
+        check(front.cells().members().size() == 9 && front.cells().members().stream().allMatch(p -> p.getZ() == origin.getZ()), front);
         check(outside.cells().members().size() == 9 && outside.air() == 8 && outside.cells().members().contains(torch), outside);
         check(all.cells().members().contains(torch) && !all.cells().members().contains(torch.add(0, 0, 1)), all);
         try {
@@ -162,7 +162,7 @@ public final class ComparisonCheck {
     }
 
     public static void run(EditContext ctx, ServerLevel level) throws Exception {
-        var y = ctx.actor().getBlockIn().toVector().toBlockPoint().y() + 5;
+        var y = ctx.actor().getBlockIn().toVector().toBlockPoint().getY() + 5;
         archive(ctx, level, BlockVector3.at(9, y, -16));
         wand(ctx, BlockVector3.at(-14, y, -16));
         depth(ctx, BlockVector3.at(-1, y, -16));

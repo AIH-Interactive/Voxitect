@@ -22,10 +22,10 @@ class PathCurveTest {
         var c = node(12, 43, 14, 5, 90);
         for (var kind : Kind.values()) {
             var line = PathCurve.sample(List.of(a, b, c), kind, false, 20);
-            assertEquals(a.position(), line.getFirst().block());
-            assertEquals(c.position(), line.getLast().block());
-            assertEquals(2, line.getFirst().radius(), 1e-8);
-            assertEquals(5, line.getLast().radius(), 1e-8);
+            assertEquals(a.position(), line.get(0).block());
+            assertEquals(c.position(), line.get(line.size() - 1).block());
+            assertEquals(2, line.get(0).radius(), 1e-8);
+            assertEquals(5, line.get(line.size() - 1).radius(), 1e-8);
             double last = -1;
             for (var sample : line) {
                 var f = sample.frame();
@@ -67,14 +67,14 @@ class PathCurveTest {
             var deck = PathMesh.deck(PathCurve.sample(nodes, kind, false, 15));
             var rows = new java.util.TreeMap<Integer, java.util.TreeSet<Integer>>();
             for (var p : deck.keySet()) {
-                assertTrue(rows.computeIfAbsent(p.z(), z -> new java.util.TreeSet<>()).add(p.x()));
+                assertTrue(rows.computeIfAbsent(p.getZ(), z -> new java.util.TreeSet<>()).add(p.getX()));
             }
             assertEquals(29, rows.size(), kind.toString());
             for (var row : rows.values()) {
                 assertEquals(row.last() - row.first() + 1, row.size());
             }
             for (var point : List.of(first, last)) {
-                assertEquals(9, rows.get(point.position().z()).size());
+                assertEquals(9, rows.get(point.position().getZ()).size());
                 for (int x = -4; x <= 4; x++) {
                     var cell = deck.get(point.position().add(x, 0, 0));
                     assertNotNull(cell, kind + " " + point + " " + x);
@@ -93,7 +93,7 @@ class PathCurveTest {
         var rows = new java.util.TreeMap<Integer, java.util.Set<Integer>>();
         var white = new java.util.HashSet<BlockVector3>();
         deck.forEach((p, cell) -> {
-            assertTrue(rows.computeIfAbsent(p.z(), z -> new java.util.TreeSet<>()).add(p.x()), "stacked " + p);
+            assertTrue(rows.computeIfAbsent(p.getZ(), z -> new java.util.TreeSet<>()).add(p.getX()), "stacked " + p);
             if (cell.stripe()) {
                 white.add(p);
             }
@@ -104,12 +104,12 @@ class PathCurveTest {
         }
         assertEquals(7, rows.get(0).size());
         assertEquals(9, rows.get(29).size());
-        assertTrue(white.contains(nodes.getFirst().position()) && white.contains(nodes.getLast().position()));
-        var previous = nodes.getFirst().position();
+        assertTrue(white.contains(nodes.get(0).position()) && white.contains(nodes.get(nodes.size() - 1).position()));
+        var previous = nodes.get(0).position();
         for (var sample : samples) {
             var p = sample.block();
-            assertTrue(white.stream().anyMatch(mark -> mark.x() == p.x() && mark.z() == p.z()
-                    && Math.abs(mark.y() - p.y()) <= 1), "missing white " + p);
+            assertTrue(white.stream().anyMatch(mark -> mark.getX() == p.getX() && mark.getZ() == p.getZ()
+                    && Math.abs(mark.getY() - p.getY()) <= 1), "missing white " + p);
             assertTrue(previous.distanceSq(p) <= 3);
             previous = p;
         }
@@ -123,21 +123,21 @@ class PathCurveTest {
         var mid = curve.get(curve.size() / 2);
         assertEquals(0, mid.center().distance(Vector3.at(4, 0, 6)), 1e-7);
         assertEquals(4, mid.radius(), 1e-7);
-        assertEquals(1, mid.frame().forward().x(), 1e-6);
-        assertEquals(-1, mid.frame().side().z(), 1e-6);
+        assertEquals(1, mid.frame().forward().getX(), 1e-6);
+        assertEquals(-1, mid.frame().side().getZ(), 1e-6);
         var vertical = PathCurve.frame(Vector3.UNIT_Y, 45);
-        assertEquals(1, vertical.side().cross(vertical.up()).y(), 1e-7);
+        assertEquals(1, vertical.side().cross(vertical.up()).getY(), 1e-7);
     }
 
     @Test
     void closedPathAndHangingCableKeepExpectedShapeAndRejectUnboundedTravel() {
         var nodes = List.of(node(-6, 0, 0, 1, 0), node(6, 0, 0, 1, 0));
         var cable = PathCurve.sample(nodes, Kind.CATENARY, false, 20);
-        assertTrue(cable.get(cable.size() / 2).center().y() < -2);
-        var closed = PathCurve.sample(List.of(nodes.getFirst(), nodes.getLast(), node(0, 4, 8, 1, 0)),
+        assertTrue(cable.get(cable.size() / 2).center().getY() < -2);
+        var closed = PathCurve.sample(List.of(nodes.get(0), nodes.get(nodes.size() - 1), node(0, 4, 8, 1, 0)),
                 Kind.CATMULL, true, 20);
-        assertEquals(closed.getFirst().block(), closed.getLast().block());
+        assertEquals(closed.get(0).block(), closed.get(closed.size() - 1).block());
         assertThrows(IllegalArgumentException.class, () -> PathCurve.sample(
-                List.of(nodes.getFirst(), node(29999990, 20, 0, 1, 0)), Kind.DDA, false, 20));
+                List.of(nodes.get(0), node(29999990, 20, 0, 1, 0)), Kind.DDA, false, 20));
     }
 }

@@ -65,7 +65,7 @@ final class CellSelector implements RegionSelector {
         if (exact == null) {
             corners.explainRegionAdjust(actor, session);
         } else {
-            actor.print(getSelectionInfoLines().getFirst());
+            actor.print(getSelectionInfoLines().get(0));
         }
     }
 

@@ -45,8 +45,8 @@ public final class ShapeOps {
             var type = Materials.mask(ctx, edit, block);
             var condition = Materials.mask(ctx, edit, mask);
             var adjacent = Materials.mask(ctx, edit, neighbor);
-            return point -> {
-                if (point.y() < minY || point.y() > maxY || !type.test(point) || !condition.test(point)) {
+            return Materials.mask(point -> {
+                if (point.getY() < minY || point.getY() > maxY || !type.test(point) || !condition.test(point)) {
                     return false;
                 }
                 if (neighbor.isBlank()) {
@@ -54,13 +54,13 @@ public final class ShapeOps {
                 }
                 for (var step : Cells.SIDES) {
                     var other = point.add(step);
-                    if (other.y() >= ctx.world().getMinY() && other.y() <= ctx.world().getMaxY()
+                    if (other.getY() >= ctx.world().getMinY() && other.getY() <= ctx.world().getMaxY()
                             && adjacent.test(other)) {
                         return !invertNeighbor;
                     }
                 }
                 return invertNeighbor;
-            };
+            });
         }
     }
 
@@ -86,14 +86,14 @@ public final class ShapeOps {
 
     private static Region region(EditContext ctx, Request request) {
         var points = request.points;
-        var a = points.getFirst();
-        var b = points.getLast();
+        var a = points.get(0);
+        var b = points.get(points.size() - 1);
         var radius = b.subtract(a);
-        int rx = Math.abs(radius.x());
-        int ry = Math.abs(radius.y());
-        int rz = Math.abs(radius.z());
-        int low = Math.min(a.y(), b.y()) - request.below;
-        int high = Math.max(a.y(), b.y()) + request.above;
+        int rx = Math.abs(radius.getX());
+        int ry = Math.abs(radius.getY());
+        int rz = Math.abs(radius.getZ());
+        int low = Math.min(a.getY(), b.getY()) - request.below;
+        int high = Math.max(a.getY(), b.getY()) + request.above;
         return switch (request.mode) {
             case BOX -> new CuboidRegion(ctx.world(), a, b);
             case CYLINDER -> new CylinderRegion(ctx.world(), a,
@@ -105,7 +105,7 @@ public final class ShapeOps {
                 if (outline.stream().distinct().count() < 3) {
                     throw new IllegalArgumentException("轮廓至少需要 3 个不同的水平位置");
                 }
-                yield new Polygonal2DRegion(ctx.world(), outline, a.y() - request.below, a.y() + request.above);
+                yield new Polygonal2DRegion(ctx.world(), outline, a.getY() - request.below, a.getY() + request.above);
             }
             case CONVEX -> {
                 var hull = new ConvexPolyhedralRegion(ctx.world());
@@ -124,10 +124,10 @@ public final class ShapeOps {
     private static Cells candidate(EditContext ctx, EditSession edit, Request request,
                                    Cells previous, Mask filter) {
         if (request.mode == Mode.WAND) {
-            var seed = request.points.getLast();
+            var seed = request.points.get(request.points.size() - 1);
             var original = edit.getBlock(seed);
             return Cells.connected(seed, request.gap, request.limit, request.horizontalOnly, p -> {
-                if (p.y() < ctx.world().getMinY() || p.y() > ctx.world().getMaxY()
+                if (p.getY() < ctx.world().getMinY() || p.getY() > ctx.world().getMaxY()
                         || request.within && !previous.members().contains(p)) {
                     return false;
                 }
@@ -139,7 +139,7 @@ public final class ShapeOps {
         Iterable<BlockVector3> points;
         if (request.mode == Mode.LASSO && request.sight != null) {
             points = request.sight.collect(request.points, p -> {
-                if (p.y() < ctx.world().getMinY() || p.y() > ctx.world().getMaxY()) {
+                if (p.getY() < ctx.world().getMinY() || p.getY() > ctx.world().getMaxY()) {
                     return false;
                 }
                 var material = edit.getBlock(p).getBlockType().getMaterial();
@@ -157,7 +157,7 @@ public final class ShapeOps {
         }
         var matched = new LinkedHashSet<BlockVector3>();
         for (var p : points) {
-            if (p.y() >= ctx.world().getMinY() && p.y() <= ctx.world().getMaxY() && filter.test(p)) {
+            if (p.getY() >= ctx.world().getMinY() && p.getY() <= ctx.world().getMaxY() && filter.test(p)) {
                 matched.add(p);
             }
         }

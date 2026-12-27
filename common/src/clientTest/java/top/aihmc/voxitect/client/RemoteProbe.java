@@ -71,7 +71,7 @@ public class RemoteProbe {
             case 1 -> {
                 require(a.to(b).equals(editor.box) && editor.volume == 63, "Selection not synchronized");
                 require(editor.gizmo.layout != null && editor.gizmo.layout.axes().size() == 3, "Missing gizmo");
-                var axis = editor.gizmo.layout.axes().getFirst();
+                var axis = editor.gizmo.layout.axes().get(0);
                 handle = axis.start().plus(axis.direction().times(30));
                 offset = handle.plus(axis.offset(1));
                 move(client, handle);

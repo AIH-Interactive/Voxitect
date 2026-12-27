@@ -6,7 +6,7 @@ import imgui.ImGui;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiKey;
 import imgui.flag.ImGuiPopupFlags;
-import net.minecraft.util.StringUtil;
+import net.minecraft.SharedConstants;
 import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
@@ -64,7 +64,7 @@ public final class RemoteScreen extends Screen implements EditorView {
     }
 
     @Override
-    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+    public void renderBackground(GuiGraphics graphics) {
         // Keep the world visible without the menu blur.
     }
 
@@ -115,9 +115,9 @@ public final class RemoteScreen extends Screen implements EditorView {
     }
 
     @Override
-    public boolean mouseScrolled(double x, double y, double dx, double dy) {
+    public boolean mouseScrolled(double x, double y, double dy) {
         mouseMoved(x, y);
-        io.addMouseWheelEvent((float) dx, (float) dy);
+        io.addMouseWheelEvent(0, (float) dy);
         return true;
     }
 
@@ -191,7 +191,7 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     @Override
     public boolean charTyped(char character, int modifiers) {
-        if (textInput && StringUtil.isAllowedChatCharacter(character)) {
+        if (textInput && SharedConstants.isAllowedChatCharacter(character)) {
             io.addInputCharacterUTF16((short) character);
         }
         return true;

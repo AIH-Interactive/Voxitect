@@ -105,7 +105,7 @@ final class Draft {
         step.before.forEach(before::putIfAbsent);
         if (before.size() > Selection.MAX_CELLS) throw new IllegalArgumentException("累计读取范围过大");
         step.after.forEach((p, block) -> {
-            if (before.get(p).equals(block)) after.remove(p);
+            if (BlockValues.same(before.get(p), block)) after.remove(p);
             else after.put(p, block);
         });
         if (after.size() > limit) throw new IllegalArgumentException("累计笔迹超过引擎上限");
@@ -131,7 +131,7 @@ final class Draft {
 
     void put(Engine engine, Cell point, BaseBlock block) {
         var old = read(engine, point);
-        if (old.equals(block)) {
+        if (BlockValues.same(old, block)) {
             after.remove(point);
         } else {
             if (!allows(point)) return;
@@ -169,7 +169,7 @@ final class Draft {
         var next = scan.next((point, original) -> {
             engine.peer.check(point);
             if (tool.equals("history.reverse") && !after.containsKey(point)) return null;
-            return world.getFullBlock(Engine.vector(point)).equals(original) ? null : point;
+            return BlockValues.same(world.getFullBlock(Engine.vector(point)), original) ? null : point;
         });
         if (next == null || next.equals(markers())) return null;
         next.points().forEach(engine.peer::check);
@@ -189,7 +189,7 @@ final class Draft {
             engine.peer.check(point);
             var vector = Engine.vector(point);
             if (tool.equals("history.reverse") && !after.containsKey(point)) continue;
-            if (!engine.peer.actor().getWorld().getFullBlock(vector).equals(entry.getValue())) {
+            if (!BlockValues.same(engine.peer.actor().getWorld().getFullBlock(vector), entry.getValue())) {
                 if (tool.equals("history.reverse")) {
                     after.remove(point);
                     skipped.add(point);
@@ -258,7 +258,7 @@ final class Draft {
                 var point = entry.getKey();
                 var vector = Engine.vector(point);
                 var old = before.get(point);
-                if (tool.equals("history.reverse") && !edit.getFullBlock(vector).equals(old)) {
+                if (tool.equals("history.reverse") && !BlockValues.same(edit.getFullBlock(vector), old)) {
                     skipped.add(point);
                     continue;
                 }

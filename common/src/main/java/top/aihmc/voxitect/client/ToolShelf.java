@@ -133,7 +133,7 @@ final class ToolShelf {
             list.removeIf(entry -> entry.tool == editor.tool);
             var bounds = editor.selection == null ? null : editor.selection.bounds();
             var entry = new Entry(editor.tool, System.currentTimeMillis(), bounds, JSON.toJsonTree(snapshot));
-            list.addFirst(entry);
+            list.add(0, entry);
             write(list);
             restored = entry;
             message = "已保存 " + editor.tool.label + " 草稿";

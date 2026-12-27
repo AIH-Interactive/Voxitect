@@ -261,7 +261,7 @@ final class ShapePanel {
         int countCol = count >= min ? PanelWidgets.COL_SUCCESS : PanelWidgets.COL_WARNING;
         PanelWidgets.keyValueRow(sightLasso ? "轮廓点数" : "已选点", count + " 个 (至少 " + min + ")", countCol);
         if (!sightLasso && !shape.points.isEmpty()) {
-            PanelWidgets.keyValueRow("末点", PanelWidgets.formatPoint(shape.points.getLast()),
+            PanelWidgets.keyValueRow("末点", PanelWidgets.formatPoint(shape.points.get(shape.points.size() - 1)),
                     PanelWidgets.COL_TEXT_PRIMARY);
         }
 

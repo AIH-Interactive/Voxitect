@@ -59,7 +59,7 @@ final class ShapeDraft {
 
     void remove() {
         if (!points.isEmpty() && !editor.busy()) {
-            points.removeLast();
+            points.remove(points.size() - 1);
             changed();
         }
     }
@@ -85,7 +85,7 @@ final class ShapeDraft {
                     points.clear();
                 }
                 if (points.size() == 2) {
-                    points.removeLast();
+                    points.remove(points.size() - 1);
                 }
             }
             case POLYGON, CONVEX -> {
@@ -95,7 +95,7 @@ final class ShapeDraft {
             }
             default -> throw new IllegalStateException("不能在筛选模式添加坐标");
         }
-        if (points.isEmpty() || !points.getLast().equals(point)) {
+        if (points.isEmpty() || !points.get(points.size() - 1).equals(point)) {
             points.add(point);
         }
         editor.status = mode.label + " · " + points.size() + " 个点";

@@ -95,7 +95,7 @@ final class BuildGeometry {
     /** The pattern records WorldEdit's generated locations. Its extent cannot touch a live world. */
     static Set<BlockVector3> generate(BuildOps.Request request) throws Exception {
         var points = request.points();
-        var center = points.getFirst();
+        var center = points.get(0);
         int radius = request.radius();
         int height = request.count();
         var axis = request.direction();
@@ -129,15 +129,15 @@ final class BuildGeometry {
                     session.makeCylinder(BlockVector3.ZERO, recorder, radius, height, fill);
                     var aligned = new LinkedHashSet<BlockVector3>();
                     for (var p : out) {
-                        var cross = axis.x() != 0 ? BlockVector3.at(0, p.x(), p.z())
-                                : axis.z() != 0 ? BlockVector3.at(p.x(), p.z(), 0) : p.withY(0);
-                        aligned.add(center.add(cross).add(axis.multiply(p.y())));
+                        var cross = axis.getX() != 0 ? BlockVector3.at(0, p.getX(), p.getZ())
+                                : axis.getZ() != 0 ? BlockVector3.at(p.getX(), p.getZ(), 0) : p.withY(0);
+                        aligned.add(center.add(cross).add(axis.multiply(p.getY())));
                     }
                     return aligned;
                 }
                 case LINE, DRAW, ERASE -> {
                     var line = request.mode() == BuildOps.Mode.LINE || points.size() == 1
-                            ? List.of(center, points.getLast()) : points;
+                            ? List.of(center, points.get(points.size() - 1)) : points;
                     int diameter = radius * 2 + 1;
                     var stroke = Cells.stroke(line);
                     var bounds = stroke.bounds();

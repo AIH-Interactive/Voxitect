@@ -1,5 +1,6 @@
 """Move one real client through Velocity between two fresh loopback backends."""
 from contextlib import contextmanager, ExitStack
+import os
 import queue
 import socket
 import subprocess
@@ -28,7 +29,8 @@ def service(directory, jar, *, proxy=False):
                     ready.put(True)
             ready.put(False)
 
-    command = ["java", "-Xms192m", "-Xmx640m" if proxy else "-Xmx1400m", "-XX:ActiveProcessorCount=3",
+    java = os.environ.get("VOXITECT_PROXY_JAVA", "java") if proxy else "java"
+    command = [java, "-Xms192m", "-Xmx640m" if proxy else "-Xmx1400m", "-XX:ActiveProcessorCount=3",
                "-Dfile.encoding=UTF-8", "-Dvoxitect.traceDispatch=true", "-jar", str(jar)]
     if not proxy:
         command.append("nogui")

@@ -50,7 +50,7 @@ final class AdvancedDraft {
             editor.error = "最多 4096 个落点";
             return;
         }
-        if (points.isEmpty() || !points.getLast().equals(point)) {
+        if (points.isEmpty() || !points.get(points.size() - 1).equals(point)) {
             points.add(point);
         }
         editor.status = (fluid ? "流体起点 " : "表达式笔迹 ") + points.size() + " · 松开预览";

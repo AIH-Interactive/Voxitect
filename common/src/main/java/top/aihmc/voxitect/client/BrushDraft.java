@@ -71,7 +71,7 @@ final class BrushDraft {
             points.clear();
             normal = editor.face;
         }
-        if (points.isEmpty() || !points.getLast().equals(p)) {
+        if (points.isEmpty() || !points.get(points.size() - 1).equals(p)) {
             points.add(p);
         }
         editor.status = mode.label + " · " + points.size() + " 个落点 · 松开预览";
@@ -130,9 +130,9 @@ final class BrushDraft {
         protect = shape.protect();
         subtract = shape.subtract();
         normal = shape.direction();
-        axisX = shape.axes().x() == 1;
-        axisY = shape.axes().y() == 1;
-        axisZ = shape.axes().z() == 1;
+        axisX = shape.axes().getX() == 1;
+        axisY = shape.axes().getY() == 1;
+        axisZ = shape.axes().getZ() == 1;
         cone = shape.cone();
         lockY = saved.lockY;
         preview();

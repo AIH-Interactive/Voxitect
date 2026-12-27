@@ -53,7 +53,11 @@ public final class ScatterProbe {
     }
 
     public static GizmoProbe.Gesture site(Minecraft client, int index) {
+        var editor = EditorProbe.state(client);
         var p = project(client, ScatterCheck.sites.get(index));
+        System.out.println("SCATTER_INPUT site=" + index + " x=" + p.x() + " y=" + p.y()
+                + " focus=" + client.isWindowActive() + " previous=" + editor.hover
+                + " stroke=" + editor.scatter.stroke.size() + " busy=" + editor.busy());
         return new GizmoProbe.Gesture("point", p.x(), p.y(), p.x(), p.y());
     }
 
@@ -62,11 +66,12 @@ public final class ScatterProbe {
         var draft = editor.scatter;
         original = List.copyOf(draft.stamps);
         check(editor.preview != null && draft.active == 0 && original.size() >= 4
-                && original.stream().map(ScatterOps.Stamp::source).distinct().count() == 2, editor.status + original);
+                && original.stream().map(ScatterOps.Stamp::source).distinct().count() == 2, editor.status + original + " focus=" + client.isWindowActive()
+                        + " hover=" + editor.hover + " stroke=" + draft.stroke.size());
         check(!ScatterCheck.draw() || original.size() == ScatterCheck.sites.size(), "missing stroke sites");
         for (int i = 1; i < original.size(); i++) {
             var stamp = original.get(i);
-            var p = project(client, stamp.placement().target().withY(stamp.bounds().max().y()));
+            var p = project(client, stamp.placement().target().withY(stamp.bounds().max().getY()));
             if (editor.gizmo.layout.pick(p) == null && p.y() < 495) {
                 selected = i;
                 return new GizmoProbe.Gesture("select", p.x(), p.y(), p.x(), p.y());

@@ -16,6 +16,7 @@ import com.sk89q.worldedit.util.Location;
 import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.world.block.BaseBlock;
 import com.sk89q.worldedit.world.block.BlockTypes;
+import top.aihmc.voxitect.service.BlockValues;
 
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -133,7 +134,7 @@ public final class ClipboardOps {
                 var clip = captured.getClipboard();
                 var area = clip.getRegion();
                 for (var p : actual) {
-                    Edits.check(area.contains(p) && writer.getFullBlock(p).equals(clip.getFullBlock(p)));
+                    Edits.check(area.contains(p) && BlockValues.same(writer.getFullBlock(p), clip.getFullBlock(p)));
                     if (request.options.biomes) {
                         Edits.check(writer.getBiome(p).equals(clip.getBiome(p)));
                     }
@@ -182,7 +183,7 @@ public final class ClipboardOps {
             checkPoint(ctx, edit, p);
             var old = edit.getFullBlock(p);
             observed.putIfAbsent(p, old);
-            if (!old.equals(e.getValue())) {
+            if (!BlockValues.same(old, e.getValue())) {
                 if (paste.blocks.containsKey(p) && !old.getBlockType().getMaterial().isAir()) {
                     collisions++;
                 }

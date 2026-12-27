@@ -1,6 +1,0 @@
-base.archivesName = 'voxitect-common'
-
-dependencies {
-    api project(':protocol')
-    implementation project(':service')
-}

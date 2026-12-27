@@ -2,6 +2,7 @@
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Camera;
+import net.minecraft.util.Mth;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
 import top.aihmc.voxitect.protocol.Cell;
@@ -29,7 +30,7 @@ final class RemoteGizmo extends GizmoProjection {
             case 1 -> box.height();
             default -> box.length();
         };
-        amount = Math.clamp(amount, -256, 256);
+        amount = Mth.clamp(amount, -256, 256);
         if (part.side < 0) amount = Math.min(size - 1, amount);
         if (part.side > 0) amount = Math.max(1 - size, amount);
         int dx = part.axis == 0 ? amount : 0;

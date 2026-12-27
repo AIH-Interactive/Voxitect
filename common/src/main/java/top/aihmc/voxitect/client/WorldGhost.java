@@ -33,7 +33,7 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
         poses.pushPose();
         try {
             // Subtract the camera in double precision before copying the result to the float pose.
-            poses.translate(target.x() + 0.5 - camera.x, target.y() + 0.5 - camera.y, target.z() + 0.5 - camera.z);
+            poses.translate(target.getX() + 0.5 - camera.x, target.getY() + 0.5 - camera.y, target.getZ() + 0.5 - camera.z);
             var pass = RenderType.entityTranslucent(TextureAtlas.LOCATION_BLOCKS, false);
             var pose = poses.last();
             var consumer = output.getBuffer(pass);
@@ -41,9 +41,9 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
             var normal = new Vector3f();
             for (var face : mesh.faces) {
                 var point = face.point();
-                float dx = point.x() - origin.x();
-                float dy = point.y() - origin.y();
-                float dz = point.z() - origin.z();
+                float dx = point.x() - origin.getX();
+                float dy = point.y() - origin.getY();
+                float dz = point.z() - origin.getZ();
                 var quad = face.quad();
                 var d = quad.getDirection();
                 rotation.transform(normal.set(d.getStepX(), d.getStepY(), d.getStepZ()));
@@ -55,10 +55,11 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
                     if (painting) {
                         v.fma(0.008f, normal);
                     }
-                    consumer.addVertex(pose, v).setColor((painting ? 0xD0000000 : 0x99000000) | face.color())
-                            .setUv(BlueprintMesh.component(quad, index, 4), BlueprintMesh.component(quad, index, 5))
-                            .setOverlay(OverlayTexture.NO_OVERLAY).setLight(LightTexture.FULL_BRIGHT)
-                            .setNormal(pose, normal.x, normal.y, normal.z);
+                    consumer.vertex(pose.pose(), v.x, v.y, v.z)
+                            .color((painting ? 0xD0000000 : 0x99000000) | face.color())
+                            .uv(BlueprintMesh.component(quad, index, 4), BlueprintMesh.component(quad, index, 5))
+                            .overlayCoords(OverlayTexture.NO_OVERLAY).uv2(LightTexture.FULL_BRIGHT)
+                            .normal(pose.normal(), normal.x, normal.y, normal.z).endVertex();
                 }
             }
         } finally {

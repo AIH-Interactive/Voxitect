@@ -61,11 +61,11 @@ final class PanelWidgets {
     }
 
     static String formatPoint(BlockVector3 point) {
-        return point == null ? "无" : point.x() + ", " + point.y() + ", " + point.z();
+        return point == null ? "无" : point.getX() + ", " + point.getY() + ", " + point.getZ();
     }
 
     static String formatSize(BlockVector3 size) {
-        return size == null ? "无" : size.x() + " × " + size.y() + " × " + size.z();
+        return size == null ? "无" : size.getX() + " × " + size.getY() + " × " + size.getZ();
     }
 
     static String formatVolume(long volume) {

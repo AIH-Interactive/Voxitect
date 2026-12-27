@@ -582,7 +582,7 @@ def check_guest_library(observer, session, revision):
     print("GUEST_LIBRARY PASS isolated private, shared read, no exports or world changes", flush=True)
 
 
-def prepare(platform, engine, port, *, version="1.20.1", provider=None):
+def prepare(platform, engine, port, *, version="1.20.1", provider=None, compression=256):
     if os.getenv("VOXITECT_ACCEPT_EULA") != "true":
         raise RuntimeError("Accept the Minecraft EULA for the local test server before using this fixture")
     directory = Path(tempfile.mkdtemp(prefix=f"{platform}-{version}-{engine}-", dir=LAB))
@@ -614,7 +614,7 @@ def prepare(platform, engine, port, *, version="1.20.1", provider=None):
     (directory / "eula.txt").write_text("eula=true\n")
     (directory / "server.properties").write_text(
         f"server-ip=127.0.0.1\nserver-port={port}\nonline-mode=false\nenforce-secure-profile=false\n"
-        "network-compression-threshold=-1\nview-distance=3\nsimulation-distance=3\nlevel-type=minecraft:flat\n"
+        f"network-compression-threshold={compression}\nview-distance=3\nsimulation-distance=3\nlevel-type=minecraft:flat\n"
         'generator-settings={"biome":"minecraft:plains","layers":[{"block":"minecraft:bedrock","height":1},'
         '{"block":"minecraft:stone","height":3}]}\n'
         "generate-structures=false\nspawn-protection=0\ngamemode=creative\nallow-flight=true\n"
@@ -633,7 +633,8 @@ def run(platform, engine, *, setup=None, check=None):
     with socket.socket() as listener:
         listener.bind(("127.0.0.1", 0))
         port = listener.getsockname()[1]
-    directory, server = prepare(platform, engine, port)
+    # Only the raw protocol fixture needs uncompressed frames. SDK clients use the server default.
+    directory, server = prepare(platform, engine, port, compression=-1)
     if setup:
         setup(directory, engine)
     command = ["java", "-Xms320m", "-Xmx1200m", "-XX:ActiveProcessorCount=3",
