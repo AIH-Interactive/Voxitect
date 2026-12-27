@@ -17,6 +17,8 @@ concurrency:
 
 env:
   VERSION: ${{ inputs.version }}
+  IMGUI_REV: b164a88602af3e28483efbb4d85aea372010c7c5 # v1.92.7.1
+  NDK_VERSION: 28.2.13676358
 
 jobs:
   plan:
@@ -42,24 +44,41 @@ jobs:
     needs: plan
     name: Generate shared JNI sources
     runs-on: ubuntu-24.04
+    outputs:
+      jni_key: ${{ steps.inputs.outputs.key }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ needs.plan.outputs.native_sha }}
           persist-credentials: false
+      - id: inputs
+        env:
+          GENERATOR: ${{ hashFiles('native/build.gradle', 'native/settings.gradle', 'gradlew', 'gradle/wrapper/*') }}
+        run: |
+          binding=$(sed -n 's/^imgui_version=//p' gradle.properties)
+          test -n "$binding" && test -n "$GENERATOR" || exit 1
+          echo "key=jni-v1-jdk25-$IMGUI_REV-$binding-$GENERATOR" >> "$GITHUB_OUTPUT"
+      - uses: actions/cache@v5
+        id: jni
+        with:
+          path: native/build/shared
+          key: ${{ steps.inputs.outputs.key }}
       - uses: actions/checkout@v7
+        if: steps.jni.outputs.cache-hit != 'true'
         with:
           repository: SpaiR/imgui-java
-          ref: b164a88602af3e28483efbb4d85aea372010c7c5 # v1.92.7.1
+          ref: ${{ env.IMGUI_REV }}
           submodules: true
           path: native/build/imgui-java
           persist-credentials: false
       - uses: actions/setup-java@v6
+        if: steps.jni.outputs.cache-hit != 'true'
         with:
           distribution: temurin
           java-version: '25'
           cache: gradle
       - run: ./gradlew -p native prepareJni --console=plain
+        if: steps.jni.outputs.cache-hit != 'true'
       - uses: actions/upload-artifact@v7
         with:
           name: sources
@@ -107,42 +126,53 @@ jobs:
         with:
           ref: ${{ needs.plan.outputs.native_sha }}
           persist-credentials: false
+      # Bump native-v1 when changing compiler flags outside the hashed build files.
+      - uses: actions/cache@v5
+        id: binary
+        with:
+          path: native/build/platforms/${{ matrix.id }}
+          key: >-
+            native-v1-${{ matrix.id }}-${{ matrix.os }}-${{ needs.prepare.outputs.jni_key }}-${{ hashFiles('native/CMakeLists.txt') }}-${{ matrix.dockerfile && hashFiles('native/linux/build.sh', format('native/linux/{0}', matrix.dockerfile)) || (matrix.id == 'android-arm64-v8a' && env.NDK_VERSION || 'host') }}
       - uses: actions/download-artifact@v8
+        if: steps.binary.outputs.cache-hit != 'true'
         with:
           name: sources
           path: native/build/shared
       - uses: actions/setup-java@v6
-        if: runner.os == 'Windows' || runner.os == 'macOS'
+        if: steps.binary.outputs.cache-hit != 'true' && (runner.os == 'Windows' || runner.os == 'macOS')
         with:
           distribution: ${{ matrix.id == 'windows-arm64' && 'microsoft' || 'temurin' }}
           java-version: '25'
       - name: Compile Linux native
-        if: startsWith(matrix.id, 'linux-')
+        if: steps.binary.outputs.cache-hit != 'true' && startsWith(matrix.id, 'linux-')
         run: |
           docker build -f "native/linux/${{ matrix.dockerfile }}" -t voxitect-linux native/linux
           docker run --rm --mount "type=bind,src=$PWD/native,dst=/src" voxitect-linux "${{ matrix.id }}"
       - name: Configure Windows
-        if: runner.os == 'Windows'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'Windows'
         run: cmake -S native -B native/build/target -A ${{ matrix.arch }}
       - name: Configure macOS
-        if: runner.os == 'macOS'
+        if: steps.binary.outputs.cache-hit != 'true' && runner.os == 'macOS'
         run: >-
           cmake -S native -B native/build/target -DCMAKE_BUILD_TYPE=Release
           -DCMAKE_OSX_ARCHITECTURES=${{ matrix.arch }} -DCMAKE_OSX_DEPLOYMENT_TARGET=11.0
+      - name: Install Android command-line tools and NDK
+        if: steps.binary.outputs.cache-hit != 'true' && matrix.id == 'android-arm64-v8a'
+        uses: android-actions/setup-android@v3
+        with:
+          packages: 'ndk;${{ env.NDK_VERSION }}'
       - name: Configure Android with the NDK
-        if: matrix.id == 'android-arm64-v8a'
-        env:
-          NDK_VERSION: 28.2.13676358
+        if: steps.binary.outputs.cache-hit != 'true' && matrix.id == 'android-arm64-v8a'
         run: |
-          sdkmanager --install "ndk;$NDK_VERSION"
+          test -f "$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake"
           cmake -S native -B native/build/target -DCMAKE_BUILD_TYPE=Release \
             -DCMAKE_TOOLCHAIN_FILE="$ANDROID_HOME/ndk/$NDK_VERSION/build/cmake/android.toolchain.cmake" \
             -DANDROID_PLATFORM=android-26 -DANDROID_ABI=arm64-v8a -DANDROID_STL=c++_static
       - name: Compile native library
-        if: "!startsWith(matrix.id, 'linux-')"
+        if: steps.binary.outputs.cache-hit != 'true' && !startsWith(matrix.id, 'linux-')
         run: cmake --build native/build/target --config Release --target imgui-java64 --parallel 3
       - name: Stage native library
-        if: "!startsWith(matrix.id, 'linux-')"
+        if: steps.binary.outputs.cache-hit != 'true' && !startsWith(matrix.id, 'linux-')
         run: cmake --install native/build/target --config Release --strip --prefix native/build/platforms/${{ matrix.id }}
       - uses: actions/upload-artifact@v7
         with:
