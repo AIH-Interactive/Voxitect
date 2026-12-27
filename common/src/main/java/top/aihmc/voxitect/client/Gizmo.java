@@ -12,9 +12,10 @@ final class Gizmo extends GizmoProjection {
     private Gizmo() {}
 
     static Point projectPoint(Matrix4f matrix, Vec3 camera, float width, float height, BlockVector3 point) {
+        if (!FloorSlice.visible(point.y())) return null;
         var clip = matrix.transform(new Vector4f((float) (point.x() + 0.5 - camera.x),
                 (float) (point.y() + 0.5 - camera.y), (float) (point.z() + 0.5 - camera.z), 1));
-        return clip.w <= 0.05f ? null
+        return outside(matrix, clip) ? null
                 : new Point((1 + clip.x / clip.w) * width / 2, (1 - clip.y / clip.w) * height / 2);
     }
 

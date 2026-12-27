@@ -23,7 +23,11 @@ public record Sightline(View view, int depth, boolean nonSolid) {
         }
     }
 
-    public record View(double x, double y, double z, BlockVector3 face) {
+    public record View(double x, double y, double z, BlockVector3 face, Vec3 parallel) {
+        public View(double x, double y, double z, BlockVector3 face) {
+            this(x, y, z, face, null);
+        }
+
         public View {
             if (!Cells.SIDES.contains(face) || !Double.isFinite(x) || !Double.isFinite(y) || !Double.isFinite(z)) {
                 throw new IllegalArgumentException("套索需要有效的视角和起始面");
@@ -35,16 +39,20 @@ public record Sightline(View view, int depth, boolean nonSolid) {
         }
 
         public BlockVector3 project(BlockVector3 anchor, Vec3 ray) {
+            return project(anchor, eye(), ray);
+        }
+
+        public BlockVector3 project(BlockVector3 anchor, Vec3 origin, Vec3 ray) {
             var normal = new Vec3(face.x(), face.y(), face.z());
             double rate = normal.dot(ray);
             if (Math.abs(rate) < 1e-8) {
                 return null;
             }
-            double distance = center(anchor).subtract(eye()).dot(normal) / rate;
+            double distance = center(anchor).subtract(origin).dot(normal) / rate;
             if (distance <= 0 || distance > RANGE) {
                 return null;
             }
-            var point = eye().add(ray.scale(distance));
+            var point = origin.add(ray.scale(distance));
             return BlockVector3.at(point.x, point.y, point.z);
         }
 
@@ -77,10 +85,12 @@ public record Sightline(View view, int depth, boolean nonSolid) {
         var trace = new Trace(surface);
         var eye = view.eye();
         for (var uv : polygon) {
-            var direction = center(view.expand(points.getFirst(), uv)).subtract(eye).normalize();
+            Vec3 offset = center(view.expand(points.getFirst(), uv)).subtract(eye);
+            Vec3 direction = view.parallel == null ? offset.normalize() : view.parallel;
+            Vec3 origin = view.parallel == null ? eye : eye.add(offset.subtract(direction.scale(offset.dot(direction))));
             trace.remaining = 0;
             trace.front.clear();
-            BlockGetter.traverseBlocks(eye, eye.add(direction.scale(RANGE)), trace,
+            BlockGetter.traverseBlocks(origin, origin.add(direction.scale(RANGE)), trace,
                     (ray, pos) -> ray.visit(BlockVector3.at(pos.getX(), pos.getY(), pos.getZ())), ray -> false);
         }
         return trace.result;

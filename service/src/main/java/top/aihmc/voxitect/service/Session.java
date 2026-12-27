@@ -1,6 +1,7 @@
 package top.aihmc.voxitect.service;
 
 import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.PathPoints;
@@ -57,6 +58,7 @@ final class Session {
         fields.put("minY", Integer.toString(peer.actor().getWorld().getMinY()));
         fields.put("maxY", Integer.toString(peer.actor().getWorld().getMaxY()));
         fields.put("frame", Integer.toString(Message.LIMIT));
+        fields.put(Construction.FEATURE, "1");
         fields.put("grants", String.join(",", grants));
         library.describe(fields);
         fields.put("status", status);
@@ -214,6 +216,16 @@ final class Session {
     private Draft preview(Engine engine, Message request) {
         String tool = request.require("tool");
         if (draft != null && strokes.size() == 0) throw new IllegalStateException("请先处理当前预览");
+        if (Construction.WALL.equals(tool) || Construction.PRISM.equals(tool)) {
+            if (draft != null) throw new IllegalStateException("请先确认或取消当前笔迹");
+            require(Construction.WALL.equals(tool) ? "region.walls" : "region.set");
+            var plan = Construction.decode(request);
+            for (var point : plan.points()) engine.peer.check(point);
+            var material = engine.parse(request.require("block"));
+            var result = new Draft(engine, tool, Set.of(plan.permission()));
+            for (var cell : plan.blocks()) result.put(engine, cell, material);
+            return result;
+        }
         if (tool.equals("region.set") || tool.equals("region.replace")) {
             if (draft != null) throw new IllegalStateException("请先确认或取消当前笔迹");
             return Draft.fill(engine, this, request);

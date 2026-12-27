@@ -97,7 +97,7 @@ final class BuildDraft {
             }
             return;
         }
-        var contact = new Hit(hit, editor.face);
+        var contact = new Hit(hit, editor.camera.design.planar ? BlockVector3.ZERO : editor.face);
         if (mode == BuildOps.Mode.LINE) {
             if (points.size() == 2) {
                 if (start) {

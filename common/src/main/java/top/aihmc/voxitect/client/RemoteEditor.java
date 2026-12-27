@@ -1,6 +1,7 @@
 package top.aihmc.voxitect.client;
 
 import top.aihmc.voxitect.protocol.Cell;
+import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 import top.aihmc.voxitect.protocol.PathPoints;
@@ -41,6 +42,7 @@ public final class RemoteEditor {
     int changes;
     Map<Cell, String> samples = Map.of();
     private boolean sampleFilter;
+    final boolean construction;
     final String server;
     final String dimension;
     final String engine;
@@ -62,6 +64,7 @@ public final class RemoteEditor {
         server = state.require("server");
         dimension = state.require("world");
         engine = state.require("engine");
+        construction = state.get(Construction.FEATURE, "").equals("1");
         permissions = permissions(state);
         library = new RemoteLibrary(this, state, localRoot);
         revision = state.revision();
@@ -136,6 +139,8 @@ public final class RemoteEditor {
     boolean canConfirm() {
         if (!hasDraft() || busy || steps > 0 && cursor == 0) return false;
         if (preview.startsWith("region.") || preview.equals("history.reverse")) return allowed(preview);
+        if (Construction.WALL.equals(preview)) return construction && allowed("region.walls");
+        if (Construction.PRISM.equals(preview)) return construction && allowed("region.set");
         return tools.allowed(Tool.parse(preview));
     }
 
@@ -145,8 +150,18 @@ public final class RemoteEditor {
             case "region.set" -> "填充";
             case "region.replace" -> "替换";
             case "history.reverse" -> "独立恢复";
+            case Construction.WALL -> "路径墙体";
+            case Construction.PRISM -> "轮廓拉伸";
             default -> Tool.parse(preview).label;
         };
+    }
+
+    void construct(Construction shape, String material) {
+        if (!construction || busy || hasDraft() || !allowed(shape.permission()) || !materialsReady) {
+            camera.design.message = "请先完成当前操作，确认权限及材料已就绪";
+            return;
+        }
+        send(Op.PREVIEW, shape.fields(material), PathPoints.encode(shape.points()));
     }
 
     void confirm() {

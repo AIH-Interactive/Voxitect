@@ -27,6 +27,7 @@ public class RemoteProbe {
 
     public static RemoteProbe scenario(String story) {
         return switch (story) {
+            case "remotedesign" -> new RemoteDesignProbe();
             case "remoteedit" -> new RemoteProbe();
             case "remoteroad" -> new RemoteRoadProbe();
             case "remotelibrary", "crosslibrary" -> new RemoteLibraryProbe();

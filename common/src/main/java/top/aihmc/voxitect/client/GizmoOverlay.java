@@ -145,6 +145,7 @@ final class GizmoOverlay {
 
         // Axis letter (X / Y / Z) offset perpendicularly beside the arrowhead tip to avoid overlapping grips.
         String name = (local ? LOCAL_AXIS_NAMES : AXIS_NAMES)[axis.part().axis];
+        if (axis.depthAxis()) name += " 深度";
         float tw = ImGui.calcTextSizeX(name);
         float th = ImGui.calcTextSizeY(name);
         Gizmo.Point labelPos = tip.plus(axisLabelSide(dir).times(14f));
