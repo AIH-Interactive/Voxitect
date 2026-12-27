@@ -26,7 +26,7 @@ Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多�
 | Fabric 专用服 | 服务端 `mods/` 放同一个通用包、Fabric API、WorldEdit Fabric。缺 WE 时中止专用服启动。专用服不加载 Voxitect 原生库 |
 | Spigot 或 Paper | 服务端 `plugins/` 放 `voxitect-bridge-0.1.0.jar` 和匹配该服的 **WorldEdit 或 FastAsyncWorldEdit 二选一** |
 
-本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
+本地通用包包含 Windows x64 和 Linux x64 原生库，支持 glibc 2.34 及以上（需系统提供 `libgcc_s.so.1`）或 musl。Linux 以启动游戏的 JVM 实际加载的 libc 为准，客户端自动选库。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
 
 ## 开始编辑
 
