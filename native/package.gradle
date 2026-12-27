@@ -5,15 +5,79 @@ import java.nio.charset.StandardCharsets
 // Only named libraries enter the mod. Never copy an entire CI download or CMake directory.
 def targets = [
         'windows-x64'      : 'imgui-java64.dll',
-        'linux-x64'        : 'libimgui-java64.so',
+        'linux-x64-musl'   : 'libimgui-java64.so',
+        'linux-x64-glibc'  : 'libimgui-java64.so',
         'macos-arm64'      : 'libimgui-java64.dylib',
         'macos-x64'        : 'libimgui-java64.dylib',
         'android-arm64-v8a': 'libimgui-java64.so',
-        'linux-arm64'      : 'libimgui-java64.so',
+        'linux-arm64-musl' : 'libimgui-java64.so',
+        'linux-arm64-glibc': 'libimgui-java64.so',
         'windows-arm64'    : 'imgui-java64.dll'
 ]
 
-static boolean matchesTarget(String target, File file) {
+// Inspect the ELF dynamic table and its linked string table. Arbitrary bytes in .rodata
+// (e.g. an embedded library name) are not evidence of a runtime dependency.
+static String linuxRequirements(String target, ByteBuffer elf) {
+    long table = elf.getLong(40)
+    int stride = Short.toUnsignedInt(elf.getShort(58))
+    int count = Short.toUnsignedInt(elf.getShort(60))
+    if (table < 64 || stride < 64 || table > elf.capacity() - (long) stride * count) return null
+
+    for (int i = 0; i < count; i++) {
+        int section = (int) (table + i * stride)
+        if (elf.getInt(section + 4) != 6) continue // SHT_DYNAMIC
+        int link = elf.getInt(section + 40)
+        if (link < 0 || link >= count) return null
+        int strings = (int) (table + link * stride)
+        if (elf.getInt(strings + 4) != 3) return null // SHT_STRTAB
+        long start = elf.getLong(strings + 24)
+        long size = elf.getLong(strings + 32)
+        long offset = elf.getLong(section + 24)
+        long length = elf.getLong(section + 32)
+        if (start < 0 || size <= 0 || start > elf.capacity() - size ||
+                offset < 0 || length <= 0 || offset > elf.capacity() - length || length % 16 != 0) return null
+        String names = new String(elf.array(), (int) start, (int) size, StandardCharsets.ISO_8859_1)
+        def needed = [] as Set
+        for (long p = offset; p < offset + length; p += 16) {
+            long tag = elf.getLong((int) p)
+            if (tag == 0) break
+            if (tag != 1) continue // DT_NEEDED
+            long index = elf.getLong((int) (p + 8))
+            if (index < 0 || index >= size) return null
+            int end = names.indexOf(0, (int) index)
+            if (end <= index) return null
+            needed.add(names.substring((int) index, end))
+        }
+        def versions = (names =~ /(?:GLIBC|GLIBCXX|CXXABI)_[A-Za-z0-9_.]+/).findAll().unique()
+        boolean arm = target.contains('arm64')
+        if (target.endsWith('-musl')) {
+            String libc = arm ? 'libc.musl-aarch64.so.1' : 'libc.musl-x86_64.so.1'
+            if (needed != ([libc] as Set) || !versions.isEmpty()) return null
+            return "NEEDED ${libc}"
+        }
+        // Use the system unwinder on glibc. Reject private symbols, dynamic C++ ABIs
+        // and any requirement that cannot be satisfied by the glibc 2.34 build environment.
+        def allowed = ['libc.so.6', 'libm.so.6', 'libdl.so.2', 'libpthread.so.0', 'librt.so.1', 'libgcc_s.so.1',
+                       arm ? 'ld-linux-aarch64.so.1' : 'ld-linux-x86-64.so.2']
+        if (!needed.contains('libc.so.6') || !allowed.containsAll(needed) || versions.isEmpty()) return null
+        int highest = -1
+        String required = ''
+        for (String version : versions) {
+            if (!(version ==~ /GLIBC_2\.[0-9]{1,2}(\.[0-9]{1,2})?/)) return null
+            def parts = version.substring(8).tokenize('.')
+            int rank = parts[0].toInteger() * 100 + (parts.size() == 1 ? 0 : parts[1].toInteger())
+            if (rank > 3400) return null
+            if (rank > highest) {
+                highest = rank
+                required = version
+            }
+        }
+        return "glibc 2.34 baseline, highest symbol ${required}, NEEDED ${needed.join(', ')}"
+    }
+    return null
+}
+
+static boolean matchesTarget(String target, File file, Map requirements) {
     if (!file.isFile() || file.length() < 4096) {
         return false
     }
@@ -34,12 +98,14 @@ static boolean matchesTarget(String target, File file) {
             header.getShort(16) != 3 || header.getShort(18) != (arm ? 183 : 62)) {
         return false
     }
-    // Android/Bionic and Linux/musl both use ELF64. Reject a plain glibc or mislabelled library.
-    def binary = new String(bytes, StandardCharsets.ISO_8859_1)
     if (target.startsWith('android-')) {
-        return binary.contains('.note.android.ident') && !binary.contains('libc.musl-')
+        def binary = new String(bytes, StandardCharsets.ISO_8859_1)
+        return binary.contains('.note.android.ident') && !binary.contains('libc.musl-') && !binary.contains('libc.so.6')
     }
-    return binary.contains(arm ? 'libc.musl-aarch64.so.1' : 'libc.musl-x86_64.so.1')
+    String details = linuxRequirements(target, header)
+    if (details == null) return false
+    requirements[target] = details
+    return true
 }
 
 def nativeDir = providers.gradleProperty('nativeDir')
@@ -70,11 +136,13 @@ def stage = tasks.register('stageNativeLibraries') {
     inputs.property('nativeTargets', targets)
     outputs.dir(resources)
     doLast {
-        def present = targets.findAll { id, lib -> matchesTarget(id, new File(platforms, "${id}/${lib}")) }
+        def requirements = [:]
+        def present = targets.findAll { id, lib -> matchesTarget(id, new File(platforms, "${id}/${lib}"), requirements) }
         def missing = targets.keySet() - present.keySet()
         def summary = "Voxitect universal · ${present.size()}/${targets.size()}\n\n" +
                 "Included  ${present.keySet().join(', ') ?: 'none'}\n\n" +
                 "Missing or incompatible  ${missing.join(', ') ?: 'none'}\n"
+        requirements.each { id, details -> summary += "\n${id}  ${details}\n" }
         logger.lifecycle(summary)
         if (System.getenv('GITHUB_STEP_SUMMARY')) {
             new File(System.getenv('GITHUB_STEP_SUMMARY')).append(summary, 'UTF-8')

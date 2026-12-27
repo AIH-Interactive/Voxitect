@@ -1,0 +1,11 @@
+FROM quay.io/rockylinux/rockylinux:9
+
+# EL9 supplies glibc 2.34 on both x86_64 and aarch64. Link libstdc++ statically.
+RUN dnf -y --enablerepo=crb --setopt=install_weak_deps=False install \
+        binutils cmake gcc-c++ java-17-openjdk-devel libstdc++-static make \
+    && test "$(getconf GNU_LIBC_VERSION)" = "glibc 2.34" \
+    && dnf clean all
+ENV JAVA_HOME=/usr/lib/jvm/java-17-openjdk
+WORKDIR /src
+COPY build.sh /usr/local/bin/build-imgui
+ENTRYPOINT ["/bin/sh", "/usr/local/bin/build-imgui"]
