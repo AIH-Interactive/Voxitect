@@ -23,6 +23,7 @@ import top.aihmc.voxitect.client.DeselectProbe;
 import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.LanProbe;
+import top.aihmc.voxitect.client.KeybindingProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
 import top.aihmc.voxitect.client.RemoteScreen;
 import top.aihmc.voxitect.client.RoadProbe;
@@ -53,7 +54,7 @@ import java.util.concurrent.CompletableFuture;
 /** Opt-in test mod for the native client. Uses only its own new flat world. */
 public final class GraphicsCheck {
     private enum Step {
-        ARCHITECTURE,
+        ARCHITECTURE, KEYBINDINGS,
         CREATE, SELECT, OPEN, READ, LOOK, DRAG, RELEASE, FOCUS, TYPE, SCALE, WIDE, CLOSE, VERIFY,
         COMMAND, PANEL, CAPTURE, ANALYSIS, SCROLL, RESULTS, TOP, ZOOM, PAN, PAN_END, RETURN, RESTORE,
         GRID, FILTER, CHOOSE, PICKED, PREVIEW, COMMITTED, FINISH,
@@ -89,6 +90,7 @@ public final class GraphicsCheck {
     };
 
     private Step step = Step.CREATE;
+    private final KeybindingProbe shortcuts = new KeybindingProbe();
     private final top.aihmc.voxitect.client.ArchitectureProbe architecture =
             new top.aihmc.voxitect.client.ArchitectureProbe();
     private long deadline;
@@ -181,6 +183,7 @@ public final class GraphicsCheck {
                 operation = world.submit(context -> {
                     require(server.isSameThread(), "Selection outside server thread");
                     switch (STORY) {
+                        case "keybindings" -> { }
                         case "architecture" -> architecture.prepare(context);
                         case "workspace" -> {
                             var selector = new CuboidRegionSelector(context.world(),
@@ -255,9 +258,9 @@ public final class GraphicsCheck {
                 step = Step.OPEN;
             }
             case OPEN -> {
-                if (STORY.equals("architecture")) {
+                if (STORY.equals("architecture") || STORY.equals("keybindings")) {
                     key(client, InputConstants.KEY_Y, 'y');
-                    step = Step.ARCHITECTURE;
+                    step = STORY.equals("architecture") ? Step.ARCHITECTURE : Step.KEYBINDINGS;
                     waitTicks = 14;
                     return;
                 }
@@ -272,6 +275,12 @@ public final class GraphicsCheck {
                 key(client, InputConstants.KEY_Y, 'y');
                 step = STORY.equals("workspace") ? Step.READ : Step.PANEL;
                 waitTicks = 16;
+            }
+            case KEYBINDINGS -> {
+                require(client.screen instanceof VoxitectScreen, "Keybinding editor did not open");
+                if (!EditorProbe.ready(client)) return;
+                if (shortcuts.local(client)) step = Step.FINISH;
+                waitTicks = 4;
             }
             case ARCHITECTURE -> {
                 if (architecture.done()) {

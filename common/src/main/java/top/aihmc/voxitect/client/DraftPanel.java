@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import imgui.ImGui;
 import imgui.ImVec2;
 import imgui.flag.ImGuiCond;
@@ -89,7 +90,7 @@ final class DraftPanel {
                 case MEASURE -> "测量";
                 default -> "建筑";
             };
-            String label = mode + " · V" + (design.locked ? "   " + design.plane + " = " + design.layer : "")
+            String label = mode + " · " + Action.DESIGN.key() + (design.locked ? "   " + design.plane + " = " + design.layer : "")
                     + (design.slice == null ? "" : "   切片 " + design.slice.low() + " … " + design.slice.high());
             badge(w * 0.5f, 74, label, 0xffffdf83);
             if (FloorSlice.outside(box) || design.slice != null && (preview || conflicts > 0)) {
@@ -106,7 +107,7 @@ final class DraftPanel {
         ImGui.setNextWindowSizeConstraints(208, 150, Math.max(208, w), Math.max(150, h));
         open.set(true);
         PanelWidgets.pushBaseTheme(true);
-        boolean body = ImGui.begin("建筑设计  ·  V###voxitectDesign", open,
+        boolean body = ImGui.begin("建筑设计  ·  " + Action.DESIGN.key() + "###voxitectDesign", open,
                 ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse);
         try {
             if (body) {
@@ -155,7 +156,7 @@ final class DraftPanel {
         if (ImGui.button("聚焦选区")) camera.focus(box);
         ImGui.sameLine();
         if (ImGui.button("自由相机")) camera.restoreFree();
-        if (ImGui.button("玩家视角 · Home")) camera.reset();
+        if (ImGui.button("玩家视角 · " + Action.RESET_CAMERA.key())) camera.reset();
         ImGui.textWrapped("前视朝北。右键旋转，中键平移，滚轮按指针缩放。");
         if (camera.orthographic) ImGui.text(String.format(Locale.ROOT, "视高 %.2f 格", camera.span));
     }

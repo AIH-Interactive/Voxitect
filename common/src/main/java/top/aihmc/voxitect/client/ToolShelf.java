@@ -20,7 +20,7 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 
-import static top.aihmc.voxitect.client.WorkspaceFiles.JSON;
+import static top.aihmc.voxitect.client.WorkspaceFiles.WorldJson.JSON;
 
 /** One local draft per tool. Serialized data never contains a server operation, preview ID or clipboard content. */
 final class ToolShelf {

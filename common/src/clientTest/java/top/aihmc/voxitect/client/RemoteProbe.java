@@ -18,7 +18,7 @@ public class RemoteProbe {
     protected int step;
     private int delay;
     private int reported = -1;
-    private CompletableFuture<Void> saving = CompletableFuture.completedFuture(null);
+    protected CompletableFuture<Void> saving = CompletableFuture.completedFuture(null);
     private Cell a;
     private Cell b;
     private GizmoProjection.Point handle;
@@ -27,6 +27,7 @@ public class RemoteProbe {
     public static RemoteProbe scenario(String story) {
         return switch (story) {
             case "remotedesign" -> new RemoteDesignProbe();
+            case "remotekeys" -> new KeybindingProbe();
             case "remoteedit" -> new RemoteProbe();
             case "remoteroad" -> new RemoteRoadProbe();
             case "remotelibrary", "crosslibrary" -> new RemoteLibraryProbe();
