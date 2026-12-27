@@ -7,8 +7,6 @@ import imgui.flag.ImGuiHoveredFlags;
 import imgui.flag.ImGuiPopupFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -47,7 +45,7 @@ final class RemoteViewport {
     private static Vec3 ray(Minecraft client, ImGuiIO io, float x, float y) {
         var camera = client.gameRenderer.getMainCamera();
         return direction(
-                camera.getViewRotationProjectionMatrix(new Matrix4f()),
+                WorldGuides.projection(new Matrix4f()),
                 x, y, io.getDisplaySizeX(), io.getDisplaySizeY());
     }
 
@@ -56,7 +54,7 @@ final class RemoteViewport {
     }
 
     private Vec3 pick(Minecraft client, RemoteEditor editor, Vec3 ray) {
-        Vec3 origin = client.gameRenderer.getMainCamera().position();
+        Vec3 origin = client.gameRenderer.getMainCamera().getPosition();
         var hit = client.level.clip(new ClipContext(
                 origin, origin.add(ray.scale(256)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
@@ -143,7 +141,7 @@ final class RemoteViewport {
                 if (button == 2) {
                     drag = Drag.PAN;
                     Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
-                    panDepth = focus.subtract(client.gameRenderer.getMainCamera().position()).dot(forward);
+                    panDepth = focus.subtract(client.gameRenderer.getMainCamera().getPosition()).dot(forward);
                 } else if (button == 1) {
                     drag = Drag.LOOK;
                 } else if (io.getKeyAlt()) {
@@ -227,8 +225,9 @@ final class RemoteViewport {
     }
 
     private static void drawGuides(RemoteEditor editor) {
+        var guides = editor.camera.guides;
         if (editor.hover != null) {
-            Gizmos.cuboid(bounds(editor.hover, editor.hover).inflate(0.003), GizmoStyle.stroke(0xFFFFFFFF, 1.5f));
+            guides.cuboid(bounds(editor.hover, editor.hover).inflate(0.003), WorldGuides.Style.stroke(0xFFFFFFFF, 1.5f));
         }
 
         if (!editor.members.isEmpty()) {
@@ -237,8 +236,8 @@ final class RemoteViewport {
                 if (shown++ >= 2048) {
                     break;
                 }
-                Gizmos.cuboid(bounds(member, member).inflate(0.002),
-                        GizmoStyle.strokeAndFill(0xFF38BDF8, 1, 0x2038BDF8)).setAlwaysOnTop();
+                guides.overlay(bounds(member, member).inflate(0.002),
+                        WorldGuides.Style.strokeAndFill(0xFF38BDF8, 1, 0x2038BDF8));
             }
         }
 
@@ -246,9 +245,9 @@ final class RemoteViewport {
             Cell last = null;
             for (Cell p : editor.tools.points) {
                 if (last != null) {
-                    Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
+                    guides.line(center(last), center(p), 0xFFFFD78A, 2);
                 }
-                Gizmos.point(center(p), 0xFFFFD78A, 6).setAlwaysOnTop();
+                guides.point(center(p), 0xFFFFD78A, 6);
                 last = p;
             }
         }
@@ -258,13 +257,13 @@ final class RemoteViewport {
             boolean draft = editor.dragging != null;
             int color = draft ? 0xFFF59E0B : 0xFF38BDF8;
             int fill = draft ? 0x18F59E0B : (editor.composite ? 0 : 0x1038BDF8);
-            Gizmos.cuboid(bounds(display).inflate(0.006), GizmoStyle.strokeAndFill(color, 2, fill)).setAlwaysOnTop();
+            guides.overlay(bounds(display).inflate(0.006), WorldGuides.Style.strokeAndFill(color, 2, fill));
             if (draft || !editor.composite) {
-                endpoint(display.min(), 0xFF34D399);
-                endpoint(display.max(), 0xFFF59E0B);
+                endpoint(guides, display.min(), 0xFF34D399);
+                endpoint(guides, display.max(), 0xFFF59E0B);
             }
         } else if (editor.anchor != null) {
-            endpoint(editor.anchor, 0xFF34D399);
+            endpoint(guides, editor.anchor, 0xFF34D399);
         }
 
         if (!editor.samples.isEmpty() && !editor.conflicts.truncated()) {
@@ -273,15 +272,15 @@ final class RemoteViewport {
                 if (hidden.contains(entry.getKey())) continue;
                 boolean clearing = "minecraft:air".equals(entry.getValue());
                 var style = clearing
-                        ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
-                        : GizmoStyle.strokeAndFill(0x8C34D399, 1, 0x2834D399);
-                Gizmos.cuboid(bounds(entry.getKey(), entry.getKey()).inflate(0.003), style).setAlwaysOnTop();
+                        ? WorldGuides.Style.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
+                        : WorldGuides.Style.strokeAndFill(0x8C34D399, 1, 0x2834D399);
+                guides.overlay(bounds(entry.getKey(), entry.getKey()).inflate(0.003), style);
             }
         }
-        ConflictGuides.draw(editor.conflicts);
+        ConflictGuides.draw(editor.camera.guides, editor.conflicts);
     }
 
-    private static void endpoint(Cell point, int color) {
-        Gizmos.cuboid(bounds(point, point).inflate(0.009), GizmoStyle.stroke(color, 2.5f)).setAlwaysOnTop();
+    private static void endpoint(WorldGuides guides, Cell point, int color) {
+        guides.overlay(bounds(point, point).inflate(0.009), WorldGuides.Style.stroke(color, 2.5f));
     }
 }

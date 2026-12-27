@@ -1,12 +1,13 @@
 plugins {
-    id 'net.fabricmc.fabric-loom' version '1.20.2' apply false
+    id 'net.fabricmc.fabric-loom-remap' version '1.20.2' apply false
 }
 
 subprojects {
     apply plugin: 'java-library'
-    boolean minecraftModule = name in ['common', 'fabric']
-    if (minecraftModule) {
-        apply plugin: 'net.fabricmc.fabric-loom'
+    boolean loomModule = name in ['common', 'fabric']
+    boolean minecraftModule = loomModule || name == 'neoforge'
+    if (loomModule) {
+        apply plugin: 'net.fabricmc.fabric-loom-remap'
     }
 
     group = 'top.aihmc.voxitect'
@@ -23,17 +24,18 @@ subprojects {
     }
 
     java {
-        toolchain.languageVersion = JavaLanguageVersion.of(25)
+        toolchain.languageVersion = JavaLanguageVersion.of(21)
     }
     tasks.withType(JavaCompile).configureEach {
         options.encoding = 'UTF-8'
-        options.release = minecraftModule ? 25 : 17
+        options.release = minecraftModule ? 21 : 17
     }
     dependencies {
-        if (minecraftModule) {
+        if (loomModule) {
             minecraft "com.mojang:minecraft:${minecraft_version}"
-            implementation "net.fabricmc:fabric-loader:${loader_version}"
-            implementation("maven.modrinth:worldedit:${worldedit_version}") { transitive = false }
+            mappings loom.officialMojangMappings()
+            modImplementation "net.fabricmc:fabric-loader:${loader_version}"
+            modImplementation("maven.modrinth:worldedit:${worldedit_version}") { transitive = false }
             implementation("io.github.spair:imgui-java-binding:${imgui_version}") { transitive = false }
         }
 

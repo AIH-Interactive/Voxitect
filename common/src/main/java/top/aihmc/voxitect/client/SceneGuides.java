@@ -3,8 +3,6 @@ package top.aihmc.voxitect.client;
 
 import com.sk89q.worldedit.math.BlockVector3;
 import net.minecraft.client.Camera;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.Vec3;
 import org.joml.Matrix4f;
@@ -31,8 +29,8 @@ final class SceneGuides {
         }
         this.width = width;
         this.height = height;
-        camera.getViewRotationProjectionMatrix(projection);
-        origin = camera.position();
+        WorldGuides.projection(projection);
+        origin = camera.getPosition();
         var scene = editor.scene;
         if (scene.visible) {
             for (var note : scene.notes) {
@@ -46,12 +44,12 @@ final class SceneGuides {
                     var offset = scene.points.getLast().subtract(points.getFirst());
                     points = points.stream().map(p -> p.add(offset)).toList();
                 }
-                line(points, note.kind(), tint, active);
+                line(editor.camera.guides, points, note.kind(), tint, active);
                 label(points.getFirst(), note.label(), tint, note.image());
             }
         }
         if (!scene.points.isEmpty() && scene.mode() != SceneNotes.Kind.MOVE) {
-            line(scene.points, scene.mode(), scene.color, true);
+            line(editor.camera.guides, scene.points, scene.mode(), scene.color, true);
             String text = scene.ruler() ? String.format(Locale.ROOT, "总长 %.2f 格", Measurement.of(scene.points).length())
                     : scene.text.isBlank() ? scene.mode().label : scene.text;
             label(scene.points.getFirst(), text, scene.color, scene.mode() == SceneNotes.Kind.IMAGE ? scene.image : "");
@@ -88,32 +86,32 @@ final class SceneGuides {
         return new Vec3(p.x() + 0.5, p.y() + 0.5, p.z() + 0.5);
     }
 
-    private void line(List<BlockVector3> points, SceneNotes.Kind kind, int tint, boolean active) {
+    private void line(WorldGuides guides, List<BlockVector3> points, SceneNotes.Kind kind, int tint, boolean active) {
         var first = center(points.getFirst());
         var last = first;
-        Gizmos.point(first, tint, active ? 9 : 6).setAlwaysOnTop();
+        guides.point(first, tint, active ? 9 : 6);
         for (int i = 1; i < points.size(); i++) {
             var point = points.get(i);
             var next = center(point);
-            Gizmos.line(last, next, tint, active ? 3 : 2).setAlwaysOnTop();
+            guides.line(last, next, tint, active ? 3 : 2);
             if (kind == SceneNotes.Kind.RULER) {
-                Gizmos.point(next, tint, 6).setAlwaysOnTop();
+                guides.point(next, tint, 6);
                 double length = last.distanceTo(next);
                 if (active && i <= 24) {
                     label(point, String.format(Locale.ROOT, "%.2f", length), tint, "");
                     for (int j = 1; j < length && j <= 48; j++) {
-                        Gizmos.point(last.lerp(next, j / length), tint, j % 5 == 0 ? 4 : 2).setAlwaysOnTop();
+                        guides.point(last.lerp(next, j / length), tint, j % 5 == 0 ? 4 : 2);
                     }
                 }
             }
             last = next;
         }
         if (kind == SceneNotes.Kind.OUTLINE && points.size() >= 3) {
-            Gizmos.line(last, first, tint, 2).setAlwaysOnTop();
+            guides.line(last, first, tint, 2);
         }
     }
 
-    static void liquid(Edits.Sample sample) {
+    static void liquid(WorldGuides guides, Edits.Sample sample) {
         var p = sample.point();
         String state = sample.state();
         int start = state.indexOf("level=");
@@ -121,6 +119,6 @@ final class SceneGuides {
         double top = level >= 8 ? 1 : (8 - level) / 9.0;
         int color = state.startsWith("minecraft:lava") ? 0xFFFF8424 : 0xFF35A7FF;
         var box = new AABB(p.x(), p.y(), p.z(), p.x() + 1, p.y() + top, p.z() + 1);
-        Gizmos.cuboid(box, GizmoStyle.strokeAndFill(color, 1, (color & 0xFFFFFF) | 0x70000000));
+        guides.cuboid(box, WorldGuides.Style.strokeAndFill(color, 1, (color & 0xFFFFFF) | 0x70000000));
     }
 }

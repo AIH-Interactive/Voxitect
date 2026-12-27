@@ -121,7 +121,9 @@ jobs:
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
-          java-version: '25'
+          java-version: |
+            21
+            25
           cache: gradle
       - uses: actions/download-artifact@v8
         with:
@@ -132,11 +134,16 @@ jobs:
           pattern: '*-*'
           path: native/build/platforms
           merge-multiple: true
-      - name: Assemble the universal mod and standalone server plugin
-        run: ./gradlew :fabric:jar :bridge:jar -PnativeDir=native/build/platforms --console=plain
+      - name: Assemble both universal mods and the standalone server plugin
+        run: ./gradlew :fabric:remapJar :neoforge:jar :bridge:jar -PnativeDir=native/build/platforms --console=plain
       - uses: actions/upload-artifact@v7
         with:
           path: fabric/build/libs/voxitect-*-universal.jar
+          archive: false
+          if-no-files-found: error
+      - uses: actions/upload-artifact@v7
+        with:
+          path: neoforge/build/libs/voxitect-*-universal.jar
           archive: false
           if-no-files-found: error
       - uses: actions/upload-artifact@v7

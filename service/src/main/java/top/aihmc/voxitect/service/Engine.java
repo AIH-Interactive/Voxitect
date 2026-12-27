@@ -36,6 +36,13 @@ final class Engine {
         Request.request().setSession(local);
     }
 
+    void syncSelection() {
+        // WE 7.3.8 dispatches a shape packet even when no CUI was negotiated.
+        if (local.hasCUISupport() || local.shouldUseServerCUI()) {
+            local.dispatchCUISelection(peer.actor());
+        }
+    }
+
     private static Method requestScope() {
         try {
             return Request.class.getMethod("runWithRequest", Runnable.class);

@@ -101,7 +101,7 @@ record Selection(Cell.Bounds box, Set<Cell> members) {
         engine.peer.check(b);
         var world = engine.peer.actor().getWorld();
         engine.local.setRegionSelector(world, new CuboidRegionSelector(world, Engine.vector(a), Engine.vector(b)));
-        engine.local.dispatchCUISelection(engine.peer.actor());
+        engine.syncSelection();
         return read(engine);
     }
 
@@ -109,7 +109,7 @@ record Selection(Cell.Bounds box, Set<Cell> members) {
         var world = engine.peer.actor().getWorld();
         if (world.equals(engine.local.getSelectionWorld())) {
             engine.local.getRegionSelector(world).clear();
-            engine.local.dispatchCUISelection(engine.peer.actor());
+            engine.syncSelection();
         }
     }
 

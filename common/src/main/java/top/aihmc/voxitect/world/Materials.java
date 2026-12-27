@@ -39,6 +39,17 @@ public final class Materials {
         return WorldEdit.getInstance().getPatternFactory().parseFromInput(input, ctx.parser(edit));
     }
 
+    static Pattern preserving(EditSession edit, Pattern target) {
+        // WE 7.3 accepts a single state. Evaluate weighted patterns at each actual position.
+        return new Pattern() {
+            @Override
+            public BaseBlock applyBlock(BlockVector3 position) {
+                var state = target.applyBlock(position).toImmutableState();
+                return new TypeApplyingPattern(edit, state).applyBlock(position);
+            }
+        };
+    }
+
     static Mask mask(EditContext ctx, EditSession edit, String input) throws InputParseException {
         if (input.isBlank()) {
             return Masks.alwaysTrue();
@@ -72,7 +83,7 @@ public final class Materials {
             var matched = matches(ctx, edit, region, request);
             var target = pattern(ctx, edit, request.target);
             if (request.preserve) {
-                target = new TypeApplyingPattern(edit, target);
+                target = preserving(edit, target);
             }
             var changes = new LinkedHashMap<BlockVector3, Edits.Change>();
             for (var item : matched.entrySet()) {

@@ -4,11 +4,13 @@ package top.aihmc.voxitect.fabric;
 import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerLifecycleEvents;
 import net.fabricmc.fabric.api.event.lifecycle.v1.ServerTickEvents;
-import net.fabricmc.fabric.api.networking.v1.ClientboundPlayChannelEvents;
+import net.fabricmc.fabric.api.networking.v1.S2CPlayChannelEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayConnectionEvents;
 import net.fabricmc.fabric.api.networking.v1.ServerPlayNetworking;
+import net.fabricmc.loader.api.FabricLoader;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.server.network.ServerGamePacketListenerImpl;
+import top.aihmc.voxitect.platform.BridgePayload;
 import top.aihmc.voxitect.protocol.Message;
 
 import java.util.HashSet;
@@ -21,37 +23,37 @@ final class FabricHost {
     static void register(boolean installed) {
         if (installed) {
             CommandRegistrationCallback.EVENT.register((dispatcher, registry, environment) ->
-                    FabricEngine.commands(dispatcher));
+                    FabricEngine.INSTANCE.commands(dispatcher));
         }
         var ready = new HashSet<ServerGamePacketListenerImpl>();
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
-            if (installed) FabricEngine.start();
+            if (installed) FabricEngine.INSTANCE.start(FabricLoader.getInstance().getConfigDir());
         });
         ServerLifecycleEvents.SERVER_STOPPED.register(server -> {
             ready.clear();
-            if (installed) FabricEngine.stop();
+            if (installed) FabricEngine.INSTANCE.stop();
         });
         // Pending channels may register inside the listener constructor, before canSend is usable.
         ServerPlayConnectionEvents.JOIN.register((listener, sender, server) -> {
             ready.add(listener);
             if (server.isDedicatedServer() || server.isPublished()) offer(listener.player, installed);
         });
-        ClientboundPlayChannelEvents.REGISTER.register((listener, sender, server, ids) -> {
+        S2CPlayChannelEvents.REGISTER.register((listener, sender, server, ids) -> {
             if (ready.contains(listener) && ids.contains(BridgePayload.TYPE.id())
                     && (server.isDedicatedServer() || server.isPublished())) {
                 offer(listener.player, installed);
             }
         });
-        ClientboundPlayChannelEvents.UNREGISTER.register((listener, sender, server, ids) -> {
-            if (installed && ids.contains(BridgePayload.TYPE.id())) FabricEngine.leave(listener.player);
+        S2CPlayChannelEvents.UNREGISTER.register((listener, sender, server, ids) -> {
+            if (installed && ids.contains(BridgePayload.TYPE.id())) FabricEngine.INSTANCE.leave(listener.player);
         });
         ServerPlayConnectionEvents.DISCONNECT.register((listener, server) -> {
             ready.remove(listener);
-            if (installed) FabricEngine.leave(listener.player);
+            if (installed) FabricEngine.INSTANCE.leave(listener.player);
         });
         ServerTickEvents.END_SERVER_TICK.register(server -> {
             if (installed && server.getTickCount() % 20 == 0) {
-                for (var player : server.getPlayerList().getPlayers()) FabricEngine.refresh(player);
+                for (var player : server.getPlayerList().getPlayers()) FabricEngine.INSTANCE.refresh(player);
             }
         });
         ServerPlayNetworking.registerGlobalReceiver(BridgePayload.TYPE, (payload, context) -> {
@@ -70,12 +72,12 @@ final class FabricHost {
                         Map.of("status", "服务器未安装 WorldEdit，请联系服主")));
                 return;
             }
-            FabricEngine.handle(player, request);
+            FabricEngine.INSTANCE.handle(player, request);
         });
     }
 
     private static void offer(ServerPlayer player, boolean installed) {
-        send(player, installed ? FabricEngine.offer() : Message.of(Message.Op.OFFER, 0, 0, 0, Map.of()));
+        send(player, installed ? FabricEngine.INSTANCE.offer() : Message.of(Message.Op.OFFER, 0, 0, 0, Map.of()));
     }
 
     static void send(ServerPlayer player, Message message) {

@@ -3,9 +3,11 @@ package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.NativeImage;
 import com.mojang.blaze3d.systems.RenderSystem;
-import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
-import com.mojang.blaze3d.textures.FilterMode;
+import com.mojang.blaze3d.vertex.BufferBuilder;
+import com.mojang.blaze3d.vertex.BufferUploader;
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
+import com.mojang.blaze3d.vertex.Tesselator;
+import com.mojang.blaze3d.vertex.VertexFormat;
 import imgui.ImDrawData;
 import imgui.ImFontAtlas;
 import imgui.ImGui;
@@ -17,16 +19,14 @@ import imgui.flag.ImGuiBackendFlags;
 import imgui.internal.ImGuiContext;
 import imgui.type.ImInt;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
-import net.minecraft.client.renderer.state.gui.GuiRenderState;
+import net.minecraft.client.renderer.GameRenderer;
 import net.minecraft.client.renderer.texture.DynamicTexture;
-import net.minecraft.resources.Identifier;
+import net.minecraft.client.renderer.texture.TextureAtlas;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
-import org.lwjgl.system.MemoryUtil;
+import org.lwjgl.opengl.GL11;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
@@ -34,6 +34,7 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.UncheckedIOException;
 import java.nio.ByteBuffer;
+import java.nio.ByteOrder;
 import java.nio.file.Path;
 import java.util.ArrayList;
 import java.util.HashMap;
@@ -93,7 +94,7 @@ public final class ImGuiRenderer implements AutoCloseable {
     }
 
     String backend() {
-        return RenderSystem.getDevice().getBackendName();
+        return "OpenGL";
     }
 
     private void loadFont(ImFontAtlas atlas, Path font) {
@@ -102,16 +103,21 @@ public final class ImGuiRenderer implements AutoCloseable {
         ImInt height = new ImInt();
         ByteBuffer pixels = atlas.getTexDataAsRGBA32(width, height);
         NativeImage image = new NativeImage(width.get(), height.get(), false);
-        MemoryUtil.memByteBuffer(image.getPointer(), width.get() * height.get() * 4).put(pixels);
-        atlas.setTexID(upload("font", image));
+        var rgba = pixels.order(ByteOrder.LITTLE_ENDIAN).asIntBuffer();
+        for (int y = 0; y < height.get(); y++) {
+            for (int x = 0; x < width.get(); x++) {
+                image.setPixelRGBA(x, y, rgba.get());
+            }
+        }
+        atlas.setTexID(upload(image));
         atlas.clearTexData();
     }
 
     long icon(String name) {
         return icons.computeIfAbsent(name, key -> {
-            Identifier id = Identifier.fromNamespaceAndPath("voxitect", "textures/gui/icons/" + key + "_48.png");
+            ResourceLocation id = ResourceLocation.fromNamespaceAndPath("voxitect", "textures/gui/icons/" + key + "_48.png");
             try (InputStream stream = client.getResourceManager().open(id)) {
-                return upload(key, NativeImage.read(stream));
+                return upload(NativeImage.read(stream));
             } catch (IOException error) {
                 throw new UncheckedIOException("Cannot read " + id, error);
             }
@@ -129,7 +135,7 @@ public final class ImGuiRenderer implements AutoCloseable {
         Picture result;
         try {
             var image = NativeImage.read(images.read(name));
-            result = new Picture(upload("note/" + pictures.size(), image), image.getWidth(), image.getHeight(), "");
+            result = new Picture(upload(image), image.getWidth(), image.getHeight(), "");
         } catch (IOException invalid) {
             result = new Picture(0, 0, 0, invalid.getMessage());
         }
@@ -141,8 +147,10 @@ public final class ImGuiRenderer implements AutoCloseable {
         pictures.values().removeIf(p -> p.id() == 0);
     }
 
-    private long upload(String name, NativeImage image) {
-        textures.add(new DynamicTexture(() -> "voxitect/" + name, image));
+    private long upload(NativeImage image) {
+        var texture = new DynamicTexture(image);
+        texture.setFilter(true, false);
+        textures.add(texture);
         // ImTextureID is an opaque one-based handle, never a GL texture name.
         return textures.size();
     }
@@ -164,7 +172,7 @@ public final class ImGuiRenderer implements AutoCloseable {
         return ITEM_BASE + items.size() - 1L;
     }
 
-    void frame(GuiGraphicsExtractor graphics, int width, int height, int scale, Runnable draw) {
+    void frame(GuiGraphics graphics, int width, int height, int scale, Runnable draw) {
         ImGuiContext previous = ImGui.getCurrentContext();
         ImGui.setCurrentContext(context);
         try {
@@ -185,8 +193,27 @@ public final class ImGuiRenderer implements AutoCloseable {
         }
     }
 
-    private void submit(ImDrawData data, GuiGraphicsExtractor graphics, int width, int height, int scale) {
-        GuiRenderState gui = client.gameRenderer.getGameRenderState().guiRenderState;
+    private void submit(ImDrawData data, GuiGraphics graphics, int width, int height, int scale) {
+        graphics.flush();
+        int texture = RenderSystem.getShaderTexture(0);
+        var shader = RenderSystem.getShader();
+        var color = RenderSystem.getShaderColor().clone();
+        boolean depth = GL11.glIsEnabled(GL11.GL_DEPTH_TEST);
+        boolean blend = GL11.glIsEnabled(GL11.GL_BLEND);
+        try {
+            drawLists(data, graphics, width, height, scale);
+        } finally {
+            RenderSystem.setShaderTexture(0, texture);
+            RenderSystem.setShader(() -> shader);
+            RenderSystem.setShaderColor(color[0], color[1], color[2], color[3]);
+            if (depth) RenderSystem.enableDepthTest();
+            else RenderSystem.disableDepthTest();
+            if (blend) RenderSystem.enableBlend();
+            else RenderSystem.disableBlend();
+        }
+    }
+
+    private void drawLists(ImDrawData data, GuiGraphics graphics, int width, int height, int scale) {
         for (int list = 0; list < data.getCmdListsCount(); list++) {
             ImGuiMesh mesh = ImGuiMesh.snapshot(data, list);
             for (int cmd = 0; cmd < data.getCmdListCmdBufferSize(list); cmd++) {
@@ -215,50 +242,52 @@ public final class ImGuiRenderer implements AutoCloseable {
                                 rect.y() + rect.height(), 1, width, height);
                         var visible = area == null ? null : area.intersection(clip);
                         if (visible != null) {
-                            gui.addGuiElement(new BlueprintMesh.Draw(model.projection, model.zoom, rect,
-                                    BlueprintMesh.texture(client), visible));
+                            RenderSystem.setShaderTexture(0, TextureAtlas.LOCATION_BLOCKS);
+                            draw(graphics, visible, buffer -> model.projection.emit(buffer, rect, model.zoom));
                         }
                     }
                     continue;
                 }
                 DynamicTexture texture = textures.get(handle - 1);
-                TextureSetup setup = TextureSetup.singleTexture(texture.getTextureView(),
-                        RenderSystem.getSamplerCache().getClampToEdge(FilterMode.LINEAR));
-                gui.addGuiElement(new Draw(mesh, data.getCmdListCmdBufferIdxOffset(list, cmd), count,
-                        data.getCmdListCmdBufferVtxOffset(list, cmd), scale, setup, clip));
+                RenderSystem.setShaderTexture(0, texture.getId());
+                int first = data.getCmdListCmdBufferIdxOffset(list, cmd);
+                int base = data.getCmdListCmdBufferVtxOffset(list, cmd);
+                draw(graphics, clip, buffer -> mesh.emit(buffer, first, count, base, scale));
             }
         }
     }
 
-    private static void inventoryItem(GuiGraphicsExtractor graphics, ItemStack item, ImGuiMesh.Quad rect,
-                                      ScreenRectangle clip) {
+    private static void draw(GuiGraphics graphics, ScreenRectangle clip, java.util.function.Consumer<BufferBuilder> emit) {
         graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
-        var pose = graphics.pose();
-        pose.pushMatrix();
         try {
-            pose.translate(rect.x(), rect.y()).scale(rect.width() / 16f, rect.height() / 16f);
-            graphics.item(item, 0, 0);
+            RenderSystem.enableBlend();
+            RenderSystem.defaultBlendFunc();
+            RenderSystem.disableDepthTest();
+            RenderSystem.setShader(GameRenderer::getPositionTexColorShader);
+            RenderSystem.setShaderColor(1, 1, 1, 1);
+            var buffer = Tesselator.getInstance().begin(VertexFormat.Mode.QUADS, DefaultVertexFormat.POSITION_TEX_COLOR);
+            emit.accept(buffer);
+            var mesh = buffer.build();
+            if (mesh != null) BufferUploader.drawWithShader(mesh);
         } finally {
-            pose.popMatrix();
             graphics.disableScissor();
         }
     }
 
-    private record Draw(ImGuiMesh mesh, int first, int count, int base, int scale,
-                        TextureSetup textureSetup, ScreenRectangle scissorArea) implements GuiElementRenderState {
-        @Override
-        public RenderPipeline pipeline() {
-            return RenderPipelines.GUI_TEXTURED;
-        }
-
-        @Override
-        public ScreenRectangle bounds() {
-            return scissorArea;
-        }
-
-        @Override
-        public void buildVertices(VertexConsumer target) {
-            mesh.emit(target, first, count, base, scale);
+    private static void inventoryItem(GuiGraphics graphics, ItemStack item, ImGuiMesh.Quad rect,
+                                      ScreenRectangle clip) {
+        graphics.enableScissor(clip.left(), clip.top(), clip.right(), clip.bottom());
+        var pose = graphics.pose();
+        pose.pushPose();
+        try {
+            pose.translate(rect.x(), rect.y(), 0);
+            pose.scale(rect.width() / 16f, rect.height() / 16f, 1);
+            RenderSystem.enableDepthTest();
+            graphics.renderItem(item, 0, 0);
+            graphics.flush();
+        } finally {
+            pose.popPose();
+            graphics.disableScissor();
         }
     }
 

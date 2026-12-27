@@ -2,7 +2,7 @@
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.resources.model.BakedModel;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.world.BlueprintLibrary;
 import top.aihmc.voxitect.world.ClipboardOps;
@@ -25,7 +25,7 @@ final class LibraryState {
     private final LinkedHashMap<Entry, Tile> cache = new LinkedHashMap<>(16, 0.75f, true);
     private final LinkedHashSet<Entry> requested = new LinkedHashSet<>();
     private CompletableFuture<?> decoding;
-    private BlockStateModelSet resources;
+    private BakedModel resources;
     private SchematicFiles.Index index = new SchematicFiles.Index(List.of(), List.of());
     private long started;
     private boolean first;
@@ -97,7 +97,7 @@ final class LibraryState {
 
     void beginFrame(Minecraft client) {
         requested.clear();
-        var models = client.getModelManager().getBlockStateModelSet();
+        var models = client.getModelManager().getMissingModel();
         if (models != resources) {
             resources = models;
             cache.clear();

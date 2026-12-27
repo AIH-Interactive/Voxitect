@@ -10,7 +10,7 @@ import tomllib
 import zipfile
 
 from bridge_check import CACHE, LAB, ROOT, prepare
-from bridge_matrix import CLIENT, PROVIDERS, base_game, sha256
+from bridge_matrix import CLIENT, PROVIDERS, base_game, client_args, sha256
 
 
 @contextmanager
@@ -87,8 +87,7 @@ def run():
     (proxy / "velocity.toml").write_text(text, encoding="utf-8")
 
     with service(paper, paper_jar), service(spigot, spigot_jar), service(proxy, velocity, proxy=True):
-        command = [str(ROOT / "gradlew.bat"), ":fabric:checkOpenGL", "-Pstory=transfer",
-                   f"-PserverPort={entry}", "-PnativeDir=native/build/platforms", "--console=plain", "--max-workers=2"]
+        command = client_args("transfer", "OpenGL", entry)
         with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                               text=True, encoding="utf-8", errors="replace") as client:
             with (proxy / "client-console.log").open("w", encoding="utf-8") as log:

@@ -3,7 +3,6 @@ package top.aihmc.voxitect.world;
 
 import com.sk89q.worldedit.EditSession;
 import com.sk89q.worldedit.function.pattern.Pattern;
-import com.sk89q.worldedit.function.pattern.TypeApplyingPattern;
 import com.sk89q.worldedit.math.BlockVector3;
 import com.sk89q.worldedit.regions.Region;
 import com.sk89q.worldedit.world.block.BaseBlock;
@@ -154,7 +153,7 @@ public final class BrushOps {
 
     private Pattern pattern(String input) throws Exception {
         var target = plan.pattern(input);
-        return palette.preserve ? new TypeApplyingPattern(edit, target) : target;
+        return palette.preserve ? Materials.preserving(edit, target) : target;
     }
 
     private String fill() throws Exception {

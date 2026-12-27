@@ -1,4 +1,4 @@
-"""Validate one exact Bridge, server, provider and graphical Fabric client combination on Windows."""
+"""Validate one exact Bridge, server, provider and graphical mod client combination on Windows."""
 import hashlib
 import json
 import os
@@ -15,7 +15,7 @@ import zipfile
 
 from bridge_check import CACHE, LAB, ROOT, prepare
 import reload_check
-from fabric_check import CLIENT, CLIENT_RUNS, MOD, configure_pair, paired_clients, prepare_library
+from fabric_check import CLIENT, CLIENT_RUNS, MOD, PLATFORM, client_args, configure_pair, paired_clients, prepare_library
 
 # Modrinth version IDs. Each column is a distinct build, never a substitute for a missing release.
 # Minecraft: (WorldEdit, FAWE Bukkit, FAWE Paper)
@@ -134,7 +134,7 @@ def scenario(version, platform, engine, backend, story="bridgematrix", variant=N
     if version != CLIENT:
         shutil.copy2(CACHE / "ViaVersion-5.13.2.jar", plugins / "ViaVersion.jar")
     data = {
-        "target": version, "platform": platform, "engine": engine, "provider": provider,
+        "target": version, "loader": PLATFORM, "platform": platform, "engine": engine, "provider": provider,
         "serverSHA256": sha256(server), "engineSHA256": sha256(CACHE / (provider + ".jar")),
         "bridgeSHA256": sha256(plugins / "VoxitectBridge.jar"), "clientSHA256": sha256(MOD),
         "client": CLIENT, "backend": backend, "via": "5.13.2" if version != CLIENT else "direct",
@@ -202,7 +202,8 @@ def verify(directory, port, server, data):
             if data["platform"] != data["route"] or data["engine"] != data["activeEngine"]:
                 raise AssertionError("Incorrect server or engine dispatch")
             if data["story"] == "bridgepair":
-                paired_clients(directory, port)
+                data["guestLoader"] = os.getenv("VOXITECT_BRIDGE_GUEST", PLATFORM)
+                paired_clients(directory, port, guest_loader=data["guestLoader"])
                 data["observed"] = "two players, shared library, stale preview, undo, conflict-safe inverse"
             else:
                 run_client(directory, port, data, process.stdin)
@@ -259,8 +260,7 @@ def run_client(directory, port, data, console):
     else:
         marker = "BRIDGE_CLIENT PASS "
         screenshots = ("preview", "written", "undone", "redone")
-    command = [str(ROOT / "gradlew.bat"), ":fabric:check" + backend, "-PnativeDir=native/build/platforms",
-               f"-Pstory={story}", f"-PserverPort={port}", "--console=plain", "--max-workers=2"]
+    command = client_args(story, backend, port)
     start = time.time()
     with (directory / "client-console.log").open("w", encoding="utf-8") as log:
         with subprocess.Popen(command, cwd=ROOT, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,

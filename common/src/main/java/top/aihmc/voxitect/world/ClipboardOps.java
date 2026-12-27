@@ -235,7 +235,7 @@ public final class ClipboardOps {
             }
             for (var cell : paste.biomes.values()) {
                 if (previous.containsKey(cell.point())) {
-                    writer.setBiome(cell.point(), cell.type());
+                    writer.setBiome(BiomeCell.writePoint(cell.point()), cell.type());
                 }
             }
             for (var spawn : paste.entities) {

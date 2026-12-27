@@ -98,8 +98,8 @@ final class GizmoControls {
             grab = null;
             return false;
         }
-        var projection = camera.getViewRotationProjectionMatrix(new Matrix4f());
-        layout = Gizmo.project(projection, camera.position(), width, height, target.center(), target.box,
+        var projection = WorldGuides.projection(new Matrix4f());
+        layout = Gizmo.project(projection, camera.getPosition(), width, height, target.center(), target.box,
                 target.mode == Mode.CLIPBOARD || target.mode == Mode.BLUEPRINT || target.mode == Mode.SCATTER, target.basis);
         if (grab != null) {
             hover = grab.part;
@@ -119,7 +119,7 @@ final class GizmoControls {
             float best = 10;
             int nearest = -1;
             for (int i = 0; i < path.nodes.size(); i++) {
-                var point = Gizmo.projectPoint(projection, camera.position(), width, height, path.nodes.get(i).position());
+                var point = Gizmo.projectPoint(projection, camera.getPosition(), width, height, path.nodes.get(i).position());
                 if (point != null && point.minus(cursor).length() < best) {
                     best = point.minus(cursor).length();
                     nearest = i;

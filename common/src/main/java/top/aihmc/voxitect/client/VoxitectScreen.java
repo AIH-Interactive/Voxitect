@@ -6,11 +6,9 @@ import imgui.ImGui;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiPopupFlags;
 import imgui.flag.ImGuiKey;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
+import net.minecraft.util.StringUtil;
+import net.minecraft.client.gui.GuiGraphics;
 import net.minecraft.client.gui.screens.Screen;
-import net.minecraft.client.input.CharacterEvent;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.world.WorldAccess;
 
@@ -77,19 +75,18 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
-    public void extractBackground(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
+    public void renderBackground(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
         // Keep the world visible without the menu blur.
     }
 
     private int scale() {
         // Two design pixels per game GUI unit, except at native 1:1 scale.
-        return Math.min(2, minecraft.getWindow().getGuiScale());
+        return Math.min(2, (int) minecraft.getWindow().getGuiScale());
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        // 26.1.2 reads the extracted HUD option when rendering first-person hands and the 3D crosshair.
-        minecraft.gameRenderer.getGameRenderState().optionsRenderState.hideGui = true;
+    public void render(GuiGraphics graphics, int mouseX, int mouseY, float partialTick) {
+        editor.camera.guides.clear();
         if (focused != minecraft.isWindowActive()) {
             focused = minecraft.isWindowActive();
             if (!focused) heldKeys.clear();
@@ -107,11 +104,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
             SceneOverlay.draw(editor, renderer);
             GizmoOverlay.draw(editor.gizmo);
         });
-        boolean wantsText = focused && io.getWantTextInput();
-        if (textInput != wantsText) {
-            textInput = wantsText;
-            minecraft.onTextInputFocusChange(this, textInput);
-        }
+        textInput = focused && io.getWantTextInput();
     }
 
     public boolean isInputCaptured() {
@@ -123,10 +116,10 @@ public final class VoxitectScreen extends Screen implements EditorView {
         io.addMousePosEvent((float) x * scale(), (float) y * scale());
     }
 
-    private boolean mouseButton(MouseButtonEvent event, boolean down) {
-        mouseMoved(event.x(), event.y());
-        ImGuiInput.modifiers(io, event);
-        int button = ImGuiInput.button(event.button());
+    private boolean mouseButton(double x, double y, int code, boolean down) {
+        mouseMoved(x, y);
+        ImGuiInput.modifiers(io, hasControlDown(), hasShiftDown(), hasAltDown());
+        int button = ImGuiInput.button(code);
         if (button >= 0) {
             io.addMouseButtonEvent(button, down);
         }
@@ -134,13 +127,13 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
-    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
-        return mouseButton(event, true);
+    public boolean mouseClicked(double x, double y, int button) {
+        return mouseButton(x, y, button, true);
     }
 
     @Override
-    public boolean mouseReleased(MouseButtonEvent event) {
-        return mouseButton(event, false);
+    public boolean mouseReleased(double x, double y, int button) {
+        return mouseButton(x, y, button, false);
     }
 
     @Override
@@ -150,9 +143,9 @@ public final class VoxitectScreen extends Screen implements EditorView {
         return true;
     }
 
-    private boolean key(KeyEvent event, boolean down) {
-        ImGuiInput.modifiers(io, event);
-        int key = ImGuiInput.key(event.key());
+    private boolean key(int code, int modifiers, boolean down) {
+        ImGuiInput.modifiers(io, modifiers);
+        int key = ImGuiInput.key(code);
         if (key != ImGuiKey.None) {
             io.addKeyEvent(key, down);
         }
@@ -160,57 +153,56 @@ public final class VoxitectScreen extends Screen implements EditorView {
     }
 
     @Override
-    public boolean keyPressed(KeyEvent event) {
-        // This SDK forwards repeats without an action field on KeyEvent.
-        if (!heldKeys.add(event.key())) return true;
+    public boolean keyPressed(int code, int scanCode, int modifiers) {
+        if (!heldKeys.add(code)) return true;
         if (!textInput && !popup) {
-            if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
-                    && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
-                editor.history(event.key() == InputConstants.KEY_Y);
+            if (ImGuiInput.controlOnly(modifiers)
+                    && (code == InputConstants.KEY_Z || code == InputConstants.KEY_Y)) {
+                editor.history(code == InputConstants.KEY_Y);
                 return true;
             }
-            if (ImGuiInput.isDeselect(event)) {
+            if (ImGuiInput.isDeselect(code, modifiers)) {
                 editor.deselect();
                 return true;
             }
-            if (event.key() == InputConstants.KEY_N && editor.tool == EditorState.Tool.NOTE
+            if (code == InputConstants.KEY_N && editor.tool == EditorState.Tool.NOTE
                     && !editor.busy() && editor.hover != null) {
                 editor.scene.mode(SceneNotes.Kind.PIN);
                 editor.scene.point(editor.hover, true);
                 return true;
             }
-            if (event.key() == InputConstants.KEY_B) {
+            if (code == InputConstants.KEY_B) {
                 editor.overhead();
                 return true;
             }
-            if (event.key() == InputConstants.KEY_HOME) {
+            if (code == InputConstants.KEY_HOME) {
                 editor.resetCamera();
                 return true;
             }
-            if (event.isEscape()) {
+            if (code == InputConstants.KEY_ESCAPE) {
                 if (!editor.busy() && !editor.cancel()) {
                     onClose();
                 }
                 return true;
             }
-            if (event.isConfirmation()) {
+            if (code == InputConstants.KEY_RETURN || code == InputConstants.KEY_NUMPADENTER) {
                 editor.confirm();
                 return true;
             }
         }
-        return key(event, true);
+        return key(code, modifiers, true);
     }
 
     @Override
-    public boolean keyReleased(KeyEvent event) {
-        heldKeys.remove(event.key());
-        return key(event, false);
+    public boolean keyReleased(int code, int scanCode, int modifiers) {
+        heldKeys.remove(code);
+        return key(code, modifiers, false);
     }
 
     @Override
-    public boolean charTyped(CharacterEvent event) {
-        if (textInput && event.isAllowedChatCharacter()) {
-            io.addInputCharacter(event.codepoint());
+    public boolean charTyped(char character, int modifiers) {
+        if (textInput && StringUtil.isAllowedChatCharacter(character)) {
+            io.addInputCharacterUTF16((short) character);
         }
         return true;
     }

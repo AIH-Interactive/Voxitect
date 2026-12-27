@@ -4,21 +4,29 @@ package top.aihmc.voxitect.client;
 import com.mojang.blaze3d.platform.InputConstants;
 import imgui.ImGuiIO;
 import imgui.flag.ImGuiKey;
-import net.minecraft.client.input.InputWithModifiers;
-import net.minecraft.client.input.KeyEvent;
+import org.lwjgl.glfw.GLFW;
 
 final class ImGuiInput {
     private ImGuiInput() {}
 
-    static void modifiers(ImGuiIO io, InputWithModifiers event) {
-        io.addKeyEvent(ImGuiKey.ImGuiMod_Ctrl, event.hasControlDown());
-        io.addKeyEvent(ImGuiKey.ImGuiMod_Shift, event.hasShiftDown());
-        io.addKeyEvent(ImGuiKey.ImGuiMod_Alt, event.hasAltDown());
+    static void modifiers(ImGuiIO io, boolean control, boolean shift, boolean alt) {
+        io.addKeyEvent(ImGuiKey.ImGuiMod_Ctrl, control);
+        io.addKeyEvent(ImGuiKey.ImGuiMod_Shift, shift);
+        io.addKeyEvent(ImGuiKey.ImGuiMod_Alt, alt);
     }
 
-    static boolean isDeselect(KeyEvent event) {
-        return event.key() == InputConstants.KEY_D && event.hasControlDown()
-                && !event.hasShiftDown() && !event.hasAltDown() && (event.modifiers() & InputConstants.MOD_SUPER) == 0;
+    static void modifiers(ImGuiIO io, int modifiers) {
+        modifiers(io, (modifiers & GLFW.GLFW_MOD_CONTROL) != 0,
+                (modifiers & GLFW.GLFW_MOD_SHIFT) != 0, (modifiers & GLFW.GLFW_MOD_ALT) != 0);
+    }
+
+    static boolean controlOnly(int modifiers) {
+        int mask = GLFW.GLFW_MOD_CONTROL | GLFW.GLFW_MOD_SHIFT | GLFW.GLFW_MOD_ALT | GLFW.GLFW_MOD_SUPER;
+        return (modifiers & mask) == GLFW.GLFW_MOD_CONTROL;
+    }
+
+    static boolean isDeselect(int key, int modifiers) {
+        return key == InputConstants.KEY_D && controlOnly(modifiers);
     }
 
     static int button(int glfwButton) {

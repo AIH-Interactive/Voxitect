@@ -3,7 +3,7 @@ package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.platform.InputConstants;
 import imgui.flag.ImGuiKey;
-import net.minecraft.client.input.KeyEvent;
+import org.lwjgl.glfw.GLFW;
 import org.junit.jupiter.api.Test;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
@@ -23,13 +23,13 @@ class ImGuiInputTest {
 
     @Test
     void onlyControlDSelectsTheDeselectAction() {
-        int ctrl = InputConstants.MOD_CONTROL;
-        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl)));
-        assertTrue(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', ctrl | InputConstants.MOD_CAPS_LOCK)));
-        assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_A, 'a', ctrl)));
-        for (int modifiers : new int[]{0, ctrl | InputConstants.MOD_SHIFT, ctrl | InputConstants.MOD_ALT,
-                ctrl | InputConstants.MOD_SUPER}) {
-            assertFalse(ImGuiInput.isDeselect(new KeyEvent(InputConstants.KEY_D, 'd', modifiers)));
+        int ctrl = GLFW.GLFW_MOD_CONTROL;
+        assertTrue(ImGuiInput.isDeselect(InputConstants.KEY_D, ctrl));
+        assertTrue(ImGuiInput.isDeselect(InputConstants.KEY_D, ctrl | GLFW.GLFW_MOD_CAPS_LOCK));
+        assertFalse(ImGuiInput.isDeselect(InputConstants.KEY_A, ctrl));
+        for (int modifiers : new int[]{0, ctrl | GLFW.GLFW_MOD_SHIFT, ctrl | GLFW.GLFW_MOD_ALT,
+                ctrl | GLFW.GLFW_MOD_SUPER}) {
+            assertFalse(ImGuiInput.isDeselect(InputConstants.KEY_D, modifiers));
         }
     }
 

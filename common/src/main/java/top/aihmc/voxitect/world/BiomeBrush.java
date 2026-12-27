@@ -74,7 +74,7 @@ final class BiomeBrush {
                 Edits.check(e.getValue().equals(writer.getBiome(e.getKey())) && allowed(writer, e.getKey(), area, checkMask));
             }
             for (var p : previous.keySet()) {
-                writer.setBiome(p, target);
+                writer.setBiome(BiomeCell.writePoint(p), target);
             }
         });
         return preview.withBiomeCells(previous.keySet().stream().limit(2048).toList());

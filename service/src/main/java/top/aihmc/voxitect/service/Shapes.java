@@ -144,7 +144,7 @@ final class Shapes {
         selected.visit(engine.peer::check);
         var world = engine.peer.actor().getWorld();
         engine.local.setRegionSelector(world, new ExactSelector(world, selected));
-        engine.local.dispatchCUISelection(engine.peer.actor());
+        engine.syncSelection();
         return selected;
     }
 }

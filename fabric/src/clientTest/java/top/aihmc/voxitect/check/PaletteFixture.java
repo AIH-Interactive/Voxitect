@@ -5,7 +5,7 @@ import net.fabricmc.api.ModInitializer;
 import net.minecraft.core.Registry;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.resources.ResourceKey;
 import net.minecraft.world.item.BlockItem;
 import net.minecraft.world.item.Item;
@@ -21,12 +21,12 @@ public final class PaletteFixture implements ModInitializer {
         if (!"palette".equals(System.getProperty("voxitect.test.story"))) {
             return;
         }
-        var id = Identifier.parse(ID);
+        var id = ResourceLocation.parse(ID);
         var blockKey = ResourceKey.create(Registries.BLOCK, id);
         var itemKey = ResourceKey.create(Registries.ITEM, id);
         var block = Registry.register(BuiltInRegistries.BLOCK, blockKey,
-                new Block(BlockBehaviour.Properties.of().setId(blockKey).noLootTable()));
-        var item = new BlockItem(block, new Item.Properties().setId(itemKey).useBlockDescriptionPrefix());
+                new Block(BlockBehaviour.Properties.of().noLootTable()));
+        var item = new BlockItem(block, new Item.Properties());
         item.registerBlocks(Item.BY_BLOCK, item);
         Registry.register(BuiltInRegistries.ITEM, itemKey, item);
     }

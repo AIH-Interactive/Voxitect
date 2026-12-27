@@ -13,7 +13,7 @@ import net.minecraft.nbt.CompoundTag;
 import net.minecraft.nbt.NbtAccounter;
 import net.minecraft.nbt.NbtAccounterException;
 import net.minecraft.nbt.NbtIo;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import top.aihmc.voxitect.world.SchematicFiles.Entry;
 
 import java.io.ByteArrayInputStream;
@@ -95,10 +95,10 @@ public final class BlueprintLibrary {
         } catch (ZipException | EOFException corrupt) {
             throw new IOException("蓝图压缩数据损坏或不完整", corrupt);
         }
-        var tag = root.contains("Schematic") ? root.getCompoundOrEmpty("Schematic") : root;
+        var tag = root.contains("Schematic") ? root.getCompound("Schematic") : root;
         long volume = 1;
         for (String side : List.of("Width", "Height", "Length")) {
-            volume *= Short.toUnsignedInt(tag.getShortOr(side, (short) 0));
+            volume *= Short.toUnsignedInt(tag.getShort(side));
         }
         if (volume == 0) {
             throw new IOException("蓝图损坏，尺寸无效");
@@ -118,7 +118,7 @@ public final class BlueprintLibrary {
         var path = SchematicFiles.resolve(root(), entry);
         var bytes = contents(path);
         var metadata = preflight(bytes);
-        if (!(ClipboardFormats.findByPath(path) instanceof BuiltInClipboardFormat format)) {
+        if (!(ClipboardFormats.findByFile(path.toFile()) instanceof BuiltInClipboardFormat format)) {
             throw new IOException("蓝图损坏或格式暂不支持");
         }
         try (var reader = format.getReader(new ByteArrayInputStream(bytes))) {
@@ -160,11 +160,11 @@ public final class BlueprintLibrary {
             if (!tag.contains("Offset")) {
                 notes.add("缺少 Offset，按默认偏移定位");
             }
-            var blocks = source.format == SPONGE_V3_SCHEMATIC ? tag.getCompoundOrEmpty("Blocks") : tag;
+            var blocks = source.format == SPONGE_V3_SCHEMATIC ? tag.getCompound("Blocks") : tag;
             int unknown = 0;
-            for (var state : blocks.getCompoundOrEmpty("Palette").keySet()) {
+            for (var state : blocks.getCompound("Palette").getAllKeys()) {
                 int bracket = state.indexOf('[');
-                var id = Identifier.tryParse(bracket < 0 ? state : state.substring(0, bracket));
+                var id = ResourceLocation.tryParse(bracket < 0 ? state : state.substring(0, bracket));
                 if (id == null || !BuiltInRegistries.BLOCK.containsKey(id)) {
                     unknown++;
                 }
@@ -173,12 +173,12 @@ public final class BlueprintLibrary {
                 notes.add(unknown + " 项旧版或未知方块，可能被替换");
             }
         }
-        var blocks = source.format == SPONGE_V3_SCHEMATIC ? tag.getCompoundOrEmpty("Blocks") : tag;
-        int tiles = blocks.getListOrEmpty("BlockEntities").size() + blocks.getListOrEmpty("TileEntities").size();
+        var blocks = source.format == SPONGE_V3_SCHEMATIC ? tag.getCompound("Blocks") : tag;
+        int tiles = blocks.getList("BlockEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).size() + blocks.getList("TileEntities", net.minecraft.nbt.Tag.TAG_COMPOUND).size();
         if (tiles != blockEntities) {
             notes.add("方块实体 " + tiles + " → " + blockEntities);
         }
-        int entities = tag.getListOrEmpty("Entities").size();
+        int entities = tag.getList("Entities", net.minecraft.nbt.Tag.TAG_COMPOUND).size();
         if (entities != source.clip.getEntities().size()) {
             notes.add("普通实体 " + entities + " → " + source.clip.getEntities().size());
         }
@@ -249,7 +249,7 @@ public final class BlueprintLibrary {
                     throw new IOException("请使用不同于源文件的新名称");
                 }
                 preflight(contents(file));
-                if (ClipboardFormats.findByPath(file) != SPONGE_V3_SCHEMATIC) {
+                if (ClipboardFormats.findByFile(file.toFile()) != SPONGE_V3_SCHEMATIC) {
                     throw new IOException("保留旧格式及未知文件，请另存为新名称");
                 }
                 Files.move(temp, file, StandardCopyOption.REPLACE_EXISTING);

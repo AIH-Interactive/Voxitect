@@ -10,8 +10,8 @@ import top.aihmc.voxitect.protocol.Conflicts;
 
 import java.lang.invoke.MethodHandles;
 import java.lang.invoke.VarHandle;
-import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Collection;
 import java.util.Collections;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -24,12 +24,16 @@ public final class HistoryBook {
     public record Timeline(long version, List<Row> rows, int cursor) {}
     public record Position(Timeline timeline, Edits.Result result) {}
 
-    // 7.4.7 exposes undo and redo, but no read-only enumeration API. Never modify either field.
+    // WorldEdit uses a LinkedList or an ArrayDeque depending on the release. Read an immutable snapshot.
     private record Reader(VarHandle entries, VarHandle pointer) {
         static Reader open() {
             try {
                 var lookup = MethodHandles.privateLookupIn(LocalSession.class, MethodHandles.lookup());
-                return new Reader(lookup.findVarHandle(LocalSession.class, "history", ArrayDeque.class),
+                var history = LocalSession.class.getDeclaredField("history");
+                if (!Collection.class.isAssignableFrom(history.getType())) {
+                    throw new NoSuchFieldException("Unsupported WorldEdit history storage");
+                }
+                return new Reader(lookup.unreflectVarHandle(history),
                         lookup.findVarHandle(LocalSession.class, "historyPointer", int.class));
             } catch (ReflectiveOperationException inaccessible) {
                 throw new IllegalStateException("此版 WorldEdit 无法读取历史列表，仍可使用单步撤销和重做", inaccessible);
@@ -38,7 +42,7 @@ public final class HistoryBook {
 
         @SuppressWarnings("unchecked")
         List<EditSession> copy(LocalSession session) {
-            return List.copyOf((ArrayDeque<EditSession>) entries.get(session));
+            return List.copyOf((Collection<EditSession>) entries.get(session));
         }
 
         int cursor(LocalSession session) {

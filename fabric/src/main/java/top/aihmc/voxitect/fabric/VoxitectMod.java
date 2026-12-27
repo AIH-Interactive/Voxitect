@@ -8,6 +8,7 @@ import net.fabricmc.fabric.api.networking.v1.PayloadTypeRegistry;
 import net.fabricmc.loader.api.FabricLoader;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.aihmc.voxitect.platform.BridgePayload;
 
 /** Runs on both physical sides. Keep this entire path independent of UI and optional engine classes. */
 public final class VoxitectMod implements ModInitializer {
@@ -20,8 +21,8 @@ public final class VoxitectMod implements ModInitializer {
         if (!installed && loader.getEnvironmentType() == EnvType.SERVER) {
             throw new IllegalStateException("Voxitect requires WorldEdit on a dedicated server. Install WorldEdit in mods/.");
         }
-        PayloadTypeRegistry.serverboundPlay().register(BridgePayload.TYPE, BridgePayload.CODEC);
-        PayloadTypeRegistry.clientboundPlay().register(BridgePayload.TYPE, BridgePayload.CODEC);
+        PayloadTypeRegistry.playC2S().register(BridgePayload.TYPE, BridgePayload.CODEC);
+        PayloadTypeRegistry.playS2C().register(BridgePayload.TYPE, BridgePayload.CODEC);
         FabricHost.register(installed);
         ServerLifecycleEvents.SERVER_STARTED.register(server -> {
             var engine = loader.getModContainer("worldedit");

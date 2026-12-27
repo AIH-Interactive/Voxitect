@@ -2,19 +2,26 @@
 
 ## 安装
 
-客户端使用 Minecraft Java 26.1.2、Java 25、Fabric Loader 0.20.1 或更高兼容版本。在 `mods/` 安装 `voxitect-26.1.2-fabric-0.1.0-universal.jar` 和 [Fabric API](https://modrinth.com/mod/fabric-api)。进服编辑可以不装 WorldEdit。单机仍需安装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit/version/gjsLvJfW)。
+Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包，两个包不能混装。该版未提供 Forge 包。把对应的 JAR 和前置模组放入 `mods/`。
+
+| 加载器 | 客户端和对应专用服用包 | 实测环境 |
+| --- | --- | --- |
+| Fabric | `voxitect-1.21.1-fabric-0.1.0-universal.jar` | Fabric Loader 0.20.1、[Fabric API 0.116.19+1.21.1](https://modrinth.com/mod/fabric-api/versions?g=1.21.1) |
+| NeoForge | `voxitect-1.21.1-neoforge-0.1.0-universal.jar` | NeoForge 21.1.268 |
+
+单机、局域网宿主和模组专用服另装 [WorldEdit 7.3.8](https://modrinth.com/plugin/worldedit/version/WTAFvuRx)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
 
 | 服务端 | 安装位置 | 所需文件 |
 | --- | --- | --- |
-| Fabric 26.1.2 | `mods/` | 同一个 universal 包、Fabric API、WorldEdit Fabric。实测 Loader 0.20.1、API 0.155.5+26.1.2、WE 7.4.3、Java 25 |
+| Fabric 和 NeoForge | `mods/` | 与客户端加载器匹配的 Voxitect 包、对应前置和 WorldEdit 模组 |
 | Spigot | `plugins/` | `voxitect-bridge-0.1.0.jar` 和对应版本的 WorldEdit Bukkit 或 FAWE Bukkit |
 | Paper | `plugins/` | 同一个 Bridge 包和对应版本的 WorldEdit Bukkit 或 FAWE。分发行包时选 FAWE Paper |
 
 专用服必须安装 WorldEdit，缺失时 Voxitect 会中止专用服启动。Bridge 必须且只能启用 WorldEdit 或 FAWE 其中一个，缺失、未启用或两个独立引擎并存时会禁用 Bridge。Voxitect 不设引擎版本上下限，请使用能在当前游戏、加载器和 Java 环境运行的版本。
 
-Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Java 要求。Paper 使用玩家调度器、全局调度器和异步调度器，Spigot 使用标准 Bukkit 调度。Folia 暂不支持。Fabric 专用服不会加载 Voxitect 的客户端界面或原生库。
+Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Java 要求。Paper 使用玩家调度器、全局调度器和异步调度器，Spigot 使用标准 Bukkit 调度。Folia 暂不支持。模组专用服不会加载 Voxitect 的客户端界面或原生库。
 
-本分支可同版直连。下方历史表的 26.4.1 客户端接入旧服时另装了 [ViaVersion 5.13.2](https://github.com/ViaVersion/ViaVersion/releases/tag/5.13.2)。使用代理时要转发 `voxitect:bridge` 自定义消息，在每台需要编辑的后端安装对应服务端组件。协议转换不负责把新方块添加到旧世界。客户端按服务端材料表显示可用方块，服务端会拒绝无法表示的方块或状态。
+本分支客户端可同版直连。历史实测表中 26.4.1 客户端接入旧服时另装了 [ViaVersion 5.13.2](https://github.com/ViaVersion/ViaVersion/releases/tag/5.13.2)。使用代理时要转发 `voxitect:bridge` 自定义消息，在每台需要编辑的后端安装对应服务端组件。协议转换不负责把新方块添加到旧世界。客户端按服务端材料表显示可用方块，服务端会拒绝无法表示的方块或状态。
 
 ## 进服检查
 
@@ -23,11 +30,11 @@ Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Jav
 1. 在插件服检查启动日志中的 `Voxitect Backend`，确认平台、引擎和版本。玩家可用 `/voxitect` 查看自己的世界和选区。若引擎注册方块时已报错，先按下表核对组合。
 2. 按 **Y** 打开。右上角应显示服务端和引擎。看不到某项工具时先检查玩家权限。权限或世界改变后重新打开编辑器，重新选区和预览。
 3. 试选一小块区域，点「填充预览」，确认格数后按 **Enter**。用 **Ctrl+Z** 或 `//undo` 验证共享历史。快捷键和公路示例见[使用方法](../README.md#开始编辑)。
-4. 单机世界开放局域网后，宿主之前的单机会话失效。宿主和访客都按 **Y** 重新连接内置的 Fabric 编辑服务，使用各自的权限和历史。
+4. 单机世界开放局域网后，宿主之前的单机会话失效。宿主和访客都按 **Y** 重新连接内置编辑服务，使用各自的权限和历史。
 
 ## 权限
 
-下表为插件服节点。Fabric 使用相同后缀的命名空间节点，例如 `voxitect:use`、`voxitect:blueprint.publish`。显式授权或拒绝优先于默认值。
+下表为 Bridge、Fabric 和 NeoForge 使用的节点。Fabric 可选接入 [fabric-permissions-api 0.3.1](https://github.com/lucko/fabric-permissions-api) 和兼容的权限管理模组。NeoForge 使用平台 Permission API。无权限管理模组或节点未设置时按下表默认值处理。显式授权或拒绝优先，世界编辑操作还需引擎权限。
 
 | 专属权限 | 默认 | 作用 |
 | --- | --- | --- |
@@ -45,7 +52,7 @@ Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Jav
 
 ## 蓝图存储与限额
 
-首次启动生成配置。Fabric 位于 `config/voxitect/blueprints.properties`，插件服位于 `plugins/VoxitectBridge/blueprints.properties`。修改后可执行 `/voxitect reload`。
+首次启动生成配置。模组服位于 `config/voxitect/blueprints.properties`，插件服位于 `plugins/VoxitectBridge/blueprints.properties`。修改后可执行 `/voxitect reload`。
 
 ```properties
 max-file-bytes=16777216
@@ -53,7 +60,7 @@ max-cells=262144
 engine-read-only=false
 ```
 
-控制台可以直接执行。玩家需要独立的重载权限，Fabric 为 `voxitect:reload`，插件服为 `voxitect.reload`。默认仅 OP，显式拒绝优先。`voxitect.admin` 只豁免容量，不能代替重载权限。命令只重读上面三项设置，成功时显示当前值。配置缺项或格式错误保留原值。如果有后台操作尚未结束，等操作完成后重试。重载后重新选择蓝图，未传完的文件需要重新传输，旧剪贴板仍受新限制。当前版客户端保留正在编辑的草稿，旧客户端需要重新打开编辑器。
+控制台可以直接执行。模组服和插件服的玩家均需独立的 `voxitect.reload` 权限。默认仅 OP，显式拒绝优先。`voxitect.admin` 只豁免容量，不能代替重载权限。命令只重读上面三项设置，成功时显示当前值。配置缺项或格式错误保留原值。如果有后台操作尚未结束，等操作完成后重试。重载后重新选择蓝图，未传完的文件需要重新传输，旧剪贴板仍受新限制。当前版客户端保留正在编辑的草稿，旧客户端需要重新打开编辑器。
 
 - 默认每份 16 MiB、262,144 格，格数按长 × 宽 × 高计算，包含空气。配置中的字节数和格数都必须是正整数。单机没有这两项人为上限。格式、可用内存和引擎限制仍然生效。
 - 服务端按玩家 UUID 在配置目录的 `blueprints/private/` 与 `blueprints/public/` 分开存储。个人库仅本人可读。公共库可浏览，作者可按权限发布和修改。管理员的大小豁免不会自动取得其他玩家的作品或编辑权限。
@@ -71,20 +78,16 @@ engine-read-only=false
 
 ## 同版直连验收
 
-| 使用场景 | 同版实测推荐组合 |
-| --- | --- |
-| 客户端 | Minecraft 26.1.2、Java 25、Fabric Loader 0.20.1 和 [Fabric API 0.155.5+26.1.2](https://modrinth.com/mod/fabric-api/versions?g=26.1.2) |
-| 单机、局域网宿主、Fabric 专用服 | 同版模组和 API，另加 [WorldEdit Fabric 7.4.3](https://modrinth.com/plugin/worldedit/version/gjsLvJfW) |
-| Paper 26.1.2 构建 74 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 或 FAWE Paper 2.16.3 |
-| Spigot 26.1.2 构建 4632 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 |
+| 同版直连 | WorldEdit | FastAsyncWorldEdit |
+| --- | --- | --- |
+| Paper 1.21.1 构建 133 | Bukkit 7.3.9 | Paper 2.16.3 |
+| Spigot 1.21.1 构建 4344 | Bukkit 7.3.9 | Bukkit 2.16.1 |
 
-**已知问题**　Spigot 4632 + FAWE 2.16.1 在同版直连测试中初始化时缺少 `BlockState.asBlockData()`，方块表不可用，客户端拒绝打开编辑器。该组合记为 FAIL，建议使用上表中的组合。
+两种加载器分别使用 Java 21 和 Windows x64 原版 OpenGL，单机与局域网宿主均使用 WE 7.3.8。未安装 WE 的单机客户端会收到安装提示。未安装 WE 的专用服在创建世界前拒绝启动。两种专用服都允许未装 Voxitect 和 WE 的相应加载器客户端正常进服，服务端均未加载客户端界面和原生库。
 
-本分支使用 Windows x64 实体游戏窗口和 Java 25，同版直连，客户端进服未安装 WorldEdit。Fabric 专用服和 Paper + WE 双人场景中，两名玩家同时在线，均使用原版 OpenGL。这一版原版不提供 Vulkan。两人先预览同一片 60 格区域，一方提交后，另一方的过期预览被拒绝，反向写入恢复 50 格，保留另一个玩家已改的 10 格。双方各自写入的 12 格有独立历史。局域网宿主公开世界后，原单机会话失效，访客没有继承宿主的选区或历史。
+各加载器的多人测试客户端均未安装 WE。每条直连组合都用 24 格选区核对预览、写入、撤销与重做。两人同服时先后修改同一片 60 格区域，过期提交被拒。独立恢复实际还原 50 格，保留另一人后改的 10 格。双方另写入各自的 12 格，撤销与重做互不干扰。Paper + WE 也验证了 NeoForge 和 Fabric 客户端同时在线。
 
-Fabric 专用服缺 WorldEdit 时在创建世界前停止。使用相同 Bridge 在 Spigot 和 Paper 1.20.1 验证缺少引擎的情况，插件自行禁用，普通玩家仍可进服。
-
-另用 Velocity 4.4.1 在本机从 Paper 74 切至 Spigot 4632，两端均使用 WorldEdit 7.4.6。换服后建立新会话，原草稿、选区和私人库条目均未带入新服，两个后端均无确认写入。
+Fabric 使用可选权限 API 测试单独授权。NeoForge 使用平台权限处理器。只授予容量豁免不产生世界编辑权，显式拒绝对 OP 生效。撤权后原草稿无法提交。
 
 ## 主线 26.4.1 客户端的历史实测表
 

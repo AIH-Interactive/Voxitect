@@ -8,7 +8,7 @@ import net.minecraft.client.gui.navigation.ScreenRectangle;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 
-/** One draw list, retained until Minecraft builds the GUI vertex buffer. */
+/** Snapshot ImGui's shared scratch buffers before reading the next draw command. */
 record ImGuiMesh(ByteBuffer vertices, int[] indices) {
     private static final int STRIDE = 20; // float2 position, float2 UV, RGBA8
 
@@ -68,7 +68,7 @@ record ImGuiMesh(ByteBuffer vertices, int[] indices) {
             int a = (base + indices[i]) * STRIDE;
             int b = (base + indices[i + 1]) * STRIDE;
             int c = (base + indices[i + 2]) * STRIDE;
-            // GuiPipeline.TEXTURED uses quads. Match vanilla winding even on antialiased edges,
+            // The textured GUI buffer uses quads. Match vanilla winding even on antialiased edges,
             // then collapse the second triangle by repeating the last vertex.
             float ax = vertices.getFloat(a);
             float ay = vertices.getFloat(a + 4);

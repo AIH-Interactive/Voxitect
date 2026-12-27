@@ -7,8 +7,6 @@ import imgui.ImGuiIO;
 import imgui.flag.ImGuiHoveredFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.core.BlockPos;
-import net.minecraft.gizmos.GizmoStyle;
-import net.minecraft.gizmos.Gizmos;
 import net.minecraft.world.level.ClipContext;
 import net.minecraft.world.phys.AABB;
 import net.minecraft.world.phys.HitResult;
@@ -38,12 +36,12 @@ final class Viewport {
 
     private static Vec3 ray(Minecraft client, ImGuiIO io, float x, float y) {
         var camera = client.gameRenderer.getMainCamera();
-        return direction(camera.getViewRotationProjectionMatrix(new Matrix4f()), x, y,
+        return direction(WorldGuides.projection(new Matrix4f()), x, y,
                 io.getDisplaySizeX(), io.getDisplaySizeY());
     }
 
     private static Vec3 pick(Minecraft client, EditorState editor, Vec3 ray) {
-        Vec3 origin = client.gameRenderer.getMainCamera().position();
+        Vec3 origin = client.gameRenderer.getMainCamera().getPosition();
         var hit = client.level.clip(new ClipContext(origin, origin.add(ray.scale(256)),
                 ClipContext.Block.OUTLINE, ClipContext.Fluid.NONE, client.player));
         if (hit.getType() == HitResult.Type.BLOCK) {
@@ -89,14 +87,14 @@ final class Viewport {
             }
             if (drag == Drag.NONE && (ImGui.isMouseClicked(0) || ImGui.isMouseClicked(1) || ImGui.isMouseClicked(2))) {
                 button = ImGui.isMouseClicked(2) ? 2 : ImGui.isMouseClicked(1) ? 1 : 0;
-                var origin = client.gameRenderer.getMainCamera().position();
+                var origin = client.gameRenderer.getMainCamera().getPosition();
                 if (button == 0 && editor.tool == EditorState.Tool.SCATTER
                         && editor.scatter.pick(origin, editor.hover == null ? origin.add(ray.scale(256)) : editor.focus)) {
                     drag = Drag.NONE;
                 } else if (button == 2 || button == 0 && editor.tool == EditorState.Tool.HAND) {
                     drag = Drag.PAN;
                     Vec3 forward = ray(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2);
-                    panDepth = editor.focus.subtract(client.gameRenderer.getMainCamera().position()).dot(forward);
+                    panDepth = editor.focus.subtract(client.gameRenderer.getMainCamera().getPosition()).dot(forward);
                 } else {
                     drag = button == 1 ? Drag.LOOK : Drag.TOOL;
                 }
@@ -104,7 +102,7 @@ final class Viewport {
             if (drag == Drag.TOOL && editor.tool == EditorState.Tool.SHAPE && editor.shape.sightLasso()
                     && !editor.busy()) {
                 if (previous == null && editor.hover != null) {
-                    var eye = client.gameRenderer.getMainCamera().position();
+                    var eye = client.gameRenderer.getMainCamera().getPosition();
                     editor.shape.view = new Sightline.View(eye.x, eye.y, eye.z, editor.face);
                 } else if (previous != null && editor.shape.view != null && !editor.shape.points.isEmpty()) {
                     editor.hover = editor.shape.view.project(editor.shape.points.getFirst(), ray);
@@ -136,15 +134,15 @@ final class Viewport {
         return new Vec3(point.x() + 0.5, point.y() + 0.5, point.z() + 0.5);
     }
 
-    private static void pathGuides(PathDraft path) {
+    private static void pathGuides(WorldGuides guides, PathDraft path) {
         Vec3 previous = null;
         for (int i = 0; i < path.nodes.size(); i++) {
             var point = center(path.nodes.get(i).position());
             if (previous != null) {
-                Gizmos.line(previous, point, 0xB0FFD78A, 1).setAlwaysOnTop();
+                guides.line(previous, point, 0xB0FFD78A, 1);
             }
             boolean active = i == path.active;
-            Gizmos.point(point, active ? 0xFFFFFFFF : 0xFFFFD78A, active ? 9 : 6).setAlwaysOnTop();
+            guides.point(point, active ? 0xFFFFFFFF : 0xFFFFD78A, active ? 9 : 6);
             previous = point;
         }
         if (path.guide.isEmpty()) {
@@ -154,29 +152,30 @@ final class Viewport {
         int step = Math.max(1, path.guide.size() / 384);
         for (int i = 1; i < path.guide.size(); i += step) {
             var next = path.guide.get(Math.min(i + step - 1, path.guide.size() - 1));
-            Gizmos.line(vertex(last.center()), vertex(next.center()), 0xFFFDE68A, 2).setAlwaysOnTop();
+            guides.line(vertex(last.center()), vertex(next.center()), 0xFFFDE68A, 2);
             for (int sign = -1; sign <= 1; sign += 2) {
                 var from = last.center().add(last.frame().side().multiply(sign * (last.radius() + 0.5)));
                 var to = next.center().add(next.frame().side().multiply(sign * (next.radius() + 0.5)));
-                Gizmos.line(vertex(from), vertex(to), 0xDD67E8F9, 1.5f).setAlwaysOnTop();
+                guides.line(vertex(from), vertex(to), 0xDD67E8F9, 1.5f);
             }
             last = next;
         }
     }
 
-    private static void scatterGuides(ScatterDraft draft) {
+    private static void scatterGuides(WorldGuides guides, ScatterDraft draft) {
         for (int i = 0; i < draft.stamps.size(); i++) {
             var stamp = draft.stamps.get(i);
             var box = stamp.bounds();
             boolean active = i == draft.active;
             int color = active ? 0xFFFFD78A : 0xFF67E8F9;
-            Gizmos.cuboid(bounds(box.min(), box.max()).inflate(0.008), GizmoStyle.stroke(color, active ? 2 : 1));
+            guides.cuboid(bounds(box.min(), box.max()).inflate(0.008), WorldGuides.Style.stroke(color, active ? 2 : 1));
         }
     }
 
     private static void drawGuides(Minecraft client, EditorState editor) {
+        var guides = editor.camera.guides;
         if (editor.hover != null) {
-            Gizmos.cuboid(bounds(editor.hover, editor.hover).inflate(.003), GizmoStyle.stroke(0xFFFFFFFF, 1.5f));
+            guides.cuboid(bounds(editor.hover, editor.hover).inflate(.003), WorldGuides.Style.stroke(0xFFFFFFFF, 1.5f));
         }
         var result = editor.shape.pending;
         var cells = result != null ? result.cells() : editor.frameDraft != null || editor.selection == null
@@ -191,8 +190,8 @@ final class Viewport {
                 boolean air = result != null ? result.sampledAir().contains(p)
                         : client.level.getBlockState(new BlockPos(p.x(), p.y(), p.z())).isAir();
                 int color = air ? 0xFFA78BFA : 0xFF38BDF8;
-                Gizmos.cuboid(bounds(p, p).inflate(.002),
-                        GizmoStyle.strokeAndFill(color, 1, color & 0x20FFFFFF)).setAlwaysOnTop();
+                guides.overlay(bounds(p, p).inflate(.002),
+                        WorldGuides.Style.strokeAndFill(color, 1, color & 0x20FFFFFF));
             }
         }
         if ((editor.tool == EditorState.Tool.BRUSH || editor.tool == EditorState.Tool.EXPRESSION) && editor.hover != null) {
@@ -201,7 +200,7 @@ final class Viewport {
                     editor.face.z() * 0.51);
             float radius = (formula ? editor.advanced.radius : editor.brush.radius) + 0.5f;
             if (!formula && editor.brush.mode.terrain() || editor.face.y() != 0) {
-                Gizmos.circle(origin, radius, GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
+                guides.circle(origin, radius, WorldGuides.Style.stroke(0xFFFFD78A, 2));
             } else {
                 // The circle primitive only draws on XZ. Keep wall guides in the hit face.
                 Vec3 axis = editor.face.x() != 0 ? new Vec3(0, 0, radius) : new Vec3(radius, 0, 0);
@@ -209,15 +208,15 @@ final class Viewport {
                 for (int i = 1; i <= 32; i++) {
                     double angle = i * Math.PI / 16;
                     Vec3 next = origin.add(axis.scale(Math.cos(angle))).add(0, radius * Math.sin(angle), 0);
-                    Gizmos.line(last, next, 0xFFFFD78A, 2).setAlwaysOnTop();
+                    guides.line(last, next, 0xFFFFD78A, 2);
                     last = next;
                 }
             }
         }
         if (editor.tool == EditorState.Tool.PATH) {
-            pathGuides(editor.path);
+            pathGuides(guides, editor.path);
         } else if (editor.tool == EditorState.Tool.SCATTER) {
-            scatterGuides(editor.scatter);
+            scatterGuides(guides, editor.scatter);
         }
         var stroke = switch (editor.tool) {
             case SHAPE -> editor.shape.points;
@@ -231,39 +230,39 @@ final class Viewport {
             BlockVector3 last = null;
             for (var p : stroke) {
                 if (last != null) {
-                    Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
+                    guides.line(center(last), center(p), 0xFFFFD78A, 2);
                 }
-                Gizmos.point(center(p), 0xFFFFD78A, 6).setAlwaysOnTop();
+                guides.point(center(p), 0xFFFFD78A, 6);
                 last = p;
             }
         }
         if (box != null) {
             int color = editor.frameDraft != null ? 0xFFF59E0B : 0xFF38BDF8;
-            Gizmos.cuboid(bounds(box.first(), box.second()).inflate(.006),
-                    GizmoStyle.strokeAndFill(color, 2, cells == null ? 0x1038BDF8 : 0)).setAlwaysOnTop();
+            guides.overlay(bounds(box.first(), box.second()).inflate(.006),
+                    WorldGuides.Style.strokeAndFill(color, 2, cells == null ? 0x1038BDF8 : 0));
             if (cells == null && (editor.frameDraft != null || editor.selection.cuboid())) {
-                endpoint(box.first(), 0xFF34D399);
-                endpoint(box.second(), 0xFFF59E0B);
+                endpoint(guides, box.first(), 0xFF34D399);
+                endpoint(guides, box.second(), 0xFFF59E0B);
             }
         } else if (editor.selection != null && editor.selection.partial() != null) {
-            endpoint(editor.selection.partial(), 0xFF34D399);
+            endpoint(guides, editor.selection.partial(), 0xFF34D399);
         }
         var landing = editor.clip.bounds();
         if (landing != null) {
-            Gizmos.cuboid(bounds(landing.first(), landing.second()).inflate(.007),
-                    GizmoStyle.stroke(0xFF34D399, 2)).setAlwaysOnTop();
-            endpoint(editor.clip.landing, 0xFFFFD78A);
+            guides.overlay(bounds(landing.first(), landing.second()).inflate(.007),
+                    WorldGuides.Style.stroke(0xFF34D399, 2));
+            endpoint(guides, editor.clip.landing, 0xFFFFD78A);
         }
         var building = editor.file.bounds();
         if (building != null) {
-            Gizmos.cuboid(bounds(building.min(), building.max()).inflate(.006),
-                    GizmoStyle.stroke(editor.preview == null ? 0xFFF59E0B : 0xFF34D399, 2));
-            endpoint(editor.file.location(), 0xFFFFD78A);
+            guides.cuboid(bounds(building.min(), building.max()).inflate(.006),
+                    WorldGuides.Style.stroke(editor.preview == null ? 0xFFF59E0B : 0xFF34D399, 2));
+            endpoint(guides, editor.file.location(), 0xFFFFD78A);
         }
         if (editor.preview != null && !editor.conflicts.truncated()) {
             for (var origin : editor.preview.biomeCells()) {
-                Gizmos.cuboid(bounds(origin, origin.add(3, 3, 3)).inflate(.003),
-                        GizmoStyle.strokeAndFill(0xFF2DD4BF, 1.5f, 0x302DD4BF)).setAlwaysOnTop();
+                guides.overlay(bounds(origin, origin.add(3, 3, 3)).inflate(.003),
+                        WorldGuides.Style.strokeAndFill(0xFF2DD4BF, 1.5f, 0x302DD4BF));
             }
             boolean scatterModels = editor.tool == EditorState.Tool.SCATTER && editor.candidates.covers(editor.preview);
             var hidden = java.util.Set.copyOf(editor.conflicts.points());
@@ -271,30 +270,30 @@ final class Viewport {
                 var pos = sample.point();
                 if (!hidden.isEmpty() && hidden.contains(new Cell(pos.x(), pos.y(), pos.z()))) continue;
                 if (editor.tool == EditorState.Tool.FLUID) {
-                    SceneGuides.liquid(sample);
+                    SceneGuides.liquid(guides, sample);
                     continue;
                 }
                 boolean clearing = sample.state().equals("minecraft:air");
                 if (hidden.isEmpty() && (building != null || scatterModels) && !clearing) {
                     continue;
                 }
-                var style = clearing ? GizmoStyle.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
-                        : GizmoStyle.stroke(0x8C34D399, 1);
-                Gizmos.cuboid(bounds(sample.point(), sample.point()).inflate(.003), style).setAlwaysOnTop();
+                var style = clearing ? WorldGuides.Style.strokeAndFill(0xFFFB7185, 1, 0x3FFB7185)
+                        : WorldGuides.Style.stroke(0x8C34D399, 1);
+                guides.overlay(bounds(sample.point(), sample.point()).inflate(.003), style);
             }
         }
         if (editor.draft != null) {
-            Gizmos.cuboid(bounds(editor.draft, editor.draft).inflate(.005),
-                    GizmoStyle.strokeAndFill(0xFF38BDF8, 2.5f, 0x3038BDF8)).setAlwaysOnTop();
+            guides.overlay(bounds(editor.draft, editor.draft).inflate(.005),
+                    WorldGuides.Style.strokeAndFill(0xFF38BDF8, 2.5f, 0x3038BDF8));
         }
         if (editor.anchor != null) {
-            Gizmos.cuboid(bounds(editor.anchor, editor.anchor).inflate(.004),
-                    GizmoStyle.stroke(0xFFF59E0B)).setAlwaysOnTop();
+            guides.overlay(bounds(editor.anchor, editor.anchor).inflate(.004),
+                    WorldGuides.Style.stroke(0xFFF59E0B));
         }
-        ConflictGuides.draw(editor.conflicts);
+        ConflictGuides.draw(editor.camera.guides, editor.conflicts);
     }
 
-    private static void endpoint(BlockVector3 point, int color) {
-        Gizmos.cuboid(bounds(point, point).inflate(.009), GizmoStyle.stroke(color, 2.5f)).setAlwaysOnTop();
+    private static void endpoint(WorldGuides guides, BlockVector3 point, int color) {
+        guides.overlay(bounds(point, point).inflate(.009), WorldGuides.Style.stroke(color, 2.5f));
     }
 }

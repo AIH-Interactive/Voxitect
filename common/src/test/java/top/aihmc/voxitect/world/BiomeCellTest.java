@@ -16,6 +16,18 @@ final class BiomeCellTest {
     }
 
     @Test
+    void writingAndReadingAddressTheSameQuartInEverySection() {
+        for (int axis = -32; axis <= 32; axis++) {
+            var source = BlockVector3.at(axis, axis - 59, 11 - axis);
+            var point = BiomeCell.writePoint(source);
+            assertEquals(BiomeCell.origin(source), BiomeCell.origin(point));
+            assertEquals((source.x() >> 2) & 3, point.x() & 3);
+            assertEquals((source.y() >> 2) & 3, point.y() & 3);
+            assertEquals((source.z() >> 2) & 3, point.z() & 3);
+        }
+    }
+
+    @Test
     void selectionAndMaskMustIncludeAllSixtyFourPositions() {
         var origin = BlockVector3.at(-4, -64, 12);
         var points = new HashSet<BlockVector3>();

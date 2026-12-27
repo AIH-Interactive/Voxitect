@@ -13,6 +13,13 @@ final class BiomeCell {
         return BlockVector3.at(p.x() & ~3, p.y() & ~3, p.z() & ~3);
     }
 
+    // 7.3.8 reads quart coordinates but indexes writes with the low two block bits.
+    // Choose a block inside the same cell for which both interpretations agree, including undo.
+    static BlockVector3 writePoint(BlockVector3 cell) {
+        var start = origin(cell);
+        return start.add((start.x() >> 2) & 3, (start.y() >> 2) & 3, (start.z() >> 2) & 3);
+    }
+
     static boolean allMatch(BlockVector3 origin, Predicate<BlockVector3> included) {
         for (int y = 0; y < 4; y++) {
             for (int z = 0; z < 4; z++) {

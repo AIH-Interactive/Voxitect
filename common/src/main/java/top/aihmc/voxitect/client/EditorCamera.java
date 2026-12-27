@@ -8,6 +8,7 @@ public final class EditorCamera {
     private static final double MAX_DISTANCE = 240;
     public record Pose(Vec3 eye, float yaw, float pitch) {}
 
+    final WorldGuides guides = new WorldGuides();
     private Vec3 playerEye;
     private Pose current;
     private boolean detached;

@@ -2,21 +2,14 @@
 package top.aihmc.voxitect.client;
 
 import com.mojang.blaze3d.vertex.VertexConsumer;
-import com.mojang.blaze3d.pipeline.RenderPipeline;
 import com.mojang.brigadier.exceptions.CommandSyntaxException;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.navigation.ScreenRectangle;
-import net.minecraft.client.gui.render.TextureSetup;
-import net.minecraft.client.model.geom.builders.UVPair;
-import net.minecraft.client.renderer.RenderPipelines;
-import net.minecraft.client.renderer.block.dispatch.BlockStateModelPart;
-import net.minecraft.client.renderer.state.gui.GuiElementRenderState;
+import net.minecraft.client.renderer.block.model.BakedQuad;
 import net.minecraft.client.renderer.texture.TextureAtlas;
-import net.minecraft.client.resources.model.geometry.BakedQuad;
 import net.minecraft.commands.arguments.blocks.BlockStateParser;
 import net.minecraft.core.Direction;
 import net.minecraft.core.registries.Registries;
-import net.minecraft.data.AtlasIds;
+import net.minecraft.world.level.EmptyBlockGetter;
 import net.minecraft.util.RandomSource;
 import net.minecraft.world.level.block.state.BlockState;
 import org.joml.Matrix3f;
@@ -39,7 +32,7 @@ final class BlueprintMesh {
     private Projection detail;
 
     BlueprintMesh(Minecraft client, List<Voxel> voxels) {
-        var models = client.getModelManager().getBlockStateModelSet();
+        var models = client.getBlockRenderer();
         var registry = client.level.registryAccess().lookupOrThrow(Registries.BLOCK);
         var palette = new HashMap<String, BlockState>();
         var states = new HashMap<Cell, BlockState>();
@@ -57,7 +50,6 @@ final class BlueprintMesh {
             }
             states.put(voxel.point(), state);
         }
-        var parts = new ArrayList<BlockStateModelPart>();
         var random = RandomSource.create(0);
         for (var voxel : voxels) {
             var point = voxel.point();
@@ -65,24 +57,19 @@ final class BlueprintMesh {
             if (state == null) {
                 continue;
             }
-            var model = models.get(state);
-            if (model == models.missingModel()) {
+            var model = models.getBlockModel(state);
+            if (model == client.getModelManager().getMissingModel()) {
                 skipped++;
                 continue;
             }
-            parts.clear();
             random.setSeed(point.hashCode());
-            model.collectParts(random, parts);
-            if (parts.isEmpty()) {
-                skipped++;
-            }
-            for (var part : parts) {
-                append(client, state, point, part.getQuads(null));
-                for (var side : Direction.values()) {
-                    var neighbor = states.get(point.offset(side.getStepX(), side.getStepY(), side.getStepZ()));
-                    if (neighbor == null || !neighbor.isSolidRender() && !state.skipRendering(neighbor, side)) {
-                        append(client, state, point, part.getQuads(side));
-                    }
+            append(client, state, point, model.getQuads(state, null, random));
+            for (var side : Direction.values()) {
+                var neighbor = states.get(point.offset(side.getStepX(), side.getStepY(), side.getStepZ()));
+                if (neighbor == null || !neighbor.isSolidRender(EmptyBlockGetter.INSTANCE, net.minecraft.core.BlockPos.ZERO)
+                        && !state.skipRendering(neighbor, side)) {
+                    random.setSeed(point.hashCode());
+                    append(client, state, point, model.getQuads(state, side, random));
                 }
             }
         }
@@ -91,16 +78,14 @@ final class BlueprintMesh {
 
     private void append(Minecraft client, BlockState state, Cell point, List<BakedQuad> quads) {
         for (var quad : quads) {
-            var material = quad.materialInfo();
-            if (!material.sprite().atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS)) {
+            if (!quad.getSprite().atlasLocation().equals(TextureAtlas.LOCATION_BLOCKS)) {
                 continue;
             }
             if (faces.size() >= MAX_FACES) {
                 throw new IllegalArgumentException("超出模型面数上限 " + MAX_FACES);
             }
-            var tint = material.isTinted() ? client.getBlockColors().getTintSource(state, material.tintIndex()) : null;
-            int color = tint == null ? 0xffffff : tint.color(state);
-            float shade = switch (quad.direction()) {
+            int color = quad.isTinted() ? client.getBlockColors().getColor(state, null, null, quad.getTintIndex()) : 0xffffff;
+            float shade = switch (quad.getDirection()) {
                 case UP -> 1f;
                 case DOWN -> 0.55f;
                 case NORTH, SOUTH -> 0.83f;
@@ -111,6 +96,16 @@ final class BlueprintMesh {
             int b = (int) ((color & 255) * shade);
             faces.add(new Face(point, quad, (r << 16) | (g << 8) | b));
         }
+    }
+
+    // Vanilla BLOCK vertices contain XYZ, packed color and then UV in 32-bit words.
+    static float component(BakedQuad quad, int vertex, int offset) {
+        int[] data = quad.getVertices();
+        return Float.intBitsToFloat(data[vertex * (data.length / 4) + offset]);
+    }
+
+    static Vector3f position(BakedQuad quad, int vertex, Vector3f result) {
+        return result.set(component(quad, vertex, 0), component(quad, vertex, 1), component(quad, vertex, 2));
     }
 
     Projection project(float yaw, float pitch) {
@@ -147,7 +142,7 @@ final class BlueprintMesh {
                 Vector3f[] corners = new Vector3f[4];
                 float depth = 0;
                 for (int i = 0; i < 4; i++) {
-                    var v = new Vector3f(face.quad.position(i)).add(dx, dy, dz);
+                    var v = position(face.quad, i, new Vector3f()).add(dx, dy, dz);
                     rotate.transform(v);
                     min.min(v);
                     max.max(v);
@@ -172,34 +167,11 @@ final class BlueprintMesh {
             for (var surface : surfaces) {
                 for (int i = 0; i < 4; i++) {
                     var p = surface.corners[i];
-                    long uv = surface.face.quad.packedUV(i);
+                    var quad = surface.face.quad;
                     target.addVertex(x + p.x * scale, y - p.y * scale, 0)
-                            .setUv(UVPair.unpackU(uv), UVPair.unpackV(uv)).setColor(surface.face.color | 0xff000000);
+                            .setUv(component(quad, i, 4), component(quad, i, 5)).setColor(surface.face.color | 0xff000000);
                 }
             }
-        }
-    }
-
-    static TextureSetup texture(Minecraft client) {
-        var atlas = client.getAtlasManager().getAtlasOrThrow(AtlasIds.BLOCKS);
-        return TextureSetup.singleTexture(atlas.getTextureView(), atlas.getSampler());
-    }
-
-    record Draw(Projection projection, float zoom, ImGuiMesh.Quad rect, TextureSetup textureSetup,
-                ScreenRectangle scissorArea) implements GuiElementRenderState {
-        @Override
-        public RenderPipeline pipeline() {
-            return RenderPipelines.GUI_TEXTURED;
-        }
-
-        @Override
-        public ScreenRectangle bounds() {
-            return scissorArea;
-        }
-
-        @Override
-        public void buildVertices(VertexConsumer target) {
-            projection.emit(target, rect, zoom);
         }
     }
 }

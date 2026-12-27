@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
-import net.minecraft.util.Util;
+import net.minecraft.Util;
 import top.aihmc.voxitect.protocol.Blueprint;
 import top.aihmc.voxitect.protocol.BlueprintFiles;
 import top.aihmc.voxitect.protocol.Cell;

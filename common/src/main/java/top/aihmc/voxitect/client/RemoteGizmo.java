@@ -51,7 +51,7 @@ final class RemoteGizmo extends GizmoProjection {
         var display = active == null || editor.dragging == null ? editor.box : editor.dragging;
         var dimensions = new Vec3(display.width(), display.height(), display.length());
         var pivot = new Vec3(display.min().x(), display.min().y(), display.min().z()).add(dimensions.scale(0.5));
-        var projected = layout(camera.getViewRotationProjectionMatrix(new Matrix4f()), camera.position(),
+        var projected = layout(WorldGuides.projection(new Matrix4f()), camera.getPosition(),
                 width, height, pivot, resize ? dimensions : null, false, null);
         layout = projected == null || move ? projected
                 : new Layout(projected.center(), List.of(), projected.grips(), List.of());

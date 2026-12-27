@@ -33,7 +33,7 @@ public record EditContext(Player actor, String dimension, Edits edits) {
         if (session.hasWorldOverride() && !world().equals(session.getWorldOverride())) {
             throw new IllegalStateException("WorldEdit 正在操作其他维度，请先清除世界覆盖");
         }
-        Request.applyIfPresent(request -> request.setSession(session));
+        Request.request().setSession(session);
         return session.createEditSession(actor);
     }
 

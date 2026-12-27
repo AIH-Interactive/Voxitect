@@ -1,0 +1,9 @@
+{
+  "required": true,
+  "minVersion": "0.8",
+  "package": "top.aihmc.voxitect.check.mixin",
+  "compatibilityLevel": "JAVA_21",
+  "client": ["LanIsolationMixin", "KeyboardInput", "MouseInput", "ChatMessages", "OverlayMessage",
+    "EntityCount", "FrameCapture", "HandCapture"],
+  "injectors": { "defaultRequire": 1 }
+}

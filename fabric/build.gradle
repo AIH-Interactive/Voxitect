@@ -1,5 +1,6 @@
 import groovy.json.JsonSlurper
 import net.fabricmc.loom.task.prod.ClientProductionRunTask
+import net.fabricmc.loom.task.RemapJarTask
 
 import java.util.zip.ZipFile
 
@@ -7,13 +8,16 @@ base.archivesName = "voxitect-${minecraft_version}-fabric"
 evaluationDependsOn(':common')
 
 dependencies {
-    implementation project(':common')
+    implementation project(path: ':common', configuration: 'namedElements')
     implementation project(':service')
-    implementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    modImplementation "net.fabricmc.fabric-api:fabric-api:${fabric_api_version}"
+    modCompileOnly "me.lucko:fabric-permissions-api:0.3.1"
     include("io.github.spair:imgui-java-binding:${imgui_version}") { transitive = false }
 }
 
 apply from: rootProject.file('native/package.gradle')
+jar { archiveClassifier = 'dev' }
+remapJar { archiveClassifier = 'universal' }
 
 loom {
     mods {
@@ -44,7 +48,7 @@ jar {
 
 def verifyPackage = tasks.register('verifyPackage') {
     group = 'verification'
-    def archive = tasks.jar.archiveFile
+    def archive = tasks.remapJar.archiveFile
     def resources = project(':common').file('src/main/resources')
     def commonJava = project(':common').fileTree('src/main/java') { include '**/*.java' }
     inputs.file(archive)
@@ -103,6 +107,8 @@ sourceSets {
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
     clientTest {
+        java.srcDir project(':common').file('src/clientTest/java')
+        resources.srcDir project(':common').file('src/clientTest/resources')
         compileClasspath += sourceSets.main.output + sourceSets.main.compileClasspath
     }
 }
@@ -121,24 +127,31 @@ dependencies {
     }
 }
 
-tasks.register('permissionFixtureJar', Jar) {
-    archiveClassifier = 'permission-fixture'
-    destinationDirectory = layout.buildDirectory.dir('clientTest')
-    from sourceSets.serverTest.output
-}
-
-def checkMod = tasks.register('clientTestJar', Jar) {
+def checkInput = tasks.register('clientTestJar', Jar) {
     archiveClassifier = 'client-test'
-    destinationDirectory = layout.buildDirectory.dir('clientTest')
+    destinationDirectory = layout.buildDirectory.dir('clientTest/dev')
     from sourceSets.clientTest.output
 }
 
-def ordinaryMod = tasks.register('ordinaryClientJar', Jar) {
+def ordinaryInput = tasks.register('ordinaryClientJar', Jar) {
     archiveClassifier = 'ordinary-client-test'
-    destinationDirectory = layout.buildDirectory.dir('clientTest')
-    from(sourceSets.clientTest.output) { include 'top/aihmc/voxitect/check/OrdinaryCheck.class' }
+    destinationDirectory = layout.buildDirectory.dir('clientTest/dev')
+    from(sourceSets.clientTest.output) { include 'top/aihmc/voxitect/check/*OrdinaryCheck.class' }
     from 'src/ordinary/resources'
 }
+
+def remapFixture = { String name, input ->
+    tasks.register(name, RemapJarTask) {
+        inputFile = input.flatMap { it.archiveFile }
+        archiveClassifier = input.flatMap { it.archiveClassifier }
+        destinationDirectory = layout.buildDirectory.dir('clientTest')
+        classpath.from(sourceSets.clientTest.compileClasspath)
+        addNestedDependencies = false
+    }
+}
+
+def checkMod = remapFixture('remapClientTestJar', checkInput)
+def ordinaryMod = remapFixture('remapOrdinaryClientJar', ordinaryInput)
 
 tasks.register('checkOpenGL', ClientProductionRunTask) {
     def backend = 'OpenGL'
@@ -148,14 +161,14 @@ tasks.register('checkOpenGL', ClientProductionRunTask) {
     if (story == 'ordinary') {
         mods.setFrom(ordinaryMod, configurations.clientTestMods)
     } else {
-        mods.setFrom(tasks.jar, checkMod, configurations.clientTestMods)
+        mods.setFrom(tasks.remapJar, checkMod, configurations.clientTestMods)
     }
     if (!(story ==~ /[a-z]+/)) {
         throw new GradleException('Use a lowercase test scenario name')
     }
     runDir = rootProject.layout.buildDirectory.dir("ports/${minecraft_version}/fabric/client/${story}/${backend}")
     jvmArgs.add("-Dvoxitect.test.story=${story}".toString())
-    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(25) }
+    javaLauncher = javaToolchains.launcherFor { languageVersion = JavaLanguageVersion.of(21) }
     def paired = story in ['pairone', 'pairtwo', 'lanhost', 'languest']
     jvmArgs.addAll(paired ? '-Xmx2G' : '-Xmx3G', "-Dvoxitect.test.backend=${backend}".toString())
     jvmArgs.add('-Xlog:library=info:file=client-libraries.log')
@@ -180,3 +193,11 @@ guiScale:2
 ''' + (story == 'palette' ? 'lang:zh_cn\n' : ''), 'UTF-8')
     }
 }
+
+def permissionInput = tasks.register('permissionInputJar', Jar) {
+    archiveClassifier = 'permission-fixture'
+    destinationDirectory = layout.buildDirectory.dir('clientTest/dev')
+    from sourceSets.serverTest.output
+}
+
+remapFixture('permissionFixtureJar', permissionInput)

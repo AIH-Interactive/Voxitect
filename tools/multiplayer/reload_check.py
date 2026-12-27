@@ -16,8 +16,12 @@ def stage_change(line, directory, console, plugin=False):
         values = {"prepare": (8192, 72, "true"), "invalid": (1024, 0, "false"), "limit": (4096, 60, "false")}
         size, cells, enabled = values[stage]
         settings.write_text(f"max-file-bytes={size}\nmax-cells={cells}\nengine-read-only={enabled}\n", encoding="utf-8")
+        if stage == "prepare" and not plugin:
+            commands.append(f"tag {PLAYER} add vx_fixture")
         if stage != "prepare":
             commands.append("voxitect reload")
+    elif stage == "begin":
+        commands.extend([f"tag {PLAYER} add vx_fixture", f"deop {PLAYER}"])
     elif stage == "edit":
         commands.append(f"op {PLAYER}")
     else:

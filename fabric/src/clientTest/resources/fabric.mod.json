@@ -7,7 +7,7 @@
   "mixins": ["voxitect-check.mixins.json"],
   "entrypoints": {
     "main": ["top.aihmc.voxitect.check.PaletteFixture"],
-    "client": ["top.aihmc.voxitect.check.NativeCheck"]
+    "client": ["top.aihmc.voxitect.check.FabricNativeCheck"]
   },
   "depends": { "voxitect": "*" }
 }

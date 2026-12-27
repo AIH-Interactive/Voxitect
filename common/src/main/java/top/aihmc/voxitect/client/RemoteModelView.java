@@ -12,7 +12,7 @@ import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import net.minecraft.client.Minecraft;
-import net.minecraft.client.renderer.block.BlockStateModelSet;
+import net.minecraft.client.resources.model.BakedModel;
 import top.aihmc.voxitect.protocol.Cell;
 
 /**
@@ -32,7 +32,7 @@ final class RemoteModelView {
     private float zoom = DEFAULT_ZOOM;
 
     private RemoteLibrary.Model cachedModel;
-    private BlockStateModelSet cachedResources;
+    private BakedModel cachedResources;
     private BlueprintMesh mesh;
     private String meshMessage = "";
     private List<MaterialCount> palette = List.of();
@@ -59,7 +59,7 @@ final class RemoteModelView {
 
     private void syncModel(RemoteLibrary.Model model) {
         Minecraft client = Minecraft.getInstance();
-        BlockStateModelSet models = client.getModelManager().getBlockStateModelSet();
+        BakedModel models = client.getModelManager().getMissingModel();
         if (model == cachedModel && models == cachedResources) {
             return;
         }

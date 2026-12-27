@@ -3,7 +3,7 @@ package top.aihmc.voxitect.client;
 
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.Items;
 
@@ -51,7 +51,7 @@ public final class BlockCatalog {
 
     static String id(String input) {
         int bracket = input.indexOf('[');
-        var key = Identifier.tryParse((bracket < 0 ? input : input.substring(0, bracket)).strip());
+        var key = ResourceLocation.tryParse((bracket < 0 ? input : input.substring(0, bracket)).strip());
         return key == null ? null : key.toString();
     }
 

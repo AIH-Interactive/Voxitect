@@ -1,32 +1,26 @@
 # Voxitect
 
-Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多人游戏，使用原版 OpenGL。编辑时隐藏手臂和快捷栏，方块操作与服务端 WorldEdit 或 FAWE 共享撤销记录。
+Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多人游戏。编辑时隐藏手臂和快捷栏，方块操作与服务端 WorldEdit 或 FAWE 共享撤销记录。
 
-## 26.1.2 推荐组合
+## 1.21.1 推荐组合
 
-| 使用场景 | 同版实测推荐组合 |
-| --- | --- |
-| 客户端 | Minecraft 26.1.2、Java 25、Fabric Loader 0.20.1 和 [Fabric API 0.155.5+26.1.2](https://modrinth.com/mod/fabric-api/versions?g=26.1.2) |
-| 单机、局域网宿主、Fabric 专用服 | 同版模组和 API，另加 [WorldEdit Fabric 7.4.3](https://modrinth.com/plugin/worldedit/version/gjsLvJfW) |
-| Paper 26.1.2 构建 74 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 或 FAWE Paper 2.16.3 |
-| Spigot 26.1.2 构建 4632 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 |
+Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包，两个包不能混装。该版未提供 Forge 包。把对应的 JAR 和前置模组放入 `mods/`。
 
-**已知问题**　Spigot 4632 + FAWE 2.16.1 在同版直连测试中初始化时缺少 `BlockState.asBlockData()`，方块表不可用，客户端拒绝打开编辑器。该组合记为 FAIL，建议使用上表中的组合。
+| 加载器 | 客户端和对应专用服用包 | 实测环境 |
+| --- | --- | --- |
+| Fabric | `voxitect-1.21.1-fabric-0.1.0-universal.jar` | Fabric Loader 0.20.1、[Fabric API 0.116.19+1.21.1](https://modrinth.com/mod/fabric-api/versions?g=1.21.1) |
+| NeoForge | `voxitect-1.21.1-neoforge-0.1.0-universal.jar` | NeoForge 21.1.268 |
 
-模组专用服必须有 WorldEdit。Bridge 要求启用 WorldEdit 或 FAWE 中的一种。Voxitect 不限制引擎版本，请选与环境兼容的发行包。同版本直连无需协议转换。详见[服主指南和本版验收记录](docs/MULTIPLAYER.md#同版直连验收)。
+单机、局域网宿主和模组专用服另装 [WorldEdit 7.3.8](https://modrinth.com/plugin/worldedit/version/WTAFvuRx)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
 
-## 安装
+插件服在 `plugins/` 安装 `voxitect-bridge-0.1.0.jar` 和匹配的 WorldEdit 或 FastAsyncWorldEdit，启用其中一种。Voxitect 不限制引擎版本，推荐选择已验证的组合。
 
-把 `voxitect-26.1.2-fabric-0.1.0-universal.jar` 和对应的 [Fabric API](https://modrinth.com/mod/fabric-api) 放进 `mods/`。已内置 ImGui 绑定、对应平台的原生库和中文字体。
+| 同版直连 | WorldEdit | FastAsyncWorldEdit |
+| --- | --- | --- |
+| Paper 1.21.1 构建 133 | Bukkit 7.3.9 | Paper 2.16.3 |
+| Spigot 1.21.1 构建 4344 | Bukkit 7.3.9 | Bukkit 2.16.1 |
 
-| 场景 | 还需安装 |
-| --- | --- |
-| 单机 | 在客户端加装 [WorldEdit Fabric 7.4.3](https://modrinth.com/plugin/worldedit/version/gjsLvJfW)。缺少它时按 **Y** 会在聊天框提示安装，编辑器保持关闭 |
-| 加入多人服 | 客户端可不装 WorldEdit。服务器需按下方方式之一接入 |
-| Fabric 专用服 | 服务端 `mods/` 放同一个通用包、Fabric API、WorldEdit Fabric。缺 WE 时中止专用服启动。专用服不加载 Voxitect 原生库 |
-| Spigot 或 Paper | 服务端 `plugins/` 放 `voxitect-bridge-0.1.0.jar` 和匹配该服的 **WorldEdit 或 FastAsyncWorldEdit 二选一** |
-
-本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
+客户端包内已包含 ImGui 绑定、中文字体和原生库，详见[服主指南与同版验收记录](docs/MULTIPLAYER.md#同版直连验收)。本地通用包包含 Windows x64 和 Linux x64 **musl**。Linux 需要使用 musl JVM，常规 glibc JVM 未适配。其他构建的实际平台见包内 `META-INF/voxitect/platforms.txt` 和[原生构建说明](native/README.md)。
 
 ## 开始编辑
 
