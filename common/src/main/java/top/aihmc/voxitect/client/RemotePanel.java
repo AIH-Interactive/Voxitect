@@ -117,7 +117,7 @@ final class RemotePanel {
                 if (toolsVisible) {
                     drawToolsPanel(editor, renderer, vpX, bodyY, sideW, bodyH, compact, onOverhead, onResetCamera);
                 }
-                if (inspectorVisible) {
+                if (inspectorVisible && !editor.camera.design.open) {
                     drawInspectorPanel(editor, vpX + vpW - sideW, bodyY, sideW, bodyH, compact);
                 }
                 historyPanel.draw(editor, vpX, bodyY, vpW, bodyH, compact);
@@ -167,6 +167,9 @@ final class RemotePanel {
 
                 if (ImGui.beginMenu("视图")) {
                     try {
+                        if (ImGui.menuItem("建筑设计", "V", editor.camera.design.open, true)) {
+                            editor.camera.design.open = !editor.camera.design.open;
+                        }
                         if (ImGui.menuItem("俯视", "B", false, true)) {
                             onOverhead.run();
                         }

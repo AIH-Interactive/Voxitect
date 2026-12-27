@@ -118,7 +118,7 @@ final class WorldPanel {
             drawToolRail(editor, renderer, vpX, bodyY, bodyH);
 
             float rightW = computeInspectorWidth(vpW, compact);
-            if (inspectorVisible) {
+            if (inspectorVisible && !editor.camera.design.open) {
                 drawInspector(editor, renderer, vpX + vpW - rightW, bodyY, rightW, bodyH, compact);
             }
 
@@ -248,6 +248,9 @@ final class WorldPanel {
                 }
                 if (ImGui.beginMenu("视图")) {
                     try {
+                        if (ImGui.menuItem("建筑设计", "V", editor.camera.design.open, true)) {
+                            editor.camera.design.open = !editor.camera.design.open;
+                        }
                         if (ImGui.menuItem("俯视", "B", false, true)) {
                             editor.overhead();
                         }

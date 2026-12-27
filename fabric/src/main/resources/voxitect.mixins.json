@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "top.aihmc.voxitect.fabric.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["EditorCameraMixin", "EditorVisibilityMixin"],
+  "client": ["EditorCameraMixin", "EditorVisibilityMixin", "EditorProjectionMixin",
+    "EditorFrustumMixin", "SliceRegionMixin", "SliceEntityMixin"],
   "injectors": { "defaultRequire": 1 }
 }

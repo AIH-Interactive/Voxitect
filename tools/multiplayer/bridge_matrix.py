@@ -88,7 +88,7 @@ def base_game(server, directory):
 
 
 def scenario(version, platform, engine, backend, story="bridgematrix", variant=None):
-    if story not in ("bridgematrix", "bridgepair", "crosslibrary", "denied", "permissions", "remotereload"):
+    if story not in ("remotedesign", "bridgematrix", "bridgepair", "crosslibrary", "denied", "permissions", "remotereload"):
         raise ValueError("Unknown Bridge acceptance scenario")
     if platform not in ("Paper", "Spigot") or backend != "OpenGL":
         raise ValueError("Select the exact server and rendering platform")
@@ -148,6 +148,8 @@ def scenario(version, platform, engine, backend, story="bridgematrix", variant=N
     finally:
         (directory / "result.json").write_text(json.dumps(data, indent=2), encoding="utf-8")
         label = "BRIDGE_RESULT" if story == "bridgematrix" else "CROSS_LIBRARY_RESULT"
+        if story == "remotedesign":
+            label = "DESIGN_BRIDGE_RESULT"
         if story == "bridgepair":
             label = "BRIDGE_PAIR_RESULT"
         if story == "remotereload":
@@ -218,6 +220,11 @@ def verify(directory, port, server, data):
     if failures:
         raise AssertionError(failures[:4])
     required = {"player", "confirm", "files", "main"}
+    if data["story"] == "remotedesign":
+        # Construction has no blueprint file I/O. FAWE uses its own worker and a main-thread reply.
+        required = {"player", "confirm"}
+        if data["engine"] == "FastAsyncWorldEdit":
+            required.add("main")
     if data["story"] == "remotereload":
         # Paper stdout uses the console code page on Windows. Its own UTF-8 log preserves the full reply.
         reload_check.check_console(directory / "logs/latest.log")
@@ -256,6 +263,9 @@ def run_client(directory, port, data, console):
         prepare_library(story, backend)
         marker = "REMOTE_LIBRARY PASS "
         screenshots = ("local", "private", "public", "partial", "sweep")
+    elif story == "remotedesign":
+        marker = "DESIGN_REMOTE PASS "
+        screenshots = ("design-preview", "design-conflict", "together")
     else:
         marker = "BRIDGE_CLIENT PASS "
         screenshots = ("preview", "written", "undone", "redone")

@@ -18,6 +18,7 @@ import java.util.Set;
 
 public final class RemoteScreen extends Screen implements EditorView {
     private final ImGuiRenderer renderer;
+    private final DraftPanel architecture = new DraftPanel();
     private final ImGuiIO io;
     private final RemoteEditor editor;
     private final RemotePanel panel = new RemotePanel();
@@ -85,6 +86,12 @@ public final class RemoteScreen extends Screen implements EditorView {
         }
         renderer.frame(graphics, width, height, scale(), () -> {
             panel.draw(editor, renderer, this::overhead, this::resetCamera, this::onClose);
+            if (!editor.library.visible) {
+                architecture.draw(editor.camera, editor.box, renderer, editor.busy || editor.hasDraft(),
+                        editor.construction && editor.allowed("region.walls"),
+                        editor.construction && editor.allowed("region.set"), editor.materials,
+                        editor.block, editor::construct, editor.hasDraft(), editor.conflicts.total());
+            }
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
             viewport.frame(minecraft, editor, io);
             RemoteGizmoOverlay.draw(editor.gizmo);
@@ -153,11 +160,19 @@ public final class RemoteScreen extends Screen implements EditorView {
         if (!textInput && !popup) {
             if (event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()
                     && (event.key() == InputConstants.KEY_Z || event.key() == InputConstants.KEY_Y)) {
-                editor.history(event.key() == InputConstants.KEY_Y);
+                if (!editor.busy && !editor.hasDraft() && editor.camera.design.drawing()) {
+                    editor.camera.design.step(event.key() == InputConstants.KEY_Y);
+                } else {
+                    editor.history(event.key() == InputConstants.KEY_Y);
+                }
                 return true;
             }
             if (ImGuiInput.isDeselect(event)) {
                 editor.clear();
+                return true;
+            }
+            if (event.key() == InputConstants.KEY_V && !event.hasControlDown() && !event.hasAltDown() && !event.hasShiftDown()) {
+                editor.camera.design.open = !editor.camera.design.open;
                 return true;
             }
             if (event.key() == InputConstants.KEY_B) {
@@ -169,6 +184,7 @@ public final class RemoteScreen extends Screen implements EditorView {
                 return true;
             }
             if (event.isEscape()) {
+                if (!editor.busy && !editor.hasDraft() && editor.camera.design.escape()) return true;
                 if (!editor.busy) {
                     if (editor.hasDraft() || editor.conflicts.total() != 0) {
                         editor.cancel();
@@ -184,7 +200,11 @@ public final class RemoteScreen extends Screen implements EditorView {
                 return true;
             }
             if (event.isConfirmation()) {
-                editor.confirm();
+                if (!editor.busy && !editor.hasDraft() && editor.camera.design.drawing()) {
+                    architecture.preview(editor.camera.design, editor::construct);
+                } else {
+                    editor.confirm();
+                }
                 return true;
             }
         }
@@ -207,7 +227,8 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     private void overhead() {
         if (minecraft != null && minecraft.player != null) {
-            editor.camera.overhead(minecraft.player.position(), 20);
+            if (editor.box != null) editor.camera.orient(180, 90, editor.box, true);
+            else editor.camera.overhead(minecraft.player.position(), 20);
             editor.status = "俯视 · Home 复位";
         }
     }
@@ -219,6 +240,7 @@ public final class RemoteScreen extends Screen implements EditorView {
 
     @Override
     public void removed() {
+        FloorSlice.install(null);
         editor.close();
         renderer.releaseInput();
     }
