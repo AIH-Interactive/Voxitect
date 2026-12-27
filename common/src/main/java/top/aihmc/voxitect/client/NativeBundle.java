@@ -4,7 +4,9 @@ package top.aihmc.voxitect.client;
 import imgui.ImGui;
 import top.aihmc.voxitect.EditorFont;
 
+import java.io.BufferedReader;
 import java.io.IOException;
+import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.LinkOption;
 import java.nio.file.Path;
@@ -46,7 +48,37 @@ public final class NativeBundle {
         boolean android = System.getProperty("java.runtime.name", "").toLowerCase(Locale.ROOT).contains("android")
                 || System.getProperty("java.vm.name", "").equalsIgnoreCase("Dalvik")
                 || System.getenv("ANDROID_ROOT") != null && System.getenv("ANDROID_DATA") != null;
-        return target(System.getProperty("os.name"), System.getProperty("os.arch"), android);
+        String platform = target(System.getProperty("os.name"), System.getProperty("os.arch"), android);
+        if (!platform.startsWith("linux-")) return platform;
+
+        // The launcher may use a different libc from the host distribution, e.g. inside a container.
+        try (var maps = Files.newBufferedReader(Path.of("/proc/self/maps"), StandardCharsets.ISO_8859_1)) {
+            return linuxTarget(platform, maps);
+        } catch (IOException | SecurityException unavailable) {
+            throw new IOException("Cannot identify the Linux JVM libc for " + platform
+                    + " from /proc/self/maps: " + unavailable.getMessage(), unavailable);
+        }
+    }
+
+    static String linuxTarget(String platform, BufferedReader maps) throws IOException {
+        String machine = platform.equals("linux-x64") ? "x86_64" : "aarch64";
+        String glibcLoader = platform.equals("linux-x64") ? "ld-linux-x86-64.so.2" : "ld-linux-aarch64.so.1";
+        String loader = "ld-musl-" + machine + ".so.1";
+        String libc = "libc.musl-" + machine + ".so.1";
+        boolean musl = false;
+        boolean glibc = false;
+        for (String line; (line = maps.readLine()) != null;) {
+            int slash = line.lastIndexOf('/');
+            if (slash < 0) continue;
+            String name = line.substring(slash + 1);
+            if (name.endsWith(" (deleted)")) name = name.substring(0, name.length() - 10);
+            musl |= name.equals(loader) || name.equals(libc);
+            glibc |= name.equals("libc.so.6") || name.equals(glibcLoader);
+        }
+        if (glibc == musl) {
+            throw new IOException(glibc ? "both glibc and musl are mapped" : "no supported libc is mapped");
+        }
+        return platform + (glibc ? "-glibc" : "-musl");
     }
 
     private static String digest(byte[] bytes) {
@@ -62,7 +94,7 @@ public final class NativeBundle {
         byte[] bytes;
         try (var stream = NativeBundle.class.getResourceAsStream(resource)) {
             if (stream == null) {
-                throw new IOException("Missing " + resource);
+                throw new IOException("Missing " + resource + " in this Voxitect JAR. Check META-INF/voxitect/platforms.txt");
             }
             bytes = stream.readAllBytes();
         }
