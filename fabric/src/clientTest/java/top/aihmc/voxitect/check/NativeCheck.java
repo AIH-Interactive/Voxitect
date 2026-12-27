@@ -78,8 +78,8 @@ public final class NativeCheck implements ClientModInitializer {
                     return;
                 }
                 var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0);
-                client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
-                client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
+                GameInput.keyboard(client).press(client.getWindow().handle(), 1, key);
+                GameInput.keyboard(client).press(client.getWindow().handle(), 0, key);
                 step = Step.CHAT;
                 waitTicks = 8;
             }

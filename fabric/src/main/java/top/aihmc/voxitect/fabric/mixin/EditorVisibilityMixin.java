@@ -17,7 +17,7 @@ import top.aihmc.voxitect.client.EditorView;
 abstract class EditorVisibilityMixin {
     @Inject(method = "isEntityVisible", at = @At("HEAD"), cancellable = true)
     private void voxitect$hideSelf(Entity entity, Frustum frustum, double x, double y, double z,
-                                   float partialTicks, long fade, CallbackInfoReturnable<Boolean> result) {
+                                   CallbackInfoReturnable<Boolean> result) {
         var client = Minecraft.getInstance();
         if (entity == client.player && client.gui.screen() instanceof EditorView view && view.hideSelf()) {
             result.setReturnValue(false);

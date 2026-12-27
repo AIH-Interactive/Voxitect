@@ -177,7 +177,7 @@ tutorialStep:none
 renderDistance:5
 simulationDistance:5
 guiScale:2
-''', 'UTF-8')
+''' + (story == 'palette' ? 'lang:zh_cn\n' : ''), 'UTF-8')
         }
     }
 }

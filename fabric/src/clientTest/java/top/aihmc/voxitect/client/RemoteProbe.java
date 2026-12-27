@@ -10,6 +10,7 @@ import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.core.BlockPos;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.world.level.block.Blocks;
+import top.aihmc.voxitect.check.GameInput;
 import top.aihmc.voxitect.protocol.Cell;
 
 import java.io.IOException;
@@ -164,18 +165,18 @@ public class RemoteProbe {
 
     protected static void key(Minecraft client, int scanCode, int code, int modifiers) {
         long window = client.getWindow().handle();
-        client.keyboardHandler.keyPress(window, 1, new KeyEvent(scanCode, code, modifiers));
-        client.keyboardHandler.keyPress(window, 0, new KeyEvent(scanCode, code, 0));
+        GameInput.keyboard(client).press(window, 1, new KeyEvent(scanCode, code, modifiers));
+        GameInput.keyboard(client).press(window, 0, new KeyEvent(scanCode, code, 0));
     }
 
     protected static void move(Minecraft client, GizmoProjection.Point point) {
         var window = client.getWindow();
-        client.mouseHandler.onMove(window.handle(), point.x() * window.getScreenWidth() / (2 * window.getGuiScaledWidth()),
-                point.y() * window.getScreenHeight() / (2 * window.getGuiScaledHeight()), 0, 0);
+        GameInput.mouse(client).move(window.handle(), point.x() * window.getScreenWidth() / (2 * window.getGuiScaledWidth()),
+                point.y() * window.getScreenHeight() / (2 * window.getGuiScaledHeight()));
     }
 
     protected static void button(Minecraft client, boolean down) {
-        client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), down ? 1 : 0);
+        GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), down ? 1 : 0);
     }
 
     protected void capture(Minecraft client, String name) {

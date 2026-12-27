@@ -23,7 +23,7 @@ import net.minecraft.world.level.LevelSettings;
 import net.minecraft.world.level.WorldDataConfiguration;
 import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
-import org.lwjgl.sdl.SDLVideo;
+import org.lwjgl.glfw.GLFW;
 import top.aihmc.voxitect.client.AdvancedProbe;
 import top.aihmc.voxitect.client.DeselectProbe;
 import top.aihmc.voxitect.client.EditorProbe;
@@ -89,6 +89,7 @@ public final class GraphicsCheck implements ClientModInitializer {
     private Step step = Step.CREATE;
     private long deadline;
     private int waitTicks;
+    private boolean requestedFocus;
     private IntegratedWorldAccess world;
     private RemoteProbe lan;
     private CompletableFuture<?> operation = CompletableFuture.completedFuture(null);
@@ -128,6 +129,16 @@ public final class GraphicsCheck implements ClientModInitializer {
             throw new AssertionError("Timed out at " + step + ", screen=" + client.gui.screen());
         }
         if (!client.isGameLoadFinished() || client.gui.overlay() != null || !operation.isDone()) {
+            return;
+        }
+        // SDK gestures need a focused window. Never advance a drag while the game ignores movement.
+        if ((STORY.equals("scatter") || STORY.equals("brush"))
+                && client.gui.screen() instanceof VoxitectScreen && !client.isWindowActive()) {
+            if (!requestedFocus) {
+                requestedFocus = true;
+                System.out.println("GPU_INPUT waiting for game window focus at " + step);
+                GLFW.glfwFocusWindow(client.getWindow().handle());
+            }
             return;
         }
         if (waitTicks > 0) {
@@ -252,7 +263,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                     require(world.isCurrent() && !server.isPublished(), "Expected a private world");
                     int port = LanProbe.port();
                     if (port > 0) server.setUsesAuthentication(false);
-                    require(server.publishServer(MinecraftServer.MultiplayerScope.LAN, false, port), "LAN publish failed");
+                    require(server.publishServer(MinecraftServer.MultiplayerScope.LAN, null, false, port), "LAN publish failed");
                     System.out.println("LAN_READY " + port);
                     step = Step.LAN_ACCESS;
                 } else if (STORY.equals("hotbar")) {
@@ -325,7 +336,9 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 8;
             }
             case PEN_DOWN -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                move(client, 400, 315);
+                checkGesture(client, "pen start", 400, 315);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 step = Step.PEN_DRAG;
                 waitTicks = 4;
             }
@@ -335,7 +348,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 6;
             }
             case PEN_RELEASE -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                checkGesture(client, "pen end", 825, 451);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.PEN_GHOST;
                 waitTicks = 10;
             }
@@ -418,7 +432,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 if (RoadCheck.hand()) {
                     move(client, gesture.x(), gesture.y());
                     if (gestureIndex == 0) {
-                        client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                        GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                     }
                 } else {
                     click(client, gesture.x(), gesture.y());
@@ -431,7 +445,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case ROAD_RELEASE -> {
                 if (RoadCheck.hand()) {
-                    client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                    GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 }
                 step = Step.ROAD_ARM;
                 waitTicks = 10;
@@ -456,7 +470,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case ROAD_HOLD -> {
                 operation = screenshot(client, gesture.name());
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 step = Step.ROAD_MOVE;
                 waitTicks = 3;
             }
@@ -475,7 +489,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 if (gestureIndex == 1) {
                     key(client, InputConstants.KEY_ESCAPE, 27);
                 }
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.ROAD_VERIFY;
                 waitTicks = 8;
             }
@@ -545,10 +559,11 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 12;
             }
             case SCATTER_PAINT -> {
+                if (gestureIndex > 0) checkGesture(client, "scatter " + gestureIndex, gesture.x(), gesture.y());
                 gesture = ScatterProbe.site(client, gestureIndex);
                 move(client, gesture.x(), gesture.y());
                 if (gestureIndex == 0) {
-                    client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                    GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 }
                 if (++gestureIndex == ScatterCheck.sites.size()) {
                     step = Step.SCATTER_END;
@@ -556,7 +571,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 4;
             }
             case SCATTER_END -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                checkGesture(client, "scatter end", gesture.x(), gesture.y());
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.SCATTER_PICK;
                 waitTicks = 12;
             }
@@ -578,7 +594,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case SCATTER_HOLD -> {
                 operation = screenshot(client, gesture.name());
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 step = Step.SCATTER_DRAG;
                 waitTicks = 3;
             }
@@ -588,7 +604,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 5;
             }
             case SCATTER_RELEASE -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.SCATTER_MOVED;
                 waitTicks = 10;
             }
@@ -667,7 +683,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 gesture = AdvancedProbe.aim(client, x, z);
                 move(client, gesture.x(), gesture.y());
                 if (gestureIndex == 0) {
-                    client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                    GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 }
                 if (++gestureIndex == 4) {
                     step = Step.TRACE_END;
@@ -675,7 +691,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 5;
             }
             case TRACE_END -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.TRACE_READY;
                 waitTicks = 8;
             }
@@ -711,7 +727,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 }
                 gesture = AdvancedProbe.aim(client, -7, -3);
                 move(client, gesture.x(), gesture.y());
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 step = Step.EXPR_MOVE;
                 waitTicks = 7;
             }
@@ -728,7 +744,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 if (!EditorProbe.ready(client)) {
                     return;
                 }
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.SAVE_TOOL;
                 waitTicks = 12;
             }
@@ -1163,7 +1179,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case PRESS -> {
                 operation = screenshot(client, gesture.name());
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 step = Step.SLIDE;
                 waitTicks = 3;
             }
@@ -1178,7 +1194,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                     operation = screenshot(client, "height");
                     key(client, InputConstants.KEY_ESCAPE, 27);
                 }
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 step = Step.VERIFY_GRIP;
                 waitTicks = 5;
             }
@@ -1339,18 +1355,18 @@ public final class GraphicsCheck implements ClientModInitializer {
                 operation = screenshot(client, "detail");
                 EditorProbe.detail(client, false);
                 move(client, 1098, 373);
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 1);
                 step = Step.MAGNIFY;
                 waitTicks = 5;
             }
             case MAGNIFY -> {
                 move(client, 1176, 403);
-                client.mouseHandler.onScroll(client.getWindow().handle(), 0, 1);
+                GameInput.mouse(client).scroll(client.getWindow().handle(), 0, 1);
                 step = Step.DETAIL_END;
                 waitTicks = 5;
             }
             case DETAIL_END -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(1, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0), 0);
                 operation = screenshot(client, "orbit");
                 EditorProbe.detail(client, true);
                 click(client, 188, 88);
@@ -1387,7 +1403,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 require(camera.xRot() == 90 && handsHidden(client), "Overhead pose failed");
                 cameraPosition = camera.position();
                 operation = screenshot(client, "overhead");
-                client.mouseHandler.onScroll(client.getWindow().handle(), 0, 2);
+                GameInput.mouse(client).scroll(client.getWindow().handle(), 0, 2);
                 step = Step.ZOOM;
                 waitTicks = 6;
             }
@@ -1396,7 +1412,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 require(eye.y < cameraPosition.y - 1 && Math.abs(eye.x - cameraPosition.x) > 0.1, "Cursor zoom failed");
                 cameraPosition = eye;
                 operation = screenshot(client, "zoom");
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(2, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_MIDDLE, 0), 1);
                 step = Step.PAN;
                 waitTicks = 4;
             }
@@ -1406,7 +1422,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 6;
             }
             case PAN_END -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(2, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_MIDDLE, 0), 0);
                 var camera = client.gameRenderer.mainCamera();
                 require(camera.position().distanceTo(cameraPosition) > 0.2, "No camera pan");
                 require(handsHidden(client) && client.player.position().distanceTo(playerPosition) < 0.001
@@ -1446,8 +1462,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 6;
             }
             case FILTER -> {
-                require(client.gui.screen().isInputCaptured(), "Block search lost focus");
-                client.keyboardHandler.textInput(client.getWindow().handle(), "vxcheck:");
+                require(((VoxitectScreen) client.gui.screen()).isInputCaptured(), "Block search lost focus");
+                GameInput.type(client, "紫梅砖");
                 step = Step.CHOOSE;
                 waitTicks = 7;
             }
@@ -1486,7 +1502,7 @@ public final class GraphicsCheck implements ClientModInitializer {
             }
             case SCROLL -> {
                 move(client, 1140, 370);
-                client.mouseHandler.onScroll(client.getWindow().handle(), 0, -12);
+                GameInput.mouse(client).scroll(client.getWindow().handle(), 0, -12);
                 step = Step.RESULTS;
                 waitTicks = 8;
             }
@@ -1505,7 +1521,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 operation = screenshot(client, "world");
                 key(client, InputConstants.KEY_RETURN, 13);
                 yaw = client.player.getYRot();
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(3, 0), 1);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), 1);
                 step = Step.DRAG;
                 waitTicks = 4;
             }
@@ -1515,7 +1531,7 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 6;
             }
             case RELEASE -> {
-                client.mouseHandler.onButton(client.getWindow().handle(), new MouseButtonInfo(3, 0), 0);
+                GameInput.mouse(client).button(client.getWindow().handle(), new MouseButtonInfo(InputConstants.MOUSE_BUTTON_RIGHT, 0), 0);
                 require(Math.abs(client.gameRenderer.mainCamera().yRot() - yaw) > 1
                         && client.player.getYRot() == yaw, "Right drag did not rotate independent camera");
                 operation = screenshot(client, "rotated");
@@ -1529,10 +1545,10 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 8;
             }
             case TYPE -> {
-                require(client.gui.screen().isInputCaptured(), "Text input did not gain focus");
+                require(((VoxitectScreen) client.gui.screen()).isInputCaptured(), "Text input did not gain focus");
                 key(client, InputConstants.KEY_W, 'w');
                 require(!client.options.keyUp.isDown(), "Movement leaked into game");
-                client.keyboardHandler.textInput(client.getWindow().handle(), "-42");
+                GameInput.type(client, "-42");
                 step = Step.SCALE;
                 waitTicks = 8;
             }
@@ -1547,14 +1563,14 @@ public final class GraphicsCheck implements ClientModInitializer {
             case WIDE -> {
                 operation = screenshot(client, "scaled");
                 key(client, InputConstants.KEY_RETURN, 13);
-                require(SDLVideo.SDL_SetWindowSize(client.getWindow().handle(), 1920, 1080), "Window resize failed");
+                GLFW.glfwSetWindowSize(client.getWindow().handle(), 1920, 1080);
                 client.options.guiScale().set(2);
                 client.resizeGui();
                 step = Step.CLOSE;
                 waitTicks = 18;
             }
             case CLOSE -> {
-                require(!client.gui.screen().isInputCaptured(), "Text input retained focus");
+                require(!((VoxitectScreen) client.gui.screen()).isInputCaptured(), "Text input retained focus");
                 operation = screenshot(client, "wide");
                 key(client, InputConstants.KEY_ESCAPE, 27);
                 step = Step.VERIFY;
@@ -1586,35 +1602,44 @@ public final class GraphicsCheck implements ClientModInitializer {
     }
 
     private static boolean handsHidden(Minecraft client) {
-        return client.gameRenderer.gameRenderState().levelRenderState.playerRenderState
-                .firstPersonHandsAndItems.handRenderSelection == null;
+        return client.gameRenderer.gameRenderState().guiRenderState.isHudHidden;
     }
 
     private static void control(Minecraft client, int key, int code) {
         long window = client.getWindow().handle();
-        client.keyboardHandler.keyPress(window, 1, new KeyEvent(key, code, InputConstants.MOD_CONTROL));
-        client.keyboardHandler.keyPress(window, 0, new KeyEvent(key, code, 0));
+        GameInput.keyboard(client).press(window, 1, new KeyEvent(key, code, InputConstants.MOD_CONTROL));
+        GameInput.keyboard(client).press(window, 0, new KeyEvent(key, code, 0));
     }
 
     private static void key(Minecraft client, int scanCode, int code) {
         var event = new KeyEvent(scanCode, code, 0);
-        client.keyboardHandler.keyPress(client.getWindow().handle(), 1, event);
-        client.keyboardHandler.keyPress(client.getWindow().handle(), 0, event);
+        GameInput.keyboard(client).press(client.getWindow().handle(), 1, event);
+        GameInput.keyboard(client).press(client.getWindow().handle(), 0, event);
+    }
+
+    private static void checkGesture(Minecraft client, String phase, double x, double y) {
+        var window = client.getWindow();
+        double actualX = client.mouseHandler.xpos() * 2 * window.getGuiScaledWidth() / window.getScreenWidth();
+        double actualY = client.mouseHandler.ypos() * 2 * window.getGuiScaledHeight() / window.getScreenHeight();
+        String evidence = "GPU_INPUT " + phase + " target=" + x + "," + y + " actual=" + actualX + "," + actualY
+                + " focused=" + client.isWindowActive();
+        System.out.println(evidence);
+        require(client.isWindowActive() && Math.abs(actualX - x) < 1 && Math.abs(actualY - y) < 1, evidence);
     }
 
     private static void move(Minecraft client, double x, double y) {
         var window = client.getWindow();
         long handle = window.handle();
-        client.mouseHandler.onMove(handle, x * window.getScreenWidth() / (2 * window.getGuiScaledWidth()),
-                y * window.getScreenHeight() / (2 * window.getGuiScaledHeight()), 0, 0);
+        GameInput.mouse(client).move(handle, x * window.getScreenWidth() / (2 * window.getGuiScaledWidth()),
+                y * window.getScreenHeight() / (2 * window.getGuiScaledHeight()));
     }
 
     private static void click(Minecraft client, double x, double y) {
         move(client, x, y);
         long handle = client.getWindow().handle();
-        var button = new MouseButtonInfo(1, 0);
-        client.mouseHandler.onButton(handle, button, 1);
-        client.mouseHandler.onButton(handle, button, 0);
+        var button = new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0);
+        GameInput.mouse(client).button(handle, button, 1);
+        GameInput.mouse(client).button(handle, button, 0);
     }
 
     private void clickUndo(Minecraft client) {

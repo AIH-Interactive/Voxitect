@@ -21,24 +21,18 @@ final class ImGuiInput {
                 && !event.hasShiftDown() && !event.hasAltDown() && (event.modifiers() & InputConstants.MOD_SUPER) == 0;
     }
 
-    static int button(int sdlButton) {
-        return switch (sdlButton) {
-            case 1 -> 0;
-            case 2 -> 2;
-            case 3 -> 1;
-            case 4, 5 -> sdlButton - 1;
-            default -> -1;
-        };
+    static int button(int glfwButton) {
+        return glfwButton >= 0 && glfwButton < 5 ? glfwButton : -1;
     }
 
-    static int key(int scanCode) {
-        if (scanCode >= InputConstants.KEY_A && scanCode <= InputConstants.KEY_Z) {
-            return ImGuiKey.A + scanCode - InputConstants.KEY_A;
+    static int key(int keyCode) {
+        if (keyCode >= InputConstants.KEY_A && keyCode <= InputConstants.KEY_Z) {
+            return ImGuiKey.A + keyCode - InputConstants.KEY_A;
         }
-        if (scanCode >= InputConstants.KEY_1 && scanCode <= InputConstants.KEY_9) {
-            return ImGuiKey._1 + scanCode - InputConstants.KEY_1;
+        if (keyCode >= InputConstants.KEY_1 && keyCode <= InputConstants.KEY_9) {
+            return ImGuiKey._1 + keyCode - InputConstants.KEY_1;
         }
-        return switch (scanCode) {
+        return switch (keyCode) {
             case InputConstants.KEY_0 -> ImGuiKey._0;
             case InputConstants.KEY_MINUS -> ImGuiKey.Minus;
             case InputConstants.KEY_TAB -> ImGuiKey.Tab;

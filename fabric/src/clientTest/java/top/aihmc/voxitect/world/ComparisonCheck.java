@@ -15,7 +15,6 @@ import net.minecraft.world.level.block.Blocks;
 import net.minecraft.world.level.block.entity.ChestBlockEntity;
 import net.minecraft.world.level.block.entity.SignBlockEntity;
 import net.minecraft.world.level.block.entity.SignText;
-import net.minecraft.world.level.block.entity.SignTextSlot;
 
 import java.nio.file.Files;
 import java.util.List;
@@ -43,8 +42,8 @@ public final class ComparisonCheck {
         level.setBlockAndUpdate(chest, Blocks.CHEST.defaultBlockState());
         level.setBlockAndUpdate(sign, Blocks.OAK_SIGN.defaultBlockState());
         ((ChestBlockEntity) level.getBlockEntity(chest)).setItem(4, new ItemStack(Items.DIAMOND, 7));
-        var text = SignText.EMPTY.asMutable().setLine(0, Component.literal("东门 07")).asImmutable();
-        ((SignBlockEntity) level.getBlockEntity(sign)).setText(text, SignTextSlot.FRONT);
+        var text = new SignText().setMessage(0, Component.literal("东门 07"));
+        ((SignBlockEntity) level.getBlockEntity(sign)).setText(text, true);
         var stand = new ArmorStand(level, base.x() + 4.5, base.y() + 1, base.z() + 0.5);
         stand.setYRot(90);
         check(level.addFreshEntity(stand), "stand");
@@ -74,7 +73,7 @@ public final class ComparisonCheck {
             var label = (SignBlockEntity) level.getBlockEntity(sign.offset(0, 0, 8));
             check(!applied.partial() && box != null && label != null, applied);
             check(box.getItem(4).getCount() == 7 && box.getItem(4).is(Items.DIAMOND), "chest");
-            check(label.getText(SignTextSlot.FRONT).getMessages(false).getFirst().getString().equals("东门 07"), "sign");
+            check(label.getText(true).getMessages(false)[0].getString().equals("东门 07"), "sign");
             var spawned = ctx.world().getEntities(region);
             check(spawned.size() == (entities ? 1 : 0), spawned);
             if (entities) {

@@ -12,12 +12,13 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ImGuiInputTest {
     @Test
-    void convertsSdlButtonsToDearImGuiOrder() {
-        assertEquals(0, ImGuiInput.button(1));
-        assertEquals(2, ImGuiInput.button(2));
-        assertEquals(1, ImGuiInput.button(3));
-        assertEquals(4, ImGuiInput.button(5));
-        assertEquals(-1, ImGuiInput.button(6));
+    void mapsGlfwButtonsAndRejectsUnsupportedButtons() {
+        assertEquals(0, ImGuiInput.button(InputConstants.MOUSE_BUTTON_LEFT));
+        assertEquals(1, ImGuiInput.button(InputConstants.MOUSE_BUTTON_RIGHT));
+        assertEquals(2, ImGuiInput.button(InputConstants.MOUSE_BUTTON_MIDDLE));
+        assertEquals(4, ImGuiInput.button(4));
+        assertEquals(-1, ImGuiInput.button(-1));
+        assertEquals(-1, ImGuiInput.button(5));
     }
 
     @Test
@@ -33,7 +34,7 @@ class ImGuiInputTest {
     }
 
     @Test
-    void usesPhysicalScancodesForEditing() {
+    void usesGlfwKeyCodesForEditing() {
         assertEquals(ImGuiKey.A, ImGuiInput.key(InputConstants.KEY_A));
         assertEquals(ImGuiKey.Z, ImGuiInput.key(InputConstants.KEY_Z));
         assertEquals(ImGuiKey._0, ImGuiInput.key(InputConstants.KEY_0));

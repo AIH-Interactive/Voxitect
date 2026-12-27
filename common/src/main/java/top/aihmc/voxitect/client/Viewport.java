@@ -203,7 +203,7 @@ final class Viewport {
             if (!formula && editor.brush.mode.terrain() || editor.face.y() != 0) {
                 Gizmos.circle(origin, radius, GizmoStyle.stroke(0xFFFFD78A, 2)).setAlwaysOnTop();
             } else {
-                // The 26.3 circle primitive only draws on XZ. Keep wall guides in the hit face.
+                // The circle primitive only draws on XZ. Keep wall guides in the hit face.
                 Vec3 axis = editor.face.x() != 0 ? new Vec3(0, 0, radius) : new Vec3(radius, 0, 0);
                 Vec3 last = origin.add(axis);
                 for (int i = 1; i <= 32; i++) {

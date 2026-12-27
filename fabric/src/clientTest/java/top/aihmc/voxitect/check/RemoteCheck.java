@@ -100,8 +100,8 @@ final class RemoteCheck {
         RemoteScreen.class.getDeclaredMethods();
         System.out.println("REMOTE_LINK PASS " + client.player.getUUID());
         var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0);
-        client.keyboardHandler.keyPress(client.getWindow().handle(), 1, key);
-        client.keyboardHandler.keyPress(client.getWindow().handle(), 0, key);
+        GameInput.keyboard(client).press(client.getWindow().handle(), 1, key);
+        GameInput.keyboard(client).press(client.getWindow().handle(), 0, key);
         requested = true;
         waitTicks = refusal != null ? 20 : switch (story) {
             case "pairone", "pairtwo", "languest", "transfer", "permissions", "remotereload" -> 35;

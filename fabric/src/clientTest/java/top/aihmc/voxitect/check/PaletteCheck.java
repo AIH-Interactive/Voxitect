@@ -16,7 +16,8 @@ final class PaletteCheck {
         var item = catalog.lookup(PaletteFixture.ID);
         require(item != null && item.hasIcon(), "Missing mod block or inventory item");
         require(catalog.search("vxcheck:").equals(java.util.List.of(item)), "Mod namespace lookup");
-        require(catalog.search(item.name()).contains(item), "Translated name lookup");
+        require(item.name().equals("紫梅砖") && catalog.search(item.name()).contains(item),
+                "Translated name lookup: " + item.name());
         require(catalog.lookup("oak_stairs[facing=east]").hasIcon(), "Missing state icon");
         require(!catalog.lookup("air").hasIcon(), "Air should not have an item");
         require(catalog.search("").getFirst().id().equals("minecraft:stone"), "Inventory order changed");

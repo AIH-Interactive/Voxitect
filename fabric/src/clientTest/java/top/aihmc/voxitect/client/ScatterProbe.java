@@ -63,7 +63,9 @@ public final class ScatterProbe {
         original = List.copyOf(draft.stamps);
         check(editor.preview != null && draft.active == 0 && original.size() >= 4
                 && original.stream().map(ScatterOps.Stamp::source).distinct().count() == 2, editor.status + original);
-        check(!ScatterCheck.draw() || original.size() == ScatterCheck.sites.size(), "missing stroke sites");
+        check(!ScatterCheck.draw() || original.size() == ScatterCheck.sites.size(),
+                "expected stroke sites " + ScatterCheck.sites + ", actual "
+                        + original.stream().map(stamp -> stamp.placement().target()).toList());
         for (int i = 1; i < original.size(); i++) {
             var stamp = original.get(i);
             var p = project(client, stamp.placement().target().withY(stamp.bounds().max().y()));

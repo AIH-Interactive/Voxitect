@@ -3,6 +3,6 @@
   "minVersion": "0.8",
   "package": "top.aihmc.voxitect.check.mixin",
   "compatibilityLevel": "JAVA_25",
-  "client": ["LanIsolationMixin"],
+  "client": ["LanIsolationMixin", "KeyboardInput", "MouseInput"],
   "injectors": { "defaultRequire": 1 }
 }

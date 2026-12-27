@@ -2,15 +2,15 @@
 
 ## 安装
 
-客户端使用 Minecraft Java 26.3、Java 25、Fabric Loader 0.20.1 或更高兼容版本。在 `mods/` 安装 `voxitect-26.3-fabric-0.1.0-universal.jar` 和 [Fabric API](https://modrinth.com/mod/fabric-api)。进服编辑可以不装 WorldEdit。单机仍需安装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit/version/ByRNkO83)。
+客户端使用 Minecraft Java 26.2、Java 25、Fabric Loader 0.20.1 或更高兼容版本。在 `mods/` 安装 `voxitect-26.2-fabric-0.1.0-universal.jar` 和 [Fabric API](https://modrinth.com/mod/fabric-api)。进服编辑可以不装 WorldEdit。单机仍需安装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit/version/6YnCYPwc)。
 
 | 服务端 | 安装位置 | 所需文件 |
 | --- | --- | --- |
-| Fabric 26.3 | `mods/` | 同一个 universal 包、Fabric API、WorldEdit Fabric。实测 Loader 0.20.1、API 0.170.0+26.3、WE 7.4.6、Java 25 |
+| Fabric 26.2 | `mods/` | 同一个 universal 包、Fabric API、WorldEdit Fabric。实测 Loader 0.20.1、API 0.161.2+26.2、WE 7.4.5、Java 25 |
 | Spigot | `plugins/` | `voxitect-bridge-0.1.0.jar` 和对应版本的 WorldEdit Bukkit 或 FAWE Bukkit |
 | Paper | `plugins/` | 同一个 Bridge 包和对应版本的 WorldEdit Bukkit 或 FAWE。分发行包时选 FAWE Paper |
 
-专用服缺少 WorldEdit 时中止启动。Bridge 需要已经启用的 WorldEdit 或 FastAsyncWorldEdit，缺少引擎或同时启用两个独立引擎时会自行禁用，服务器仍可运行。Voxitect 不限制引擎版本，安装时请核对引擎自身支持的游戏、加载器及 Java 版本。
+专用服必须安装 WorldEdit，缺失时 Voxitect 会中止专用服启动。Bridge 必须且只能启用 WorldEdit 或 FAWE 其中一个，缺失、未启用或两个独立引擎并存时会禁用 Bridge。Voxitect 不设引擎版本上下限，请使用能在当前游戏、加载器和 Java 环境运行的版本。
 
 Bridge 使用 Java 17 字节码，运行时还要满足服务端和引擎的 Java 要求。Paper 使用玩家调度器、全局调度器和异步调度器，Spigot 使用标准 Bukkit 调度。Folia 暂不支持。Fabric 专用服不会加载 Voxitect 的客户端界面或原生库。
 
@@ -73,16 +73,16 @@ engine-read-only=false
 
 | 使用场景 | 同版实测推荐组合 |
 | --- | --- |
-| 客户端 | Minecraft 26.3、Java 25、Fabric Loader 0.20.1 和 [Fabric API 0.170.0+26.3](https://modrinth.com/mod/fabric-api/versions?g=26.3) |
-| 单机、局域网宿主、Fabric 专用服 | 同版模组和 API，另加 [WorldEdit Fabric 7.4.6](https://modrinth.com/plugin/worldedit/version/ByRNkO83) |
-| Paper 26.3 构建 278 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 或 FAWE Paper 2.16.3 |
-| Spigot 26.3 构建 4666 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 |
+| 客户端 | Minecraft 26.2、Java 25、Fabric Loader 0.20.1 和 [Fabric API 0.161.2+26.2](https://modrinth.com/mod/fabric-api/versions?g=26.2) |
+| 单机、局域网宿主、Fabric 专用服 | 同版模组和 API，另加 [WorldEdit Fabric 7.4.5](https://modrinth.com/plugin/worldedit/version/6YnCYPwc) |
+| Paper 26.2 构建 135 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 或 FAWE Paper 2.16.3 |
+| Spigot 26.2 构建 4648 | Bridge 0.1.0，搭配 WorldEdit Bukkit 7.4.6 |
 
-**已知问题**　Spigot 4666 + FAWE 2.16.1 在同版直连测试中初始化引擎失败，缺少 `CraftItemStack.asCraftMirror` 和 `BlockState.asBlockData()`，客户端拒绝打开编辑器。该组合记为 FAIL，建议使用上表中的组合。
+**已知问题**　Spigot 4648 + FAWE 2.16.1 在同版直连测试中启动时无法解析 `CraftItemStack.asCraftMirror`，24 格写入、撤销和重做虽已完成，启动异常仍存在。该组合记为 FAIL，建议使用上表中的组合。
 
-本分支使用 Windows x64 实体游戏窗口和 Java 25，同版直连，客户端进服未安装 WorldEdit。Fabric 专用服和 Paper + WE 双人场景中，两名玩家分别用 OpenGL 和 Vulkan 同时在线。重复提交过期的 60 格预览被拒绝，反向写入恢复 50 格，保留另一个玩家已改的 10 格。双方各自写入的 12 格有独立历史。局域网宿主公开世界后，原单机会话失效，访客没有继承宿主的选区或历史。
+本分支使用 Windows x64 实体游戏窗口和 Java 25，同版直连，客户端进服未安装 WorldEdit。Fabric 专用服和 Paper + WE 双人场景中，两名玩家分别用 OpenGL 和 Vulkan 同时在线。两人先预览同一片 60 格区域，一方提交后，另一方的过期预览被拒绝，反向写入恢复 50 格，保留另一个玩家已改的 10 格。双方各自写入的 12 格有独立历史。局域网宿主公开世界后，原单机会话失效，访客没有继承宿主的选区或历史。
 
-表中三组可用插件服均通过 24 格取样、预览、确认、撤销、重做和世界读回。服务端类加载记录未发现客户端类或 ImGui。无服务端组件和缺少打开权限时，客户端给出对应提示。
+Fabric 专用服缺 WorldEdit 时在创建世界前停止。使用相同 Bridge 在 Spigot 和 Paper 1.20.1 验证缺少引擎的情况，插件自行禁用，普通玩家仍可进服。
 
 ## 主线 26.4.1 客户端的历史实测表
 

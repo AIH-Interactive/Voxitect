@@ -35,7 +35,7 @@ record WorldGhost(BlueprintMesh mesh, BlockVector3 origin, Placement placement, 
         try {
             // Subtract the camera in double precision before copying the result to the float pose.
             poses.translate(target.x() + 0.5 - camera.x, target.y() + 0.5 - camera.y, target.z() + 0.5 - camera.z);
-            var pass = RenderTypes.entityTranslucentCull(TextureAtlas.LOCATION_BLOCKS);
+            var pass = RenderTypes.entityTranslucent(TextureAtlas.LOCATION_BLOCKS, false);
             output.submitCustomGeometry(poses, pass, (pose, consumer) -> {
                 var v = new Vector3f();
                 var normal = new Vector3f();
