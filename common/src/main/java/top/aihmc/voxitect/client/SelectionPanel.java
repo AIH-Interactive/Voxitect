@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.client.EditorKeybindings.Action;
 import com.sk89q.worldedit.math.BlockVector3;
 import imgui.ImGui;
 import imgui.flag.ImGuiStyleVar;
@@ -131,7 +132,7 @@ final class SelectionPanel {
                 editor.hover != null ? PanelWidgets.COL_TEXT_PRIMARY : PanelWidgets.COL_TEXT_MUTED);
 
         float availW = ImGui.getContentRegionAvailX();
-        if (PanelWidgets.toggleButton("取消选择 (Ctrl+D)##sel_deselect", availW, false, editor.canDeselect())) {
+        if (PanelWidgets.toggleButton("取消选择 (" + Action.DESELECT.key() + ")##sel_deselect", availW, false, editor.canDeselect())) {
             editor.deselect();
         }
     }
