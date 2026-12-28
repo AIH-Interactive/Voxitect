@@ -4,7 +4,6 @@ package top.aihmc.voxitect.client;
 import com.google.gson.JsonElement;
 import com.google.gson.JsonParseException;
 import com.sk89q.worldedit.math.BlockVector3;
-import top.aihmc.voxitect.client.EditorState.Tool;
 import top.aihmc.voxitect.world.BlueprintLibrary;
 import top.aihmc.voxitect.world.Box;
 import top.aihmc.voxitect.world.BuildOps;
@@ -24,7 +23,7 @@ import static top.aihmc.voxitect.client.WorkspaceFiles.WorldJson.JSON;
 
 /** One local draft per tool. Serialized data never contains a server operation, preview ID or clipboard content. */
 final class ToolShelf {
-    record Entry(Tool tool, long savedAt, Box selection, JsonElement data) {
+    record Entry(EditorTool tool, long savedAt, Box selection, JsonElement data) {
         Entry {
             if (tool == null || data == null || data.isJsonNull()) {
                 throw new IllegalArgumentException("工具草稿不完整");
@@ -39,7 +38,7 @@ final class ToolShelf {
     record Page(int version, List<Entry> entries) {
         Page {
             entries = List.copyOf(entries);
-            if (version != 1 || entries.size() > Tool.values().length) {
+            if (version != 1 || entries.size() > EditorTool.values().length) {
                 throw new IllegalArgumentException("无法识别草稿版本或数量");
             }
         }
@@ -186,7 +185,7 @@ final class ToolShelf {
                 restored = entry;
             } catch (JsonParseException | IllegalArgumentException | NullPointerException invalid) {
                 editor.cancel();
-                editor.tool = Tool.DRAFTS;
+                editor.tool = EditorTool.DRAFTS;
                 editor.error = "草稿内容无效 · " + invalid.getMessage();
             }
         });
@@ -284,7 +283,7 @@ final class ToolShelf {
     }
 
     private void restoreTransfer(Transfer saved) {
-        if (editor.tool == Tool.LIBRARY) {
+        if (editor.tool == EditorTool.LIBRARY) {
             editor.run(ctx -> {
                 var model = BlueprintLibrary.inspect(ctx, saved.file.entry());
                 if (!model.revision().equals(saved.file)) {

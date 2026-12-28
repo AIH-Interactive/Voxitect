@@ -102,7 +102,7 @@ final class SceneNotes {
     }
 
     boolean ruler() {
-        return editor.tool == EditorState.Tool.RULER;
+        return editor.tool == EditorTool.RULER;
     }
 
     Kind mode() {
@@ -206,7 +206,7 @@ final class SceneNotes {
         var source = points.isEmpty() && current != null ? current.points : points;
         if (!source.isEmpty()) {
             var box = Measurement.of(source).bounds();
-            editor.select(EditorState.Tool.SELECT);
+            editor.select(EditorTool.SELECT);
             editor.setBox(box.first(), box.second());
         }
     }

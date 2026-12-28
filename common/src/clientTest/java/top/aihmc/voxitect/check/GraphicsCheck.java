@@ -25,7 +25,6 @@ import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.LanProbe;
 import top.aihmc.voxitect.client.KeybindingProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
-import top.aihmc.voxitect.client.RemoteScreen;
 import top.aihmc.voxitect.client.RoadProbe;
 import top.aihmc.voxitect.client.ScatterProbe;
 import top.aihmc.voxitect.client.VoxitectScreen;
@@ -141,7 +140,7 @@ public final class GraphicsCheck {
         // A second SDK window also takes focus when the LAN guest joins. Wait for its ready signal
         // before returning input to the host for the real mouse drag.
         boolean needsInput = SCENARIO.equals("lanhost")
-                ? step == Step.LAN_EDIT && client.screen instanceof RemoteScreen && LanProbe.ready(client)
+                ? step == Step.LAN_EDIT && client.screen instanceof VoxitectScreen remoteScreen && remoteScreen.isRemote() && LanProbe.ready(client)
                 : client.screen instanceof VoxitectScreen;
         if (needsInput && !client.isWindowActive()) {
             if (!requestedFocus) {
@@ -357,10 +356,10 @@ public final class GraphicsCheck {
             }
             case LAN_EDIT -> {
                 var overlay = (top.aihmc.voxitect.check.mixin.OverlayMessage) (Object) client.gui;
-                require(client.screen instanceof RemoteScreen, "Host did not authenticate with the published server: "
+                require(client.screen instanceof VoxitectScreen remoteScreen && remoteScreen.isRemote(), "Host did not authenticate with the published server: "
                         + overlay.voxitectCheck$message() + " screen=" + client.screen);
                 if (!LanProbe.ready(client)) return;
-                if (lan.tick(client, (RemoteScreen) client.screen)) {
+                if (lan.tick(client, (VoxitectScreen) client.screen)) {
                     LanProbe.finished();
                     step = Step.LAN_FINISH;
                 }

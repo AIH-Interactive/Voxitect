@@ -41,7 +41,7 @@ final class AdvancedDraft {
 
     void point(BlockVector3 hit, boolean start) {
         changed();
-        boolean fluid = editor.tool == EditorState.Tool.FLUID;
+        boolean fluid = editor.tool == EditorTool.FLUID;
         if (start && !fluid) {
             points.clear();
         }
@@ -100,7 +100,7 @@ final class AdvancedDraft {
         var selection = editor.selection;
         try {
             var draft = snapshot();
-            if (editor.tool == EditorState.Tool.FLUID) {
+            if (editor.tool == EditorTool.FLUID) {
                 editor.preview(ctx -> AdvancedOps.fluid(ctx, selection, draft.fluid, draft.points, draft.filter));
             } else {
                 editor.stroke(ctx -> AdvancedOps.expression(ctx, selection, draft.formula, draft.points, draft.filter));

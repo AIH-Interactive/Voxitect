@@ -21,46 +21,10 @@ final class RemoteToolPanel {
 
     RemoteToolPanel() {}
 
-    private final EditorWidgets widgets = new EditorWidgets();
-
-    boolean drawGroups(RemoteEditor editor, ImGuiRenderer renderer) {
+    void drawSelector(RemoteEditor editor) {
         RemoteTools tools = editor.tools;
-        boolean changed = false;
-        for (Tool.Group group : Tool.Group.values()) {
-            if (firstTool(tools, group) == null) continue;
-            Tool target = firstChoosableTool(tools, group);
-            String icon = switch (group) {
-                case SELECT -> "select";
-                case DRAW -> "build";
-                case BRUSH -> "brush";
-                case TERRAIN -> "terrain";
-                case PATH -> "path";
-                case CLIPBOARD -> "copy";
-                case ADVANCED -> "paint";
-            };
-            boolean selected = group == tools.tool.group && tools.allowed(tools.tool);
-            if (widgets.iconButton("##tool_" + group.name(), renderer.icon(icon),
-                    selected && !editor.library.visible, !editor.busy && (selected || target != null), group.label)) {
-                if (!selected && target != null) tools.choose(target);
-                changed = true;
-            }
-        }
-        return changed;
-    }
-
-    boolean drawSelector(RemoteEditor editor) {
-        RemoteTools tools = editor.tools;
-        if (!tools.allowed(tools.tool)) {
-            for (Tool.Group group : Tool.Group.values()) {
-                Tool fallback = firstChoosableTool(tools, group);
-                if (fallback != null) {
-                    tools.choose(fallback);
-                    break;
-                }
-            }
-            if (!tools.allowed(tools.tool)) return false;
-        }
-        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, tools.tool.group.label);
+        EditorTool category = RemotePalette.category(tools.tool);
+        if (category == EditorTool.SELECT || category == EditorTool.FLUID || category == EditorTool.EXPRESSION) return;
         boolean disabled = editor.busy;
         if (disabled) {
             ImGui.beginDisabled(true);
@@ -70,7 +34,7 @@ final class RemoteToolPanel {
             if (ImGui.beginCombo("##rm_tool", tools.tool.label)) {
                 try {
                     for (Tool candidate : Tool.values()) {
-                        if (candidate.group != tools.tool.group || !tools.allowed(candidate)) {
+                        if (RemotePalette.category(candidate) != category || !tools.allowed(candidate)) {
                             continue;
                         }
                         boolean selected = candidate == tools.tool;
@@ -97,7 +61,6 @@ final class RemoteToolPanel {
                 ImGui.endDisabled();
             }
         }
-        return true;
     }
 
     boolean needsPrimaryBlock(RemoteEditor editor) {
@@ -168,9 +131,9 @@ final class RemoteToolPanel {
             return;
         }
 
-        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "工具参数");
+        EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, "工具参数");
         if (t.group == Tool.Group.ADVANCED && editor.box == null) {
-            RemotePanel.textWrappedColored(RemotePanel.COL_WARNING, "请先选择区域，再使用高级工具。");
+            EditorWidgets.textWrappedColored(EditorWidgets.COL_WARNING, "请先选择区域，再使用高级工具。");
         }
         if (!enabled) {
             ImGui.beginDisabled(true);
@@ -213,7 +176,7 @@ final class RemoteToolPanel {
                     formulaBuf.set(tools.formula == null ? "" : tools.formula);
                     lastSyncedFormula = tools.formula;
                 }
-                RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "表达式 (0 跳过)");
+                EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, "表达式 (0 跳过)");
                 ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
                 try {
                     ImGui.setNextItemWidth(availW);
@@ -224,8 +187,8 @@ final class RemoteToolPanel {
                 } finally {
                     ImGui.popStyleVar();
                 }
-                RemotePanel.textWrappedColored(
-                        RemotePanel.COL_TEXT_MUTED,
+                EditorWidgets.textWrappedColored(
+                        EditorWidgets.COL_TEXT_MUTED,
                         "变量: x y z / dx dy dz / d r noise");
             }
 
@@ -357,7 +320,7 @@ final class RemoteToolPanel {
 
         if (editor.allowed("clipboard.copy") && (t.group == Tool.Group.CLIPBOARD || t.readsClipboard())) {
             boolean canCopy = !editor.busy && editor.box != null && !editor.hasDraft();
-            if (RemotePanel.actionButton("复制当前选区##rm_copy", availW, canCopy)) {
+            if (EditorWidgets.actionButton("复制当前选区##rm_copy", availW, canCopy)) {
                 editor.copy();
             }
         }
@@ -368,27 +331,27 @@ final class RemoteToolPanel {
 
         if (t.minimum > 0) {
             String pts = tools.points.size() + " / 最少 " + t.minimum;
-            int color = tools.points.size() >= t.minimum ? RemotePanel.COL_SUCCESS : RemotePanel.COL_TEXT_SECONDARY;
-            RemotePanel.keyValueRow("控制点", pts, color);
+            int color = tools.points.size() >= t.minimum ? EditorWidgets.COL_SUCCESS : EditorWidgets.COL_TEXT_SECONDARY;
+            EditorWidgets.keyValueRow("控制点", pts, color);
         } else if (t == Tool.FLUID) {
             String pts = tools.points.isEmpty() ? "0 (选区源头)" : tools.points.size() + " 个";
-            int color = tools.points.isEmpty() ? RemotePanel.COL_TEXT_SECONDARY : RemotePanel.COL_SUCCESS;
-            RemotePanel.keyValueRow("流体源点", pts, color);
+            int color = tools.points.isEmpty() ? EditorWidgets.COL_TEXT_SECONDARY : EditorWidgets.COL_SUCCESS;
+            EditorWidgets.keyValueRow("流体源点", pts, color);
         }
 
         float halfW = Math.max(60f, (availW - 4f) * 0.5f);
         String submitLabel = t.group == Tool.Group.SELECT ? "应用选区##rm_submit" : "生成预览##rm_submit";
         if (t.minimum > 0 || t == Tool.FLUID) {
-            if (RemotePanel.actionButton(compact ? "清空点##rm_pts_clear" : "清空控制点##rm_pts_clear",
+            if (EditorWidgets.actionButton(compact ? "清空点##rm_pts_clear" : "清空控制点##rm_pts_clear",
                     halfW, !editor.busy && !tools.points.isEmpty())) {
                 tools.reset();
             }
             ImGui.sameLine(0f, 4f);
-            if (RemotePanel.accentButton(submitLabel, halfW, tools.canSubmit())) {
+            if (EditorWidgets.accentButton(submitLabel, halfW, tools.canSubmit())) {
                 tools.submit();
             }
         } else {
-            if (RemotePanel.accentButton(submitLabel, availW, tools.canSubmit())) {
+            if (EditorWidgets.accentButton(submitLabel, availW, tools.canSubmit())) {
                 tools.submit();
             }
         }
@@ -428,7 +391,7 @@ final class RemoteToolPanel {
                     ? "左键依次点选至少 " + t.minimum + " 个控制点，可撤销控制点，按 Enter 或点击按钮应用选区。"
                     : "左键依次点选至少 " + t.minimum + " 个控制点，可撤销控制点，点击按钮生成预览，按 Enter 确认写入。";
         }
-        RemotePanel.textWrappedColored(RemotePanel.COL_TEXT_MUTED, guide);
+        EditorWidgets.textWrappedColored(EditorWidgets.COL_TEXT_MUTED, guide);
     }
 
     private int slider(String id, int value, int min, int max, String format, float width) {
@@ -438,24 +401,6 @@ final class RemoteToolPanel {
             return Mth.clamp(sliderBuf[0], min, max);
         }
         return value;
-    }
-
-    private static Tool firstTool(RemoteTools tools, Tool.Group group) {
-        for (Tool t : Tool.values()) {
-            if (t.group == group && tools.allowed(t)) {
-                return t;
-            }
-        }
-        return null;
-    }
-
-    private static Tool firstChoosableTool(RemoteTools tools, Tool.Group group) {
-        for (Tool t : Tool.values()) {
-            if (t.group == group && tools.canChoose(t)) {
-                return t;
-            }
-        }
-        return null;
     }
 
     private static String combineLabel(String combine) {

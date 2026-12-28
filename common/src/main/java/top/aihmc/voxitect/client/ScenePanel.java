@@ -32,7 +32,7 @@ final class ScenePanel {
         boolean locked = editor.busy() || editor.gizmo.dragging();
         float availW = ImGui.getContentRegionAvailX();
 
-        if (editor.tool == EditorState.Tool.RULER) {
+        if (editor.tool == EditorTool.RULER) {
             drawRuler(scene, locked, availW);
         } else {
             drawNotes(scene, renderer, locked, availW, compact);

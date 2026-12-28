@@ -25,7 +25,7 @@ class SelectionInputTest {
     @Test
     void pathUndoStopsAtEmptyDraftAndNewInputDropsRedo() {
         var editor = new EditorState(null, new WorkspaceFiles(workspace));
-        editor.select(EditorState.Tool.PATH);
+        editor.select(EditorTool.PATH);
         editor.point(A, true);
         editor.releasePoint();
         var first = List.copyOf(editor.path.nodes);
@@ -45,7 +45,7 @@ class SelectionInputTest {
     @Test
     void twoClicksAndEndpointDragStayLocal() {
         var editor = new EditorState(null, new WorkspaceFiles(workspace));
-        editor.select(EditorState.Tool.SELECT);
+        editor.select(EditorTool.SELECT);
         editor.point(B, true);
         assertEquals(1, editor.frame().volume());
         editor.point(A, true);
@@ -62,7 +62,7 @@ class SelectionInputTest {
         var editor = new EditorState(null, new WorkspaceFiles(workspace));
         editor.sync(new Selections.Snapshot(new EditContext.Info("test", false, 0), null, null, false));
         editor.anchor = A;
-        editor.select(EditorState.Tool.SELECT);
+        editor.select(EditorTool.SELECT);
         assertFalse(editor.canDeselect());
         editor.point(A, true);
         assertTrue(editor.canDeselect());
@@ -77,7 +77,7 @@ class SelectionInputTest {
     @Test
     void deselectDiscardsOnlyTheUnconfirmedShape() {
         var editor = new EditorState(null, new WorkspaceFiles(workspace));
-        editor.select(EditorState.Tool.SHAPE);
+        editor.select(EditorTool.SHAPE);
         editor.shape.points.add(A);
         editor.shape.pending = new ShapeOps.Preview(Cells.of(List.of(A)), 0, Set.of());
         assertTrue(editor.canDeselect());
@@ -106,7 +106,7 @@ class SelectionInputTest {
     @Test
     void cancellingClipboardTargetRemovesOnlyTheGuide() {
         var editor = new EditorState(null, new WorkspaceFiles(workspace));
-        editor.tool = EditorState.Tool.CLIPBOARD;
+        editor.tool = EditorTool.CLIPBOARD;
         editor.clip.landing = A;
         editor.clip.origin = B;
         assertFalse(editor.canConfirm());
@@ -121,13 +121,13 @@ class SelectionInputTest {
         var box = new Box(A, B);
         editor.sync(new Selections.Snapshot(new EditContext.Info("test", true, 24), box, null, true));
         editor.stats = new Selections.Distribution(List.of(), List.of());
-        editor.select(EditorState.Tool.SHIFT);
+        editor.select(EditorTool.SHIFT);
         editor.point(A, true);
         editor.point(A.add(1, 1, 1), false);
         editor.point(A.add(2, 2, 2), false);
         assertNull(editor.stats);
         assertEquals(box.shift(BlockVector3.at(2, 2, 2)), editor.frame());
-        editor.select(EditorState.Tool.INSPECT);
+        editor.select(EditorTool.INSPECT);
         assertEquals(box, editor.frame());
         assertEquals(box.shift(BlockVector3.at(2, 2, 2)), editor.shelf.entries.get(0).read(Box.class));
         assertFalse(editor.hasDraft());

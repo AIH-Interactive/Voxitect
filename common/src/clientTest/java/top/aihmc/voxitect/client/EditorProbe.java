@@ -8,13 +8,8 @@ public final class EditorProbe {
     private EditorProbe() {}
 
     static EditorState state(Minecraft client) {
-        try {
-            var field = VoxitectScreen.class.getDeclaredField("editor");
-            field.setAccessible(true);
-            return (EditorState) field.get((VoxitectScreen) client.screen);
-        } catch (ReflectiveOperationException failure) {
-            throw new AssertionError(failure);
-        }
+        var screen = (VoxitectScreen) client.screen;
+        return ((LocalSession) screen.session()).editor;
     }
 
     public static boolean loaded(Minecraft client) {
@@ -83,7 +78,7 @@ public final class EditorProbe {
 
     public static void shape(Minecraft client, boolean preview) {
         var editor = state(client);
-        if (editor.tool != EditorState.Tool.SHAPE || editor.selection.cells().members().size() != 18) {
+        if (editor.tool != EditorTool.SHAPE || editor.selection.cells().members().size() != 18) {
             throw new AssertionError("Wrong selection");
         }
         if (preview) {
