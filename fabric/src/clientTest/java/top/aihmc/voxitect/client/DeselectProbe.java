@@ -58,7 +58,7 @@ public final class DeselectProbe {
 
     public static void analyze(Minecraft client) {
         var editor = EditorProbe.state(client);
-        require(editor.tool == EditorState.Tool.SELECT, "Selection panel not active");
+        require(editor.tool == EditorTool.SELECT, "Selection panel not active");
         require(editor.info.selectedVolume() == (menu() ? 23 : 24), "Existing selection lost");
         editor.analyze();
     }
@@ -87,7 +87,7 @@ public final class DeselectProbe {
             System.out.println("SELF_CHECK PASS " + hiddenCount + " -> " + count);
         }
         editor.hideSelf = false;
-        editor.select(EditorState.Tool.BUILD);
+        editor.select(EditorTool.BUILD);
         editor.build.onFace = false;
         editor.build.material = white ? "minecraft:white_concrete" : "minecraft:gray_concrete";
         editor.point(A, true);

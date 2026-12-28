@@ -46,8 +46,8 @@ public class RemoteProbe {
         };
     }
 
-    public final boolean tick(Minecraft client, RemoteScreen screen) {
-        var editor = screen.editor();
+    public final boolean tick(Minecraft client, VoxitectScreen screen) {
+        var editor = screen.session().remote();
         if (editor.busy || delay-- > 0 || !saving.isDone()) return false;
         saving.join();
         if (reported != step) {

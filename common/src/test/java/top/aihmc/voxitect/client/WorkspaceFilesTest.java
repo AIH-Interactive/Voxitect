@@ -39,7 +39,7 @@ class WorkspaceFilesTest {
                 new PathCurve.Node(b, 3, 0, "")), options, "stone", "white_concrete", "stone", null,
                 text, ShapeOps.Filter.ANY);
         var draft = new PathDraft.Saved(request, 1, false, true, false, true, false, 3, 0);
-        var entry = new ToolShelf.Entry(EditorState.Tool.PATH, 100, new Box(a, b), WorkspaceFiles.JSON.toJsonTree(draft));
+        var entry = new ToolShelf.Entry(EditorTool.PATH, 100, new Box(a, b), WorkspaceFiles.JSON.toJsonTree(draft));
         var files = new WorkspaceFiles(folder);
         files.write("drafts.json", new ToolShelf.Page(1, List.of(entry)));
         var page = files.read("drafts.json", ToolShelf.Page.class, null);
