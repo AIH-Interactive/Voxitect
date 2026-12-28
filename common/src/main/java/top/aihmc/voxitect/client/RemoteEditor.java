@@ -22,6 +22,8 @@ public final class RemoteEditor {
     final EditorCamera camera = new EditorCamera();
     final RemoteGizmo gizmo = new RemoteGizmo();
     final RemoteTools tools = new RemoteTools(this);
+    final RemotePalette palette = new RemotePalette(this);
+    boolean showGuides = true;
     RemoteLibrary library;
     private final java.nio.file.Path localRoot;
     private Message librarySettings;

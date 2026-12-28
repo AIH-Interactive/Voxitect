@@ -25,7 +25,6 @@ import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.LanProbe;
 import top.aihmc.voxitect.client.KeybindingProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
-import top.aihmc.voxitect.client.RemoteScreen;
 import top.aihmc.voxitect.client.RoadProbe;
 import top.aihmc.voxitect.client.ScatterProbe;
 import top.aihmc.voxitect.client.VoxitectScreen;
@@ -341,9 +340,9 @@ public final class GraphicsCheck {
                 waitTicks = 24;
             }
             case LAN_EDIT -> {
-                require(client.screen instanceof RemoteScreen, "Host did not authenticate with the published server");
+                require(client.screen instanceof VoxitectScreen remoteScreen && remoteScreen.isRemote(), "Host did not authenticate with the published server");
                 if (!LanProbe.ready(client)) return;
-                if (lan.tick(client, (RemoteScreen) client.screen)) {
+                if (lan.tick(client, (VoxitectScreen) client.screen)) {
                     LanProbe.finished();
                     step = Step.LAN_FINISH;
                 }

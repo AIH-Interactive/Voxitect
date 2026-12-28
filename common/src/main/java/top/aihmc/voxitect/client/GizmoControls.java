@@ -46,7 +46,7 @@ final class GizmoControls {
     }
 
     boolean local() {
-        return editor.tool == EditorState.Tool.PATH && editor.path.local;
+        return editor.tool == EditorTool.PATH && editor.path.local;
     }
 
     String label(Gizmo.Part part) {
@@ -65,21 +65,21 @@ final class GizmoControls {
         if (!editor.showGuides || editor.busy()) {
             return null;
         }
-        if (editor.tool == EditorState.Tool.SCATTER && editor.scatter.current() != null) {
+        if (editor.tool == EditorTool.SCATTER && editor.scatter.current() != null) {
             var place = editor.scatter.current().placement();
             return new Target(Mode.SCATTER, null, place.target(), place.turns());
         }
-        if (editor.tool == EditorState.Tool.PATH && editor.path.current() != null) {
+        if (editor.tool == EditorTool.PATH && editor.path.current() != null) {
             var path = editor.path;
             var basis = grab != null ? grab.target.basis : local()
                     ? PathCurve.local(path.nodes, path.active, path.closed, path.guide) : null;
             return new Target(Mode.PATH, null, path.current().position(), 0, basis);
         }
-        if ((editor.tool == EditorState.Tool.SELECT || editor.tool == EditorState.Tool.SHIFT)
+        if ((editor.tool == EditorTool.SELECT || editor.tool == EditorTool.SHIFT)
                 && editor.frame() != null && (editor.frameDraft != null || editor.selection.cuboid())) {
             return new Target(Mode.BOX, editor.frame(), null, 0);
         }
-        if (editor.tool == EditorState.Tool.CLIPBOARD && editor.clip.action != ClipboardOps.Mode.CUT
+        if (editor.tool == EditorTool.CLIPBOARD && editor.clip.action != ClipboardOps.Mode.CUT
                 && editor.clip.landing != null) {
             return new Target(Mode.CLIPBOARD, null, editor.clip.landing, editor.clip.turns);
         }

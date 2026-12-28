@@ -41,7 +41,7 @@ public abstract class EditorClient {
     }
 
     final void show(Minecraft client, RemoteEditor editor) {
-        if (initRenderer(client)) client.setScreen(new RemoteScreen(renderer, editor));
+        if (initRenderer(client)) client.setScreen(VoxitectScreen.remote(renderer, editor));
     }
 
     public final void connected(ClientPacketListener connection) {
@@ -99,7 +99,7 @@ public abstract class EditorClient {
         }
 
         static void open(Minecraft client, ImGuiRenderer renderer, WorldAccess world) {
-            client.setScreen(new VoxitectScreen(renderer, world));
+            client.setScreen(new VoxitectScreen(renderer, new LocalSession(world)));
         }
     }
 }

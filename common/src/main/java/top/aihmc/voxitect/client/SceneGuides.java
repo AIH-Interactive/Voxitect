@@ -38,7 +38,7 @@ final class SceneGuides {
                     continue;
                 }
                 var points = note.points();
-                boolean active = editor.tool == EditorState.Tool.NOTE && note.id() == scene.active;
+                boolean active = editor.tool == EditorTool.NOTE && note.id() == scene.active;
                 int tint = active && scene.erasing ? 0xFFFF7185 : note.color();
                 if (active && scene.kind == SceneNotes.Kind.MOVE && !scene.points.isEmpty()) {
                     var offset = scene.points.getLast().subtract(points.getFirst());
@@ -54,7 +54,7 @@ final class SceneGuides {
                     : scene.text.isBlank() ? scene.mode().label : scene.text;
             label(scene.points.getFirst(), text, scene.color, scene.mode() == SceneNotes.Kind.IMAGE ? scene.image : "");
         }
-        if (editor.tool == EditorState.Tool.SCATTER) {
+        if (editor.tool == EditorTool.SCATTER) {
             var draft = editor.scatter;
             for (int i = 0; i < draft.stamps.size(); i++) {
                 var stamp = draft.stamps.get(i);
@@ -64,7 +64,7 @@ final class SceneGuides {
                     label(anchor, "#" + (i + 1), active ? 0xFFFFD78A : 0xFF67E8F9, "");
                 }
             }
-        } else if (editor.tool == EditorState.Tool.PATH) {
+        } else if (editor.tool == EditorTool.PATH) {
             for (int i = 0; i < editor.path.nodes.size(); i++) {
                 boolean active = editor.path.active == i;
                 if (active || editor.path.nodes.size() <= 12) {

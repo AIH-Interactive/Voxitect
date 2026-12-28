@@ -44,7 +44,9 @@ final class RemoteGizmo extends GizmoProjection {
                    boolean canStart, boolean pressed, boolean down) {
         boolean move = editor.allowed("selection.shift");
         boolean resize = editor.allowed("selection.expand") || editor.allowed("selection.contract");
-        if (editor.box == null || !editor.tools.standardBox() || editor.composite || editor.hasDraft() || !move && !resize) {
+        boolean selection = editor.palette.selected() == EditorTool.SHIFT
+                || editor.palette.operationActive() && editor.tools.standardBox();
+        if (editor.box == null || !selection || editor.composite || editor.hasDraft() || !move && !resize) {
             cancel();
             return false;
         }

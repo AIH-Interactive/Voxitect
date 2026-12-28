@@ -28,25 +28,6 @@ import java.util.function.Consumer;
 final class EditorState {
     private static final Logger LOGGER = LoggerFactory.getLogger(EditorState.class);
 
-    enum Tool {
-        INSPECT("取点", "grid"), HAND("查看", "hand"),
-        SELECT("框选", "select"), SHIFT("平移选框", "move_selection"),
-        MATERIAL("填充与换材", "replace"), HISTORY("历史", "history"),
-        CLIPBOARD("剪贴板", "copy"), LIBRARY("蓝图库", "library"),
-        SHAPE("复合选区", "magic"), BUILD("建造", "build"), BRUSH("笔刷与地形", "brush"),
-        PATH("路径与建模", "path"), SCATTER("蓝图散布", "stamp"),
-        EXPRESSION("表达式笔刷", "paint"), FLUID("流体模拟", "terrain"),
-        RULER("标尺测量", "ruler"), NOTE("场景标注", "note"), DRAFTS("草稿箱", "save");
-
-        final String label;
-        final String icon;
-
-        Tool(String label, String icon) {
-            this.label = label;
-            this.icon = icon;
-        }
-    }
-
     final EditorCamera camera = new EditorCamera();
     final GizmoControls gizmo = new GizmoControls(this);
     Vec3 focus;
@@ -85,7 +66,7 @@ final class EditorState {
     private boolean waitingForSecond;
     String status = "正在读取世界";
     String error;
-    Tool tool = Tool.INSPECT;
+    EditorTool tool = EditorTool.INSPECT;
     BlockVector3 hover;
     BlockVector3 face = BlockVector3.at(0, 1, 0);
     BlockVector3 draft;
@@ -94,7 +75,6 @@ final class EditorState {
     boolean hideSelf = true;
     private int strokeCursor;
     private int strokeCount;
-    boolean exitRequested;
 
     EditorState(WorldAccess world, WorkspaceFiles files) {
         this.world = world;
@@ -139,7 +119,7 @@ final class EditorState {
             run(Selections::read, snapshot -> {
                 sync(snapshot);
                 status = "世界与选区已更新";
-                if (tool == Tool.HISTORY) {
+                if (tool == EditorTool.HISTORY) {
                     history.refresh();
                 }
             });
@@ -246,29 +226,29 @@ final class EditorState {
         if (busy()) {
             return;
         }
-        if (tool == Tool.INSPECT) {
+        if (tool == EditorTool.INSPECT) {
             pick(point);
-        } else if (tool == Tool.SHAPE) {
+        } else if (tool == EditorTool.SHAPE) {
             shape.point(point, start);
-        } else if (tool == Tool.BUILD) {
+        } else if (tool == EditorTool.BUILD) {
             build.point(point, start);
-        } else if (tool == Tool.BRUSH) {
+        } else if (tool == EditorTool.BRUSH) {
             brush.point(point, start);
-        } else if (tool == Tool.PATH) {
+        } else if (tool == EditorTool.PATH) {
             path.point(point, start);
-        } else if (tool == Tool.SCATTER) {
+        } else if (tool == EditorTool.SCATTER) {
             scatter.point(point, start);
-        } else if (tool == Tool.EXPRESSION || tool == Tool.FLUID) {
+        } else if (tool == EditorTool.EXPRESSION || tool == EditorTool.FLUID) {
             advanced.point(point, start);
-        } else if (tool == Tool.RULER || tool == Tool.NOTE) {
+        } else if (tool == EditorTool.RULER || tool == EditorTool.NOTE) {
             scene.point(point, start);
-        } else if (tool == Tool.LIBRARY && file.active()) {
+        } else if (tool == EditorTool.LIBRARY && file.active()) {
             file.drag(camera.design.planar ? point : point.add(0, 1, 0));
-        } else if (tool == Tool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
+        } else if (tool == EditorTool.CLIPBOARD && clip.action != ClipboardOps.Mode.CUT) {
             invalidateEdit();
             clip.landing = camera.design.planar ? point : point.add(0, 1, 0);
             status = "目标 " + clip.landing + "，松开计算预览";
-        } else if (tool == Tool.SHIFT) {
+        } else if (tool == EditorTool.SHIFT) {
             if (start) {
                 dragStart = canAdjustBox() ? frame() : null;
                 dragOrigin = point;
@@ -276,7 +256,7 @@ final class EditorState {
             if (dragStart != null) {
                 updateBox(() -> dragStart.shift(point.subtract(dragOrigin)));
             }
-        } else if (tool == Tool.SELECT) {
+        } else if (tool == EditorTool.SELECT) {
             if (start) {
                 Box current = frameDraft == null && selection != null && !selection.cuboid() ? null : frame();
                 dragFirst = current != null && point.equals(current.first()) && !waitingForSecond;
@@ -298,21 +278,21 @@ final class EditorState {
     }
 
     void releasePoint() {
-        if (!busy() && tool == Tool.SHAPE) {
+        if (!busy() && tool == EditorTool.SHAPE) {
             shape.release();
-        } else if (!busy() && tool == Tool.BUILD) {
+        } else if (!busy() && tool == EditorTool.BUILD) {
             build.release();
-        } else if (!busy() && tool == Tool.BRUSH) {
+        } else if (!busy() && tool == EditorTool.BRUSH) {
             brush.preview();
-        } else if (!busy() && tool == Tool.PATH) {
+        } else if (!busy() && tool == EditorTool.PATH) {
             path.preview();
-        } else if (!busy() && tool == Tool.SCATTER) {
+        } else if (!busy() && tool == EditorTool.SCATTER) {
             scatter.release();
-        } else if (!busy() && (tool == Tool.EXPRESSION || tool == Tool.FLUID) && !advanced.points.isEmpty()) {
+        } else if (!busy() && (tool == EditorTool.EXPRESSION || tool == EditorTool.FLUID) && !advanced.points.isEmpty()) {
             advanced.preview();
         } else if (!busy() && file.active() && file.landing != null) {
             file.preview();
-        } else if (!busy() && tool == Tool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
+        } else if (!busy() && tool == EditorTool.CLIPBOARD && clip.landing != null && clip.action != ClipboardOps.Mode.CUT) {
             clip.preview();
         }
     }
@@ -357,7 +337,7 @@ final class EditorState {
         status = "已回到玩家视角";
     }
 
-    void select(Tool next) {
+    void select(EditorTool next) {
         if (!busy() && next != tool) {
             if (!shelf.capture()) {
                 return;
@@ -366,11 +346,11 @@ final class EditorState {
             camera.design.begin(Drafting.Mode.NONE);
             tool = next;
             status = next.label;
-            if (tool == Tool.CLIPBOARD) {
+            if (tool == EditorTool.CLIPBOARD) {
                 clip.read();
-            } else if (tool == Tool.LIBRARY) {
+            } else if (tool == EditorTool.LIBRARY) {
                 library.refresh();
-            } else if (tool == Tool.HISTORY) {
+            } else if (tool == EditorTool.HISTORY) {
                 history.refresh();
             }
         }
@@ -378,7 +358,7 @@ final class EditorState {
 
     void pick(BlockVector3 point) {
         if (!busy()) {
-            select(Tool.INSPECT);
+            select(EditorTool.INSPECT);
             error = null;
             draft = point;
             status = "已吸附方块格，确认后保留参考点";
@@ -387,7 +367,7 @@ final class EditorState {
 
     void source(String id) {
         if (!busy()) {
-            select(Tool.MATERIAL);
+            select(EditorTool.MATERIAL);
             pickedSource = id;
             status = "来源已设为 " + id;
         }
@@ -508,7 +488,7 @@ final class EditorState {
     }
 
     boolean previewHistory() {
-        return strokeCount > 0 || tool == Tool.PATH && path.hasSteps();
+        return strokeCount > 0 || tool == EditorTool.PATH && path.hasSteps();
     }
 
     boolean canHistory(boolean redo) {
@@ -518,7 +498,7 @@ final class EditorState {
         if (strokeCount > 0) {
             return redo ? strokeCursor < strokeCount : strokeCursor > 0;
         }
-        return tool == Tool.PATH && path.hasSteps() ? path.canStep(redo) : !hasDraft();
+        return tool == EditorTool.PATH && path.hasSteps() ? path.canStep(redo) : !hasDraft();
     }
 
     void history(boolean redo) {
@@ -527,14 +507,14 @@ final class EditorState {
         }
         if (strokeCount > 0) {
             run(ctx -> ctx.edits().strokes().move(ctx, redo), this::showStrokes);
-        } else if (tool == Tool.PATH && path.hasSteps()) {
+        } else if (tool == EditorTool.PATH && path.hasSteps()) {
             path.step(redo);
         } else {
             stats = null;
             status = redo ? "正在重做" : "正在撤销";
             run(ctx -> ctx.edits().history(ctx, redo), result -> {
                 applied(result);
-                if (tool == Tool.HISTORY) {
+                if (tool == EditorTool.HISTORY) {
                     history.refresh(true);
                 }
             });
@@ -595,24 +575,24 @@ final class EditorState {
                 if (!result.partial()) {
                     shelf.consumed();
                 }
-                if (tool == Tool.HISTORY) {
+                if (tool == EditorTool.HISTORY) {
                     history.refresh(true);
-                } else if ((tool == Tool.EXPRESSION || tool == Tool.FLUID) && !result.partial()) {
+                } else if ((tool == EditorTool.EXPRESSION || tool == EditorTool.FLUID) && !result.partial()) {
                     advanced.points.clear();
-                } else if (tool == Tool.BUILD && !result.partial()) {
+                } else if (tool == EditorTool.BUILD && !result.partial()) {
                     build.points.clear();
-                } else if (tool == Tool.BRUSH && !result.partial()) {
+                } else if (tool == EditorTool.BRUSH && !result.partial()) {
                     brush.points.clear();
-                } else if (tool == Tool.PATH && !result.partial()) {
+                } else if (tool == EditorTool.PATH && !result.partial()) {
                     path.confirmed();
-                } else if (tool == Tool.SCATTER && !result.partial()) {
+                } else if (tool == EditorTool.SCATTER && !result.partial()) {
                     scatter.clear();
                 } else if (file.active() && !result.partial()) {
                     file.clear();
-                    tool = Tool.INSPECT;
-                } else if (tool == Tool.CLIPBOARD && clip.action == ClipboardOps.Mode.CUT && !result.partial()) {
+                    tool = EditorTool.INSPECT;
+                } else if (tool == EditorTool.CLIPBOARD && clip.action == ClipboardOps.Mode.CUT && !result.partial()) {
                     run(ClipboardOps::inspect, info -> clip.info = info);
-                } else if (tool == Tool.CLIPBOARD && !result.partial()) {
+                } else if (tool == EditorTool.CLIPBOARD && !result.partial()) {
                     clip.landing = null;
                 }
             });
@@ -644,10 +624,10 @@ final class EditorState {
         if (busy() || conflicts.total() == 0 && !previewHistory() && !hasDraft() && !file.active()
                 && shape.points.isEmpty() && build.points.isEmpty()
                 && brush.points.isEmpty() && path.nodes.isEmpty() && scatter.stamps.isEmpty() && scatter.stroke.isEmpty()
-                && advanced.points.isEmpty() && !(tool == Tool.CLIPBOARD && clip.landing != null)) {
+                && advanced.points.isEmpty() && !(tool == EditorTool.CLIPBOARD && clip.landing != null)) {
             return false;
         }
-        if (tool == Tool.CLIPBOARD) {
+        if (tool == EditorTool.CLIPBOARD) {
             clip.landing = null;
         }
         discardStrokes();

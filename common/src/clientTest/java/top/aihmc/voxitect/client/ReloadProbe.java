@@ -10,9 +10,9 @@ public final class ReloadProbe extends RemoteProbe {
     private Cell start;
     private long session;
 
-    public static ReloadProbe afterPair(RemoteScreen screen) {
+    public static ReloadProbe afterPair(VoxitectScreen screen) {
         var probe = new ReloadProbe();
-        probe.previous = screen.editor();
+        probe.previous = screen.session().remote();
         System.out.println("RELOAD_STAGE begin");
         return probe;
     }
