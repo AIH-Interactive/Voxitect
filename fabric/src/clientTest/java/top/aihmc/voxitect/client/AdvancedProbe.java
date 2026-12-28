@@ -33,10 +33,10 @@ public final class AdvancedProbe {
 
     public static void start(Minecraft client) {
         var editor = EditorProbe.state(client);
-        check(editor.tool == EditorState.Tool.EXPRESSION, editor.tool);
+        check(editor.tool == EditorTool.EXPRESSION, editor.tool);
         editor.overhead();
         if (notes()) {
-            editor.select(EditorState.Tool.RULER);
+            editor.select(EditorTool.RULER);
         } else {
             editor.advanced.formula = "dy == 0 ? (x + z) % 2 == 0 ? 1 : -1 : 0";
         }
@@ -56,7 +56,7 @@ public final class AdvancedProbe {
 
     public static void lasso(Minecraft client) {
         var editor = EditorProbe.state(client);
-        check(editor.tool == EditorState.Tool.SHAPE, editor.tool);
+        check(editor.tool == EditorTool.SHAPE, editor.tool);
         editor.shape.mode(ShapeOps.Mode.LASSO);
         editor.overhead();
     }
@@ -80,10 +80,10 @@ public final class AdvancedProbe {
         if (notes()) {
             path = editor.path.snapshot();
         }
-        editor.select(EditorState.Tool.DRAFTS);
-        check(editor.preview == null && editor.tool == EditorState.Tool.DRAFTS, editor.status);
+        editor.select(EditorTool.DRAFTS);
+        check(editor.preview == null && editor.tool == EditorTool.DRAFTS, editor.status);
         editor.shelf.load();
-        var source = notes() ? EditorState.Tool.PATH : EditorState.Tool.EXPRESSION;
+        var source = notes() ? EditorTool.PATH : EditorTool.EXPRESSION;
         check(editor.shelf.entries.getFirst().tool() == source, editor.shelf.message);
     }
 
@@ -114,7 +114,7 @@ public final class AdvancedProbe {
     public static void mark(Minecraft client) {
         var editor = EditorProbe.state(client);
         var state = editor.history;
-        check(editor.tool == EditorState.Tool.HISTORY && state.selected().name().equals("表达式笔刷"), state.timeline);
+        check(editor.tool == EditorTool.HISTORY && state.selected().name().equals("表达式笔刷"), state.timeline);
         cursor = state.timeline.cursor();
         state.mark("棋盘完成");
     }
@@ -140,7 +140,7 @@ public final class AdvancedProbe {
         var result = editor.recent.getFirst();
         check(result.name().contains("独立恢复") && result.changes() == first.changes() && !result.partial(), result);
         check(editor.status.contains("冲突跳过 0 格"), editor.status);
-        editor.select(EditorState.Tool.FLUID);
+        editor.select(EditorTool.FLUID);
         editor.advanced.steps = 4;
         editor.advanced.reach = 6;
         System.out.println("ADV_REVERSE PASS " + result.message());
@@ -175,7 +175,7 @@ public final class AdvancedProbe {
 
     public static void image(Minecraft client) {
         var editor = EditorProbe.state(client);
-        editor.select(EditorState.Tool.NOTE);
+        editor.select(EditorTool.NOTE);
         var scene = editor.scene;
         try {
             var directory = client.gameDirectory.toPath().resolve("config/voxitect/images");
@@ -249,7 +249,7 @@ public final class AdvancedProbe {
     public static void path(Minecraft client) {
         var editor = EditorProbe.state(client);
         check(editor.scene.notes.size() == 4 && editor.recent.isEmpty(), "local marks in WorldEdit");
-        editor.select(EditorState.Tool.PATH);
+        editor.select(EditorTool.PATH);
         editor.path.local = true;
         for (var p : List.of(offset(-5, -8), offset(-5, 2), offset(5, 2), offset(5, 9))) {
             editor.path.point(p, true);

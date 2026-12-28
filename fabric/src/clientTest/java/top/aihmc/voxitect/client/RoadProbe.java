@@ -30,7 +30,7 @@ public final class RoadProbe {
 
     public static void start(Minecraft client) {
         var editor = EditorProbe.state(client);
-        check(editor.tool == EditorState.Tool.PATH, editor.tool);
+        check(editor.tool == EditorTool.PATH, editor.tool);
         editor.overhead();
         editor.library.choose(RoadCheck.model.revision().entry());
         editor.path.hand(RoadCheck.hand());

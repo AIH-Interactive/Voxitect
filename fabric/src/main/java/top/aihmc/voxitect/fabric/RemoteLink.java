@@ -10,7 +10,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.client.RemoteEditor;
-import top.aihmc.voxitect.client.RemoteScreen;
+import top.aihmc.voxitect.client.VoxitectScreen;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 
@@ -111,7 +111,10 @@ final class RemoteLink {
             return;
         }
         if (message.op() == Op.STATUS && message.request() == 0) {
-            if (editor != null && session == message.session()) editor.update(message);
+            if (editor != null && session == message.session()
+                    && client.screen instanceof VoxitectScreen screen && screen.owns(editor)) {
+                editor.update(message);
+            }
             return;
         }
         if (deadline == 0 || message.request() != request) return;
@@ -135,7 +138,7 @@ final class RemoteLink {
                 deadline = 0;
                 show.accept(client, editor);
                 if (editor != null) editor.start();
-            } else if (editor != null && client.screen instanceof RemoteScreen) {
+            } else if (editor != null && client.screen instanceof VoxitectScreen screen && screen.owns(editor)) {
                 deadline = message.op() == Op.QUEUED ? System.nanoTime() + 60_000_000_000L : 0;
                 editor.receive(message);
             }

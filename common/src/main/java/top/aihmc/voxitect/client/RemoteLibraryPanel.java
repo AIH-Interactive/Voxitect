@@ -133,7 +133,7 @@ final class RemoteLibraryPanel {
 
     private void drawTopBar(RemoteEditor editor, RemoteLibrary lib, boolean compact) {
         boolean canReturn = !editor.busy;
-        if (RemotePanel.accentButton(compact ? "返回##rm_lib_back" : "返回编辑 (Esc)##rm_lib_back",
+        if (EditorWidgets.accentButton(compact ? "返回##rm_lib_back" : "返回编辑 (Esc)##rm_lib_back",
                 compact ? 72f : 128f, canReturn)) {
             lib.visible = false;
         }
@@ -154,7 +154,7 @@ final class RemoteLibraryPanel {
         }
 
         if (lib.transferring()) {
-            ImGui.pushStyleColor(ImGuiCol.Button, RemotePanel.COL_DANGER);
+            ImGui.pushStyleColor(ImGuiCol.Button, EditorWidgets.COL_DANGER);
             try {
                 if (ImGui.button("中止传输##rm_lib_abort", 92f, 32f)) {
                     lib.abort();
@@ -170,7 +170,7 @@ final class RemoteLibraryPanel {
         float rightX = ImGui.getWindowContentRegionMaxX() - stW;
         if (rightX > ImGui.getCursorPosX() + 12f) {
             ImGui.sameLine(rightX);
-            RemotePanel.textColored(editor.busy ? RemotePanel.COL_WARNING : RemotePanel.COL_TEXT_SECONDARY, st);
+            EditorWidgets.textColored(editor.busy ? EditorWidgets.COL_WARNING : EditorWidgets.COL_TEXT_SECONDARY, st);
         } else {
             ImGui.newLine();
         }
@@ -206,7 +206,7 @@ final class RemoteLibraryPanel {
                 }
                 ImGui.sameLine(0f, 6f);
                 String dirText = lib.folder.isEmpty() ? "/" : "/" + lib.folder;
-                RemotePanel.textColored(RemotePanel.COL_ACCENT_TEXT, dirText);
+                EditorWidgets.textColored(EditorWidgets.COL_ACCENT_TEXT, dirText);
             }
 
             float availW = ImGui.getContentRegionAvailX();
@@ -244,7 +244,7 @@ final class RemoteLibraryPanel {
         float listH = Math.max(80f, ImGui.getContentRegionAvailY() - footerH);
         if (ImGui.beginChild("##rm_lib_rows", 0f, listH, true)) {
             if (lib.page.rows().isEmpty()) {
-                RemotePanel.textWrappedColored(RemotePanel.COL_TEXT_MUTED,
+                EditorWidgets.textWrappedColored(EditorWidgets.COL_TEXT_MUTED,
                         lib.query.isEmpty() ? "当前目录暂无蓝图" : "未找到匹配的蓝图");
             } else {
                 for (int i = 0; i < lib.page.rows().size(); i++) {
@@ -262,16 +262,16 @@ final class RemoteLibraryPanel {
         boolean hasPrev = ready && p.start() > 0;
         boolean hasNext = ready && p.start() + LibraryPage.SIZE < p.total();
 
-        if (RemotePanel.actionButton("上一页##rm_lib_prev", 74f, hasPrev)) {
+        if (EditorWidgets.actionButton("上一页##rm_lib_prev", 74f, hasPrev)) {
             lib.refresh(Math.max(0, p.start() - LibraryPage.SIZE));
         }
         ImGui.sameLine(0f, 6f);
-        if (RemotePanel.actionButton("下一页##rm_lib_next", 74f, hasNext)) {
+        if (EditorWidgets.actionButton("下一页##rm_lib_next", 74f, hasNext)) {
             lib.refresh(p.start() + LibraryPage.SIZE);
         }
         ImGui.sameLine(0f, 8f);
         String pageText = curPage + " / " + maxPage + " 页 · 共 " + p.total() + " 项";
-        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, pageText);
+        EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, pageText);
     }
 
     private void drawRow(RemoteLibrary lib, Row row, int index, boolean ready) {
@@ -302,7 +302,7 @@ final class RemoteLibraryPanel {
         }
         if (availW > metaW + 80f) {
             ImGui.sameLine(ImGui.getWindowContentRegionMaxX() - metaW - 4f);
-            RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED, meta);
+            EditorWidgets.textColored(EditorWidgets.COL_TEXT_MUTED, meta);
         }
     }
 
@@ -310,9 +310,9 @@ final class RemoteLibraryPanel {
             RemoteEditor editor, RemoteLibrary lib, ImGuiRenderer renderer, boolean compact, boolean includeSave) {
         Row sel = lib.selected;
         if (sel != null && !sel.folder()) {
-            RemotePanel.textColored(RemotePanel.COL_ACCENT_TEXT, sel.path());
+            EditorWidgets.textColored(EditorWidgets.COL_ACCENT_TEXT, sel.path());
             String ownerText = !sel.owner().isEmpty() ? sel.owner() : (sel.mine() ? "本人" : "只读");
-            RemotePanel.keyValueRow("归属 / 大小", ownerText + " · " + formatBytes(sel.bytes()), RemotePanel.COL_TEXT_SECONDARY);
+            EditorWidgets.keyValueRow("归属 / 大小", ownerText + " · " + formatBytes(sel.bytes()), EditorWidgets.COL_TEXT_SECONDARY);
 
             if (lib.canRead()) {
                 RemoteLibrary.Model model = lib.model(sel);
@@ -321,7 +321,7 @@ final class RemoteLibraryPanel {
                     float canvasH = compact ? 130f : Math.clamp(availW * 0.45f, 150f, 220f);
                     modelView.draw(model, renderer, availW, canvasH, compact);
                 } else {
-                    RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED,
+                    EditorWidgets.textColored(EditorWidgets.COL_TEXT_MUTED,
                             editor.busy ? "正在加载模型预览..." : "点击条目按需加载预览");
                 }
             }
@@ -331,7 +331,7 @@ final class RemoteLibraryPanel {
                 ImGui.separator();
             }
         } else {
-            RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED, "选择左侧蓝图条目以预览或加载");
+            EditorWidgets.textColored(EditorWidgets.COL_TEXT_MUTED, "选择左侧蓝图条目以预览或加载");
             if (includeSave) {
                 ImGui.separator();
             }
@@ -354,7 +354,7 @@ final class RemoteLibraryPanel {
             }
             if (count > 0) {
                 hasLoad = true;
-                RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "加载到工具");
+                EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, "加载到工具");
                 float availW = ImGui.getContentRegionAvailX();
                 float btnW = Math.max(64f, (availW - 4f * (count - 1)) / count);
                 boolean first = true;
@@ -366,7 +366,7 @@ final class RemoteLibraryPanel {
                         ImGui.sameLine(0f, 4f);
                     }
                     first = false;
-                    if (RemotePanel.accentButton(t.label + "##rm_load_" + t.name(), btnW, ready)) {
+                    if (EditorWidgets.accentButton(t.label + "##rm_load_" + t.name(), btnW, ready)) {
                         lib.load(t);
                     }
                 }
@@ -377,7 +377,7 @@ final class RemoteLibraryPanel {
             if (hasLoad) {
                 ImGui.spacing();
             }
-            ImGui.pushStyleColor(ImGuiCol.Button, RemotePanel.COL_DANGER);
+            ImGui.pushStyleColor(ImGuiCol.Button, EditorWidgets.COL_DANGER);
             if (!ready) {
                 ImGui.beginDisabled(true);
             }
@@ -401,7 +401,7 @@ final class RemoteLibraryPanel {
             return;
         }
 
-        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "保存蓝图");
+        EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, "保存蓝图");
         boolean ready = lib.ready();
 
         if (canFromClip || canFromSel) {
@@ -425,7 +425,7 @@ final class RemoteLibraryPanel {
                         saveFromSelection = true;
                     }
                 } else {
-                    RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED,
+                    EditorWidgets.textColored(EditorWidgets.COL_TEXT_MUTED,
                             saveFromSelection ? "来源: 当前选中条目" : "来源: 本人 WE 剪贴板");
                 }
 
@@ -467,7 +467,7 @@ final class RemoteLibraryPanel {
                             saveTarget = "public";
                         }
                     } else {
-                        RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED, "服务器目标: 个人库");
+                        EditorWidgets.textColored(EditorWidgets.COL_TEXT_MUTED, "服务器目标: 个人库");
                     }
                 }
 
@@ -504,7 +504,7 @@ final class RemoteLibraryPanel {
                 }
 
                 boolean canSubmit = ready && !fullPath.isEmpty() && lib.canSave(saveDest, saveFromSelection);
-                if (RemotePanel.accentButton("保存蓝图##rm_sv_go", availW, canSubmit)) {
+                if (EditorWidgets.accentButton("保存蓝图##rm_sv_go", availW, canSubmit)) {
                     lib.save(saveDest, saveTarget, fullPath, saveFromSelection, canOverwrite && confirmOverwrite);
                 }
             } finally {
@@ -519,10 +519,10 @@ final class RemoteLibraryPanel {
 
     private void drawSaveResults(RemoteLibrary lib, boolean ready) {
         if (!lib.localResult.isEmpty()) {
-            RemotePanel.textWrappedColored(resultColor(lib.localResult), lib.localResult);
+            EditorWidgets.textWrappedColored(resultColor(lib.localResult), lib.localResult);
         }
         if (!lib.serverResult.isEmpty()) {
-            RemotePanel.textWrappedColored(resultColor(lib.serverResult), lib.serverResult);
+            EditorWidgets.textWrappedColored(resultColor(lib.serverResult), lib.serverResult);
         }
         if (!lib.localResult.isEmpty() && lib.canRetryLocal()) {
             drawRetryRow("本地新路径", "##rm_retry_local", retryLocalBuf, "重试本地", true, lib, ready);
@@ -556,7 +556,7 @@ final class RemoteLibraryPanel {
             }
             ImGui.sameLine(0f, 4f);
             String targetPath = buf.get().strip();
-            if (RemotePanel.actionButton(btnLabel + id + "_btn", btnW, ready && !targetPath.isEmpty())) {
+            if (EditorWidgets.actionButton(btnLabel + id + "_btn", btnW, ready && !targetPath.isEmpty())) {
                 lib.retry(localOnly, targetPath);
             }
         } finally {
@@ -570,11 +570,11 @@ final class RemoteLibraryPanel {
         if (ImGui.beginPopupModal(DELETE_POPUP_ID, ImGuiWindowFlags.AlwaysAutoResize)) {
             try {
                 String path = lib.selected == null ? "" : lib.selected.path();
-                RemotePanel.textWrappedColored(RemotePanel.COL_TEXT_PRIMARY, "确定要永久删除以下蓝图吗？");
-                RemotePanel.textColored(RemotePanel.COL_WARNING, path);
+                EditorWidgets.textWrappedColored(EditorWidgets.COL_TEXT_PRIMARY, "确定要永久删除以下蓝图吗？");
+                EditorWidgets.textColored(EditorWidgets.COL_WARNING, path);
                 ImGui.spacing();
 
-                ImGui.pushStyleColor(ImGuiCol.Button, RemotePanel.COL_DANGER);
+                ImGui.pushStyleColor(ImGuiCol.Button, EditorWidgets.COL_DANGER);
                 try {
                     if (ImGui.button("确认删除##rm_del_yes", 104f, 32f)) {
                         lib.delete();
@@ -619,7 +619,7 @@ final class RemoteLibraryPanel {
         if (!enabled) {
             ImGui.beginDisabled(true);
         }
-        ImGui.pushStyleColor(ImGuiCol.Button, active ? RemotePanel.COL_ACCENT_SOFT : RemotePanel.COL_RAISED_BG);
+        ImGui.pushStyleColor(ImGuiCol.Button, active ? EditorWidgets.COL_ACCENT_SOFT : EditorWidgets.COL_RAISED_BG);
         try {
             return ImGui.button(label, 0f, 32f) && enabled;
         } finally {
@@ -643,9 +643,9 @@ final class RemoteLibraryPanel {
     }
 
     private static int resultColor(String result) {
-        if (result.contains("失败")) return RemotePanel.COL_DANGER;
-        if (result.contains("处理中")) return RemotePanel.COL_WARNING;
-        return RemotePanel.COL_SUCCESS;
+        if (result.contains("失败")) return EditorWidgets.COL_DANGER;
+        if (result.contains("处理中")) return EditorWidgets.COL_WARNING;
+        return EditorWidgets.COL_SUCCESS;
     }
 
     private static String formatBytes(long bytes) {

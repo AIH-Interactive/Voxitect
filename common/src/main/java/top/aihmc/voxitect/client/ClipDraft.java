@@ -50,7 +50,7 @@ final class ClipDraft {
     }
 
     Box bounds() {
-        if (editor.tool != EditorState.Tool.CLIPBOARD || action == ClipboardOps.Mode.CUT || landing == null) {
+        if (editor.tool != EditorTool.CLIPBOARD || action == ClipboardOps.Mode.CUT || landing == null) {
             return null;
         }
         boolean paste = action == ClipboardOps.Mode.PASTE;

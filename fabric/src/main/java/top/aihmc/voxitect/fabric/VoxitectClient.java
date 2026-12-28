@@ -21,7 +21,7 @@ import top.aihmc.voxitect.client.EditorView;
 import top.aihmc.voxitect.client.ImGuiRenderer;
 import top.aihmc.voxitect.client.NativeBundle;
 import top.aihmc.voxitect.client.VoxitectScreen;
-import top.aihmc.voxitect.client.RemoteScreen;
+import top.aihmc.voxitect.client.LocalSession;
 
 import java.io.IOException;
 
@@ -34,7 +34,7 @@ public final class VoxitectClient implements ClientModInitializer {
     @Override
     public void onInitializeClient() {
         remote.register((client, editor) -> {
-            if (initRenderer(client)) client.setScreen(new RemoteScreen(renderer, editor));
+            if (initRenderer(client)) client.setScreen(VoxitectScreen.remote(renderer, editor));
         });
         KeyMapping open = KeyMappingHelper.registerKeyMapping(
                 new KeyMapping("key.voxitect.open", InputConstants.KEY_Y, KeyMapping.Category.MISC));
@@ -114,7 +114,7 @@ public final class VoxitectClient implements ClientModInitializer {
     // Class verification of the actual editor is deferred until the optional mod has been checked.
     private static final class LocalEditor {
         static void open(Minecraft client, ImGuiRenderer renderer) {
-            client.setScreen(new VoxitectScreen(renderer, new IntegratedWorldAccess(client)));
+            client.setScreen(new VoxitectScreen(renderer, new LocalSession(new IntegratedWorldAccess(client))));
         }
     }
 }
