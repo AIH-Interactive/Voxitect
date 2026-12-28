@@ -20,7 +20,6 @@ import top.aihmc.voxitect.protocol.Message.Op;
 final class RemotePanel {
     final KeybindingPanel shortcuts = new KeybindingPanel();
     private static final String TOOLS_ID = "远程编辑##voxitect_remote_tools";
-    private static final String INSPECTOR_ID = "选区信息##voxitect_remote_inspector";
     private static final String STATUS_ID = "##voxitect_remote_status";
 
     private static final int CHROME_FLAGS =
@@ -42,25 +41,25 @@ final class RemotePanel {
     private static final float STATUS_H = 26f;
 
     // D0 dark theme palette
-    private static final int COL_MENU_BAR = rgba(0x14, 0x16, 0x1B, 0xF5);
-    private static final int COL_PANEL_BG = rgba(0x1F, 0x22, 0x29, 0xEE);
-    static final int COL_RAISED_BG = rgba(0x27, 0x2B, 0x33, 0xFF);
-    private static final int COL_HOVER_BG = rgba(0x2F, 0x35, 0x41, 0xFF);
-    private static final int COL_INPUT_BG = rgba(0x13, 0x15, 0x1A, 0xFF);
-    private static final int COL_BORDER = rgba(0x32, 0x37, 0x42, 0xFF);
-    private static final int COL_DIVIDER = rgba(0x2A, 0x2F, 0x3A, 0xFF);
-    private static final int COL_POPUP_BG = rgba(0x18, 0x1A, 0x1F, 0xF8);
+    private static final int COL_MENU_BAR = EditorWidgets.COL_MENU_BAR;
+    private static final int COL_PANEL_BG = EditorWidgets.COL_PANEL_BG;
+    static final int COL_RAISED_BG = EditorWidgets.COL_RAISED_BG;
+    private static final int COL_HOVER_BG = EditorWidgets.COL_HOVER_BG;
+    private static final int COL_INPUT_BG = EditorWidgets.COL_INPUT_BG;
+    private static final int COL_BORDER = EditorWidgets.COL_BORDER;
+    private static final int COL_DIVIDER = EditorWidgets.COL_DIVIDER;
+    private static final int COL_POPUP_BG = EditorWidgets.COL_POPUP_BG;
 
-    static final int COL_TEXT_PRIMARY = rgba(0xE6, 0xE9, 0xEF, 0xFF);
-    static final int COL_TEXT_SECONDARY = rgba(0x9B, 0xA3, 0xB4, 0xFF);
-    static final int COL_TEXT_MUTED = rgba(0x6B, 0x72, 0x80, 0xFF);
+    static final int COL_TEXT_PRIMARY = EditorWidgets.COL_TEXT_PRIMARY;
+    static final int COL_TEXT_SECONDARY = EditorWidgets.COL_TEXT_SECONDARY;
+    static final int COL_TEXT_MUTED = EditorWidgets.COL_TEXT_MUTED;
 
-    private static final int COL_ACCENT = rgba(0x3B, 0x82, 0xF6, 0xFF);
-    static final int COL_ACCENT_SOFT = rgba(0x3B, 0x82, 0xF6, 0x38);
-    static final int COL_ACCENT_TEXT = rgba(0x93, 0xC5, 0xFD, 0xFF);
-    static final int COL_SUCCESS = rgba(0x22, 0xC5, 0x5E, 0xFF);
-    static final int COL_WARNING = rgba(0xF5, 0x9E, 0x0B, 0xFF);
-    static final int COL_DANGER = rgba(0xEF, 0x44, 0x44, 0xFF);
+    private static final int COL_ACCENT = EditorWidgets.COL_ACCENT;
+    static final int COL_ACCENT_SOFT = EditorWidgets.COL_ACCENT_SOFT;
+    static final int COL_ACCENT_TEXT = EditorWidgets.COL_ACCENT_TEXT;
+    static final int COL_SUCCESS = EditorWidgets.COL_SUCCESS;
+    static final int COL_WARNING = EditorWidgets.COL_WARNING;
+    static final int COL_DANGER = EditorWidgets.COL_DANGER;
 
     private final RemoteToolPanel toolPanel = new RemoteToolPanel();
     private final RemoteLibraryPanel libraryPanel = new RemoteLibraryPanel();
@@ -81,7 +80,8 @@ final class RemotePanel {
     private Cell.Bounds lastSyncedBox;
     private boolean cornerActive;
 
-    private boolean toolsVisible = true;
+    private final EditorChrome chrome = new EditorChrome();
+    private final EditorWidgets widgets = new EditorWidgets();
     private boolean inspectorVisible = true;
 
     RemotePanel() {}
@@ -104,31 +104,57 @@ final class RemotePanel {
         syncInputs(editor);
 
         boolean compact = vpW < 960f || vpH < 540f;
-        pushTheme(compact);
+        EditorWidgets.pushBaseTheme(compact);
         try {
             float menuH = drawMainMenuBar(editor, vpW, compact, onOverhead, onResetCamera, onClose);
-            float bodyY = vpY + menuH;
-            float bodyH = Math.max(80f, vpH - menuH - STATUS_H);
-
+            float bodyY = vpY + menuH + EditorChrome.TOOLBAR_H;
+            float bodyH = Math.max(80f, vpH - menuH - EditorChrome.TOOLBAR_H - STATUS_H);
+            boolean preview = editor.steps > 0 || !editor.tools.points.isEmpty() || editor.tools.canStep(true);
+            String label = editor.library.visible ? "蓝图库"
+                    : editor.tools.allowed(editor.tools.tool) ? editor.tools.tool.label : "查看";
+            var session = new EditorChrome.Session(label, editor.busy,
+                    preview || editor.allowed("undo")
+                            ? new EditorChrome.Command(editor.canHistory(false), () -> editor.history(false)) : null,
+                    preview || editor.allowed("redo")
+                            ? new EditorChrome.Command(editor.canHistory(true), () -> editor.history(true)) : null,
+                    () -> editor.send(Op.STATUS, Map.of()), false, null,
+                    editor.allowed("analysis.distr")
+                            ? new EditorChrome.Command(!editor.busy && editor.box != null, editor::analyze) : null,
+                    inspectorVisible, () -> inspectorVisible = !inspectorVisible,
+                    shortcuts.visible(), shortcuts::open, onOverhead, onResetCamera, onClose);
+            chrome.drawToolbar(session, renderer, vpX, vpY + menuH, vpW, compact);
+            chrome.drawToolRail(vpX, bodyY, bodyH, () -> {
+                if (toolPanel.drawGroups(editor, renderer)) {
+                    editor.library.visible = false;
+                    inspectorVisible = true;
+                }
+                if (!editor.library.visible && editor.timeline.available() && widgets.iconButton("##tool_HISTORY", renderer.icon("history"),
+                        false, editor.timeline.ready(), "历史")) {
+                    editor.timeline.refresh();
+                }
+                if (widgets.iconButton("##tool_LIBRARY", renderer.icon("library"), editor.library.visible,
+                        editor.library.ready(), "蓝图库")) {
+                    if (editor.library.visible) editor.library.visible = false;
+                    else openLibrary(editor);
+                }
+            });
+            float left = vpX + EditorChrome.RAIL_W;
+            float available = vpW - EditorChrome.RAIL_W;
             if (editor.library.visible) {
-                libraryPanel.draw(editor, renderer, vpX, bodyY, vpW, bodyH, compact);
-            } else {
-                float maxSide = Math.max(176f, (vpW - (compact ? 120f : 240f)) * 0.5f);
-                float sideW = Math.min(compact ? 212f : (vpW <= 1366f ? 256f : 280f), maxSide);
-
-                if (toolsVisible) {
-                    drawToolsPanel(editor, renderer, vpX, bodyY, sideW, bodyH, compact, onOverhead, onResetCamera);
-                }
-                if (inspectorVisible && !editor.camera.design.open) {
-                    drawInspectorPanel(editor, vpX + vpW - sideW, bodyY, sideW, bodyH, compact);
-                }
-                historyPanel.draw(editor, vpX, bodyY, vpW, bodyH, compact);
+                libraryPanel.draw(editor, renderer, left, bodyY, available, bodyH, compact);
+            } else if (inspectorVisible && !editor.camera.design.open) {
+                float sideW = EditorChrome.inspectorWidth(vpW, compact, false);
+                drawToolsPanel(editor, renderer, vpX + vpW - sideW, bodyY, sideW, bodyH, compact,
+                        onOverhead, onResetCamera);
+            }
+            if (!editor.library.visible) {
+                historyPanel.draw(editor, left, bodyY, available, bodyH, compact);
             }
 
             drawStatusBar(editor, vpX, vpY + vpH - STATUS_H, vpW, compact);
             shortcuts.draw();
         } finally {
-            popTheme();
+            EditorWidgets.popBaseTheme();
         }
     }
 
@@ -184,10 +210,7 @@ final class RemotePanel {
                             editor.hideSelf = !editor.hideSelf;
                         }
                         ImGui.separator();
-                        if (ImGui.menuItem("左侧编辑面板", "", toolsVisible, true)) {
-                            toolsVisible = !toolsVisible;
-                        }
-                        if (ImGui.menuItem("右侧选区面板", "", inspectorVisible, true)) {
+                        if (ImGui.menuItem("属性检查器", "", inspectorVisible, true)) {
                             inspectorVisible = !inspectorVisible;
                         }
                     } finally {
@@ -250,7 +273,7 @@ final class RemotePanel {
         try {
             if (ImGui.begin(TOOLS_ID, SIDE_PANEL_FLAGS)) {
                 boolean hasSection = false;
-                boolean hasTools = toolPanel.drawSelector(editor, compact);
+                boolean hasTools = toolPanel.drawSelector(editor);
                 if (hasTools) {
                     hasSection = true;
                 }
@@ -313,6 +336,8 @@ final class RemotePanel {
                 }
                 ImGui.separator();
                 drawViewSection(editor, compact, onOverhead, onResetCamera);
+                ImGui.separator();
+                drawInspectorSections(editor, compact);
             }
         } finally {
             ImGui.end();
@@ -463,40 +488,26 @@ final class RemotePanel {
         }
     }
 
-    private void drawInspectorPanel(
-            RemoteEditor editor, float x, float y, float w, float h, boolean compact) {
-        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
-        ImGui.setNextWindowSize(w, h, ImGuiCond.Always);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, compact ? 8f : 10f, compact ? 6f : 8f);
-        try {
-            if (ImGui.begin(INSPECTOR_ID, SIDE_PANEL_FLAGS)) {
-                if (editor.conflicts.total() > 0) {
-                    textWrappedColored(COL_DANGER, editor.conflicts.label());
-                    textWrappedColored(COL_WARNING, editor.preview.equals("history.reverse")
-                            ? "红框内保留当前方块，确认时再次核对" : "红框内的方块已变化，请重新预览");
-                    ImGui.separator();
-                }
-                drawSelectionSection(editor, compact);
-
-                if (editor.allowed("analysis.distr")) {
-                    ImGui.separator();
-                    drawAnalysisSection(editor);
-                }
-
-                ImGui.separator();
-                textColored(COL_TEXT_SECONDARY, "远程会话");
-                keyValueRow("服务端", safe(editor.server), COL_TEXT_PRIMARY);
-                keyValueRow("维度", safe(editor.dimension), COL_TEXT_PRIMARY);
-                keyValueRow("引擎", safe(editor.engine), COL_TEXT_PRIMARY);
-                String statusText = statusText(editor);
-                keyValueRow("状态", statusText, editor.conflicts.total() > 0 ? COL_DANGER
-                        : editor.busy ? COL_WARNING : COL_SUCCESS);
-            }
-        } finally {
-            ImGui.end();
-            ImGui.popStyleVar(2);
+    private void drawInspectorSections(RemoteEditor editor, boolean compact) {
+        if (editor.conflicts.total() > 0) {
+            textWrappedColored(COL_DANGER, editor.conflicts.label());
+            textWrappedColored(COL_WARNING, editor.preview.equals("history.reverse")
+                    ? "红框内保留当前方块，确认时再次核对" : "红框内的方块已变化，请重新预览");
+            ImGui.separator();
         }
+        drawSelectionSection(editor, compact);
+        if (editor.allowed("analysis.distr")) {
+            ImGui.separator();
+            drawAnalysisSection(editor);
+        }
+        ImGui.separator();
+        textColored(COL_TEXT_SECONDARY, "远程会话");
+        keyValueRow("服务端", safe(editor.server), COL_TEXT_PRIMARY);
+        keyValueRow("维度", safe(editor.dimension), COL_TEXT_PRIMARY);
+        keyValueRow("引擎", safe(editor.engine), COL_TEXT_PRIMARY);
+        String statusText = statusText(editor);
+        keyValueRow("状态", statusText, editor.conflicts.total() > 0 ? COL_DANGER
+                : editor.busy ? COL_WARNING : COL_SUCCESS);
     }
 
     private void drawSelectionSection(RemoteEditor editor, boolean compact) {
@@ -746,38 +757,6 @@ final class RemotePanel {
 
     private static String safe(String value) {
         return value == null || value.isBlank() ? "未知" : value.trim();
-    }
-
-    private static void pushTheme(boolean compact) {
-        ImGui.pushStyleColor(ImGuiCol.WindowBg, COL_PANEL_BG);
-        ImGui.pushStyleColor(ImGuiCol.MenuBarBg, COL_MENU_BAR);
-        ImGui.pushStyleColor(ImGuiCol.Border, COL_BORDER);
-        ImGui.pushStyleColor(ImGuiCol.Text, COL_TEXT_PRIMARY);
-        ImGui.pushStyleColor(ImGuiCol.TextDisabled, COL_TEXT_MUTED);
-        ImGui.pushStyleColor(ImGuiCol.Separator, COL_DIVIDER);
-        ImGui.pushStyleColor(ImGuiCol.FrameBg, COL_INPUT_BG);
-        ImGui.pushStyleColor(ImGuiCol.FrameBgHovered, COL_HOVER_BG);
-        ImGui.pushStyleColor(ImGuiCol.FrameBgActive, COL_INPUT_BG);
-        ImGui.pushStyleColor(ImGuiCol.Button, COL_RAISED_BG);
-        ImGui.pushStyleColor(ImGuiCol.ButtonHovered, COL_HOVER_BG);
-        ImGui.pushStyleColor(ImGuiCol.ButtonActive, COL_ACCENT_SOFT);
-        ImGui.pushStyleColor(ImGuiCol.Header, COL_ACCENT_SOFT);
-        ImGui.pushStyleColor(ImGuiCol.HeaderHovered, COL_HOVER_BG);
-        ImGui.pushStyleColor(ImGuiCol.HeaderActive, COL_ACCENT_SOFT);
-        ImGui.pushStyleColor(ImGuiCol.PopupBg, COL_POPUP_BG);
-        ImGui.pushStyleColor(ImGuiCol.CheckMark, COL_ACCENT);
-
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 6f);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowBorderSize, 1f);
-        ImGui.pushStyleVar(ImGuiStyleVar.FrameRounding, 4f);
-        ImGui.pushStyleVar(ImGuiStyleVar.FramePadding, compact ? 6f : 8f, compact ? 3f : 4f);
-        ImGui.pushStyleVar(ImGuiStyleVar.ItemSpacing, 4f, compact ? 4f : 6f);
-        ImGui.pushStyleVar(ImGuiStyleVar.PopupRounding, 6f);
-    }
-
-    private static void popTheme() {
-        ImGui.popStyleVar(6);
-        ImGui.popStyleColor(17);
     }
 
     private static void openLibrary(RemoteEditor editor) {
