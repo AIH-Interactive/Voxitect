@@ -19,8 +19,8 @@ import top.aihmc.voxitect.protocol.Cell;
  * plus material palette using real inventory icons. Independent of WorldEdit classes.
  */
 final class RemoteModelView {
-    private static final int COL_CANVAS_BG = RemotePanel.rgba(0x13, 0x15, 0x1A, 0xFF);
-    private static final int COL_CANVAS_BORDER = RemotePanel.rgba(0x32, 0x37, 0x42, 0xFF);
+    private static final int COL_CANVAS_BG = EditorWidgets.rgba(0x13, 0x15, 0x1A, 0xFF);
+    private static final int COL_CANVAS_BORDER = EditorWidgets.rgba(0x32, 0x37, 0x42, 0xFF);
 
     private static final float DEFAULT_YAW = 35f;
     private static final float DEFAULT_PITCH = 28f;
@@ -50,7 +50,7 @@ final class RemoteModelView {
         syncModel(model);
         drawCanvas(renderer, width, canvasH);
         if (mesh != null && mesh.missing > 0) {
-            RemotePanel.textWrappedColored(RemotePanel.COL_WARNING, "局部缺失: " + mesh.missing + " 格缺少静态模型");
+            EditorWidgets.textWrappedColored(EditorWidgets.COL_WARNING, "局部缺失: " + mesh.missing + " 格缺少静态模型");
         }
         ImGui.spacing();
         drawMeta(model, renderer, compact);
@@ -153,9 +153,9 @@ final class RemoteModelView {
             if (mesh == null) {
                 String msg = meshMessage.isEmpty() ? "无模型采样数据" : meshMessage;
                 float tw = ImGui.calcTextSizeX(msg);
-                dl.addText(x0 + Math.max(8f, (w - tw) * 0.5f), y0 + h * 0.5f - 9f, RemotePanel.COL_TEXT_MUTED, msg);
+                dl.addText(x0 + Math.max(8f, (w - tw) * 0.5f), y0 + h * 0.5f - 9f, EditorWidgets.COL_TEXT_MUTED, msg);
             } else {
-                dl.addText(x0 + 8f, y0 + 6f, RemotePanel.COL_TEXT_MUTED, "左键拖动旋转 · 滚轮缩放 · 双击复位");
+                dl.addText(x0 + 8f, y0 + 6f, EditorWidgets.COL_TEXT_MUTED, "左键拖动旋转 · 滚轮缩放 · 双击复位");
             }
         } finally {
             dl.popClipRect();
@@ -166,25 +166,25 @@ final class RemoteModelView {
         if (model == null) {
             return;
         }
-        RemotePanel.keyValueRow("尺寸", model.size().replace(",", " × "), RemotePanel.COL_TEXT_PRIMARY);
-        RemotePanel.keyValueRow("偏移 / 格式", model.offset() + " · " + model.format(), RemotePanel.COL_TEXT_SECONDARY);
+        EditorWidgets.keyValueRow("尺寸", model.size().replace(",", " × "), EditorWidgets.COL_TEXT_PRIMARY);
+        EditorWidgets.keyValueRow("偏移 / 格式", model.offset() + " · " + model.format(), EditorWidgets.COL_TEXT_SECONDARY);
 
         String mainId = normalizeId(model.icon());
         BlockCatalog.Entry mainEntry = renderer.blocks.lookup(mainId);
-        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "主材质");
+        EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, "主材质");
         BlockPicker.inlineIcon("##rm_main_icon", mainEntry, renderer);
         if (ImGui.isItemHovered()) {
             drawMaterialTooltip(mainId, mainEntry, -1);
         }
         ImGui.sameLine(0f, 6f);
         if (mainEntry != null) {
-            RemotePanel.textColored(RemotePanel.COL_TEXT_PRIMARY, mainEntry.name());
+            EditorWidgets.textColored(EditorWidgets.COL_TEXT_PRIMARY, mainEntry.name());
         } else {
-            RemotePanel.textColored(RemotePanel.COL_WARNING, "未知材料: " + mainId);
+            EditorWidgets.textColored(EditorWidgets.COL_WARNING, "未知材料: " + mainId);
         }
 
         if (!palette.isEmpty()) {
-            RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "调色板 (" + palette.size() + " 种)");
+            EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, "调色板 (" + palette.size() + " 种)");
             float availW = Math.max(BlockPicker.CELL_SIZE, ImGui.getContentRegionAvailX());
             int cols = Math.max(1, (int) ((availW + 4f) / (BlockPicker.ICON_SIZE + 4f)));
             int limit = Math.min(palette.size(), compact ? cols : cols * 2);
@@ -210,7 +210,7 @@ final class RemoteModelView {
                 ImGui.popStyleVar();
             }
             if (unknown > 0) {
-                RemotePanel.textColored(RemotePanel.COL_WARNING, "含 " + unknown + " 种客户端未知材料");
+                EditorWidgets.textColored(EditorWidgets.COL_WARNING, "含 " + unknown + " 种客户端未知材料");
             }
         }
     }
@@ -220,13 +220,13 @@ final class RemoteModelView {
         try {
             if (entry != null) {
                 ImGui.textUnformatted(entry.name());
-                RemotePanel.textColored(RemotePanel.COL_ACCENT_TEXT, entry.id());
+                EditorWidgets.textColored(EditorWidgets.COL_ACCENT_TEXT, entry.id());
             } else {
-                RemotePanel.textColored(RemotePanel.COL_WARNING, "客户端未知材料");
-                RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, id);
+                EditorWidgets.textColored(EditorWidgets.COL_WARNING, "客户端未知材料");
+                EditorWidgets.textColored(EditorWidgets.COL_TEXT_SECONDARY, id);
             }
             if (count > 0) {
-                RemotePanel.textColored(RemotePanel.COL_TEXT_MUTED, "采样数量: " + count);
+                EditorWidgets.textColored(EditorWidgets.COL_TEXT_MUTED, "采样数量: " + count);
             }
         } finally {
             ImGui.endTooltip();

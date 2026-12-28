@@ -20,6 +20,8 @@ public final class RemoteEditor {
     final EditorCamera camera = new EditorCamera();
     final RemoteGizmo gizmo = new RemoteGizmo();
     final RemoteTools tools = new RemoteTools(this);
+    final RemotePalette palette = new RemotePalette(this);
+    boolean showGuides = true;
     final RemoteLibrary library;
     final RemoteHistory timeline = new RemoteHistory(this);
     List<Cell> members = List.of();

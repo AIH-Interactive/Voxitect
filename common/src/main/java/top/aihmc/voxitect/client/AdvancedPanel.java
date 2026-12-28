@@ -30,7 +30,7 @@ final class AdvancedPanel {
         boolean hasSelection = editor.selection != null && editor.selection.bounds() != null;
         float availW = ImGui.getContentRegionAvailX();
 
-        if (editor.tool == EditorState.Tool.FLUID) {
+        if (editor.tool == EditorTool.FLUID) {
             drawFluid(editor, adv, locked, hasSelection, availW, compact);
         } else {
             drawExpression(editor, renderer, adv, locked, hasSelection, availW, compact);

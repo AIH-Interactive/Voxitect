@@ -100,7 +100,7 @@ final class ScatterPanel {
         }
         ImGui.sameLine(0f, 4f);
         if (PanelWidgets.toggleButton("去图库选图##sc_to_lib", halfW, false, !busy)) {
-            editor.select(EditorState.Tool.LIBRARY);
+            editor.select(EditorTool.LIBRARY);
         }
 
         PanelWidgets.textWrappedColored(

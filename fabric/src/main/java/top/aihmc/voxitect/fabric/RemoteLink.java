@@ -8,7 +8,7 @@ import net.minecraft.client.Minecraft;
 import net.minecraft.client.multiplayer.ClientPacketListener;
 import net.minecraft.network.chat.Component;
 import top.aihmc.voxitect.client.RemoteEditor;
-import top.aihmc.voxitect.client.RemoteScreen;
+import top.aihmc.voxitect.client.VoxitectScreen;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.protocol.Message.Op;
 
@@ -129,7 +129,7 @@ final class RemoteLink {
                 deadline = 0;
                 show.accept(client, editor);
                 if (editor != null) editor.start();
-            } else if (editor != null && client.gui.screen() instanceof RemoteScreen) {
+            } else if (editor != null && client.gui.screen() instanceof VoxitectScreen screen && screen.owns(editor)) {
                 deadline = message.op() == Op.QUEUED ? System.nanoTime() + 60_000_000_000L : 0;
                 editor.receive(message);
             }

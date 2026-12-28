@@ -130,6 +130,19 @@ class EditorWidgets {
         textWrappedColored(COL_DANGER, error.trim());
     }
 
+    static boolean actionButton(String label, float width, boolean enabled) {
+        if (!enabled) {
+            ImGui.beginDisabled(true);
+        }
+        try {
+            return ImGui.button(label, width, 0f) && enabled;
+        } finally {
+            if (!enabled) {
+                ImGui.endDisabled();
+            }
+        }
+    }
+
     static boolean accentButton(String label, float width, boolean enabled) {
         if (!enabled) {
             ImGui.beginDisabled(true);

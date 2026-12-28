@@ -57,23 +57,23 @@ final class RemoteHistoryPanel {
         float startX = ImGui.getCursorPosX();
         float availW = ImGui.getContentRegionAvailX();
         String summary = "已应用 " + page.cursor() + " / 共 " + page.total() + " 条";
-        RemotePanel.textColored(RemotePanel.COL_TEXT_PRIMARY, summary);
+        EditorWidgets.textColored(EditorWidgets.COL_TEXT_PRIMARY, summary);
 
         float btnW = compact ? 64f : 72f;
         float rightX = startX + availW - btnW * 2f - 4f;
         if (rightX > ImGui.getCursorPosX() + 8f) {
             ImGui.sameLine(rightX);
         }
-        if (RemotePanel.actionButton("刷新##rm_hist_refresh", btnW, editor.timeline.ready())) {
+        if (EditorWidgets.actionButton("刷新##rm_hist_refresh", btnW, editor.timeline.ready())) {
             editor.timeline.refresh();
         }
         ImGui.sameLine(0f, 4f);
-        if (RemotePanel.actionButton("关闭##rm_hist_close", btnW, true)) {
+        if (EditorWidgets.actionButton("关闭##rm_hist_close", btnW, true)) {
             editor.timeline.page = null;
         }
 
-        RemotePanel.textWrappedColored(
-                RemotePanel.COL_TEXT_SECONDARY,
+        EditorWidgets.textWrappedColored(
+                EditorWidgets.COL_TEXT_SECONDARY,
                 "定位会连续撤销或重做。独立恢复需预览确认。");
     }
 
@@ -96,7 +96,7 @@ final class RemoteHistoryPanel {
                     ImGui.pushID(row.position());
                     try {
                         if (isCurrent) {
-                            ImGui.pushStyleColor(ImGuiCol.ChildBg, RemotePanel.COL_ACCENT_SOFT);
+                            ImGui.pushStyleColor(ImGuiCol.ChildBg, EditorWidgets.COL_ACCENT_SOFT);
                         }
                         try {
                             float rowH = compact ? 38f : 40f;
@@ -110,8 +110,8 @@ final class RemoteHistoryPanel {
 
                                     String tag = isCurrent ? "当前" : (isApplied ? "已应用" : "未应用");
                                     int tagCol = isCurrent
-                                            ? RemotePanel.COL_ACCENT_TEXT
-                                            : (isApplied ? RemotePanel.COL_SUCCESS : RemotePanel.COL_TEXT_SECONDARY);
+                                            ? EditorWidgets.COL_ACCENT_TEXT
+                                            : (isApplied ? EditorWidgets.COL_SUCCESS : EditorWidgets.COL_TEXT_SECONDARY);
                                     String label = row.label().isEmpty() ? "初始状态" : row.label();
                                     String changes = row.changes() >= 0
                                             ? " · " + String.format(Locale.ROOT, "%,d", row.changes()) + "格"
@@ -121,7 +121,7 @@ final class RemoteHistoryPanel {
                                     ImGui.setCursorPosY(ImGui.getCursorPosY() + (rowH - ImGui.getTextLineHeight()) * 0.5f);
                                     ImGui.pushTextWrapPos(ImGui.getCursorPosX() + textMaxW);
                                     try {
-                                        RemotePanel.textColored(isCurrent ? RemotePanel.COL_TEXT_PRIMARY : tagCol, line);
+                                        EditorWidgets.textColored(isCurrent ? EditorWidgets.COL_TEXT_PRIMARY : tagCol, line);
                                     } finally {
                                         ImGui.popTextWrapPos();
                                     }
@@ -130,7 +130,7 @@ final class RemoteHistoryPanel {
                                         ImGui.sameLine(availW - buttonsW);
                                         ImGui.setCursorPosY((rowH - 32f) * 0.5f);
                                         if (showSeek) {
-                                            if (RemotePanel.actionButton("定位##seek", btnW, ready)) {
+                                            if (EditorWidgets.actionButton("定位##seek", btnW, ready)) {
                                                 editor.timeline.seek(row);
                                             }
                                             if (showReverse) {
@@ -138,7 +138,7 @@ final class RemoteHistoryPanel {
                                             }
                                         }
                                         if (showReverse) {
-                                            if (RemotePanel.accentButton("独立恢复##rev", revW, ready)) {
+                                            if (EditorWidgets.accentButton("独立恢复##rev", revW, ready)) {
                                                 editor.timeline.reverse(row);
                                             }
                                         }

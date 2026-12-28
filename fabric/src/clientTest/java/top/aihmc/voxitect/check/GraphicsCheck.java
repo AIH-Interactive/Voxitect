@@ -29,7 +29,6 @@ import top.aihmc.voxitect.client.EditorProbe;
 import top.aihmc.voxitect.client.GizmoProbe;
 import top.aihmc.voxitect.client.KeybindingProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
-import top.aihmc.voxitect.client.RemoteScreen;
 import top.aihmc.voxitect.client.RoadProbe;
 import top.aihmc.voxitect.client.ScatterProbe;
 import top.aihmc.voxitect.client.VoxitectScreen;
@@ -332,8 +331,8 @@ public final class GraphicsCheck implements ClientModInitializer {
                 waitTicks = 24;
             }
             case LAN_EDIT -> {
-                require(client.gui.screen() instanceof RemoteScreen, "Host did not authenticate with Fabric");
-                if (lan.tick(client, (RemoteScreen) client.gui.screen())) {
+                require(client.gui.screen() instanceof VoxitectScreen remoteScreen && remoteScreen.isRemote(), "Host did not authenticate with Fabric");
+                if (lan.tick(client, (VoxitectScreen) client.gui.screen())) {
                     System.out.println("LAN_HOST PASS local=invalid remote=Fabric gizmo=1 changes=63 undo=63 redo=63");
                     step = Step.FINISH;
                 }

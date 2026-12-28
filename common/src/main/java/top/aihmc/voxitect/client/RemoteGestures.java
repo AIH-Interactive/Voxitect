@@ -2,8 +2,6 @@ package top.aihmc.voxitect.client;
 
 import imgui.ImGui;
 import imgui.ImGuiIO;
-import imgui.flag.ImGuiHoveredFlags;
-import imgui.flag.ImGuiPopupFlags;
 import net.minecraft.client.Minecraft;
 import net.minecraft.gizmos.GizmoStyle;
 import net.minecraft.gizmos.Gizmos;
@@ -13,17 +11,19 @@ import top.aihmc.voxitect.protocol.Construction.Plane;
 import top.aihmc.voxitect.protocol.Tool;
 import top.aihmc.voxitect.protocol.Cell;
 
-/** Remote viewport picking, camera navigation, gizmo integration, and 3D guides. */
-final class RemoteViewport {
-    private enum Drag { NONE, LOOK, PAN, TOOL }
-
-    private Drag drag = Drag.NONE;
-    private int button;
-    private double panDepth;
+/** Selection and stroke gestures that submit only authorized server operations. */
+final class RemoteGestures extends EditorViewport {
+    private final RemoteEditor editor;
+    private Cell.Bounds shiftBase;
     private Cell pressCell;
     private Cell lastCell;
     private Cell hoverFace;
     private boolean dragged;
+
+    RemoteGestures(RemoteEditor editor) {
+        super(editor.camera);
+        this.editor = editor;
+    }
 
     private static AABB bounds(Cell a, Cell b) {
         return new AABB(
@@ -39,9 +39,11 @@ final class RemoteViewport {
         return new Vec3(cell.x() + 0.5, cell.y() + 0.5, cell.z() + 0.5);
     }
 
-    private Vec3 pick(Minecraft client, RemoteEditor editor, ViewRay sight, boolean sample) {
+    @Override
+    Vec3 pick(Minecraft client, ViewRay sight, ImGuiIO io) {
+        boolean sample = io.getKeyAlt();
         var design = editor.camera.design;
-        var tool = editor.tools.tool;
+        var tool = editor.palette.operationActive() ? editor.tools.tool : null;
         boolean real = sample || !design.drawing() && (tool == Tool.WAND || tool == Tool.FLOOD);
         var hit = sight.pick(client, design, real);
         if (hit == null) return sight.origin().add(sight.direction().scale(12));
@@ -55,112 +57,97 @@ final class RemoteViewport {
         return hit.position();
     }
 
-    private Vec3 projected(Vec3 ray, Vec3 normal) {
-        return ray.scale(panDepth / Math.max(0.01, ray.dot(normal)));
-    }
+    @Override boolean blocked() { return editor.library.visible; }
+    @Override boolean hand() { return editor.palette.selected() == EditorTool.HAND; }
 
-    void frame(Minecraft client, RemoteEditor editor, ImGuiIO io) {
-        if (editor.library.visible) {
-            drag = Drag.NONE;
-            resetToolDrag(editor);
-            editor.gizmo.cancel();
-            if (editor.tools.collecting()) {
-                editor.tools.reset();
-            }
-            editor.hover = null;
-            hoverFace = null;
-            return;
-        }
-        boolean overUi = ImGui.isWindowHovered(ImGuiHoveredFlags.AnyWindow)
-                || ImGui.isAnyItemActive()
-                || ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup)
-                || io.getWantCaptureMouse();
-        boolean active = client.isWindowActive() && client.player != null && client.level != null;
-        float x = io.getMousePosX();
-        float y = io.getMousePosY();
-        boolean inside = x >= 0 && y >= 0 && x < io.getDisplaySizeX() && y < io.getDisplaySizeY();
+    @Override
+    void clearHover() {
         editor.hover = null;
         hoverFace = null;
+    }
 
-        if (!active || (drag != Drag.NONE && !ImGui.isMouseDown(button))) {
-            if (active && drag == Drag.TOOL) {
-                if (editor.tools.standardBox()) {
-                    onToolRelease(editor);
-                } else {
-                    editor.tools.release();
-                }
-            } else if (drag == Drag.TOOL) {
-                resetToolDrag(editor);
-                if (editor.tools.collecting()) {
-                    editor.tools.reset();
-                }
-            }
-            drag = Drag.NONE;
-        }
-        if (!active) {
-            editor.gizmo.cancel();
-            if (editor.tools.collecting()) {
-                editor.tools.reset();
-            }
-        }
+    @Override
+    void cancelGesture() {
+        resetToolDrag(editor);
+        editor.gizmo.cancel();
+        if (editor.tools.collecting()) editor.tools.reset();
+    }
 
-        boolean captured = active && editor.gizmo.update(
+    @Override
+    boolean gizmo(Minecraft client, ImGuiIO io, float x, float y, boolean canStart) {
+        return editor.gizmo.update(
                 editor,
                 client.gameRenderer.mainCamera(),
                 io.getDisplaySizeX(),
                 io.getDisplaySizeY(),
                 new GizmoProjection.Point(x, y),
-                inside && !overUi && !editor.camera.design.drawing() && drag == Drag.NONE,
+                canStart,
                 ImGui.isMouseClicked(0),
                 ImGui.isMouseDown(0));
+    }
 
-        if (active && inside && !overUi && !captured) {
-            ViewRay sight = ViewRay.at(client, io, x, y);
-            Vec3 ray = sight.direction();
-            Vec3 focus = pick(client, editor, sight, io.getKeyAlt());
-
-            if (drag == Drag.NONE && io.getMouseWheel() != 0) {
-                editor.camera.zoom(focus, io.getMouseWheel());
-            }
-
-            if (drag == Drag.NONE && (ImGui.isMouseClicked(0) || ImGui.isMouseClicked(1) || ImGui.isMouseClicked(2))) {
-                button = ImGui.isMouseClicked(2) ? 2 : ImGui.isMouseClicked(1) ? 1 : 0;
-                if (button == 2) {
-                    drag = Drag.PAN;
-                    Vec3 forward = ViewRay.at(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2).direction();
-                    panDepth = focus.subtract(client.gameRenderer.mainCamera().position()).dot(forward);
-                } else if (button == 1) {
-                    drag = Drag.LOOK;
-                } else if (io.getKeyAlt()) {
-                    editor.sample(editor.hover, io.getKeyShift());
-                } else if (editor.camera.design.drawing()) {
-                    if (!editor.busy && !editor.hasDraft()) editor.camera.design.point(editor.hover);
-                } else if (editor.tools.standardBox()
-                        ? onToolPress(editor, editor.hover)
-                        : editor.tools.press(editor.hover, hoverFace)) {
-                    drag = Drag.TOOL;
-                }
-            }
-
-            if (drag == Drag.PAN && !ImGui.isMouseClicked(button)) {
-                Vec3 forward = ViewRay.at(client, io, io.getDisplaySizeX() / 2, io.getDisplaySizeY() / 2).direction();
-                var last = ViewRay.at(client, io, x - io.getMouseDeltaX(), y - io.getMouseDeltaY());
-                editor.camera.pan(editor.camera.orthographic ? last.origin().subtract(sight.origin())
-                        : projected(last.direction(), forward).subtract(projected(ray, forward)));
-            }
+    @Override
+    boolean press(ViewRay sight, ImGuiIO io) {
+        if (io.getKeyAlt()) {
+            editor.sample(editor.hover, io.getKeyShift());
+            return false;
         }
-
-        if (drag == Drag.LOOK && active && !ImGui.isMouseClicked(button)) {
-            editor.camera.look(io.getMouseDeltaX(), io.getMouseDeltaY());
-        } else if (drag == Drag.TOOL && active && editor.hover != null) {
-            if (editor.tools.standardBox()) {
-                onToolMove(editor, editor.hover);
-            } else if (editor.tools.collectStroke() && editor.tools.collecting()) {
-                editor.tools.point(editor.hover, hoverFace);
-            }
+        if (editor.camera.design.drawing()) {
+            if (!editor.busy && !editor.hasDraft() && editor.hover != null) editor.camera.design.point(editor.hover);
+            return false;
         }
+        if (editor.palette.selected() == EditorTool.SHIFT) {
+            if (editor.busy || editor.hasDraft() || editor.hover == null || editor.box == null
+                    || editor.composite || !editor.allowed("selection.shift")) return false;
+            pressCell = editor.hover;
+            shiftBase = editor.box;
+            return true;
+        }
+        if (!editor.palette.operationActive()) return false;
+        return editor.tools.standardBox() ? onToolPress(editor, editor.hover)
+                : editor.tools.press(editor.hover, hoverFace);
+    }
 
-        drawGuides(editor);
+    @Override
+    void move(Minecraft client, ViewRay sight) {
+        Cell point = editor.hover;
+        if (point == null) return;
+        if (shiftBase != null) {
+            int x = point.x() - pressCell.x();
+            int y = point.y() - pressCell.y();
+            int z = point.z() - pressCell.z();
+            try {
+                editor.dragging = shiftBase.min().offset(x, y, z).to(shiftBase.max().offset(x, y, z));
+            } catch (IllegalArgumentException outside) {
+                editor.dragging = null;
+                editor.status = outside.getMessage();
+            }
+        } else if (editor.tools.standardBox()) {
+            onToolMove(editor, point);
+        } else if (editor.tools.collectStroke() && editor.tools.collecting()) {
+            editor.tools.point(point, hoverFace);
+        }
+    }
+
+    @Override
+    void release() {
+        if (shiftBase != null) {
+            var next = editor.dragging;
+            var original = shiftBase;
+            resetToolDrag(editor);
+            if (next != null && original.equals(editor.box) && !original.equals(next)) {
+                editor.select(next.min(), next.max(), "shift");
+            }
+        } else if (editor.tools.standardBox()) {
+            onToolRelease(editor);
+        } else {
+            editor.tools.release();
+        }
+    }
+
+    @Override
+    void guides(Minecraft client, ImGuiIO io) {
+        if (editor.showGuides) drawGuides(editor);
     }
 
     private boolean onToolPress(RemoteEditor editor, Cell point) {
@@ -208,6 +195,7 @@ final class RemoteViewport {
     }
 
     private void resetToolDrag(RemoteEditor editor) {
+        shiftBase = null;
         pressCell = null;
         lastCell = null;
         dragged = false;

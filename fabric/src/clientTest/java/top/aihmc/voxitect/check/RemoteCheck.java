@@ -9,7 +9,7 @@ import net.minecraft.client.input.KeyEvent;
 import top.aihmc.voxitect.client.PairProbe;
 import top.aihmc.voxitect.client.ProxyProbe;
 import top.aihmc.voxitect.client.RemoteProbe;
-import top.aihmc.voxitect.client.RemoteScreen;
+import top.aihmc.voxitect.client.VoxitectScreen;
 
 import java.io.IOException;
 import java.io.UncheckedIOException;
@@ -55,7 +55,7 @@ final class RemoteCheck {
                 System.out.println("REMOTE_UI PASS " + story);
                 done = true;
                 client.stop();
-            } else if (client.gui.screen() instanceof RemoteScreen screen && !captured) {
+            } else if (client.gui.screen() instanceof VoxitectScreen screen && screen.isRemote() && !captured) {
                 if (!screen.hideSelf()) throw new AssertionError("Remote editor should hide local player");
                 if (probe != null) {
                     saved = probe.tick(client, screen);
@@ -78,8 +78,8 @@ final class RemoteCheck {
             throw new AssertionError("A real remote server connection is required");
         }
         // Resolve the complete UI entry signature on an installation with no WE classes.
-        if (RemoteScreen.class.getConstructors().length == 0) throw new AssertionError("Missing editor");
-        RemoteScreen.class.getDeclaredMethods();
+        if (VoxitectScreen.class.getConstructors().length == 0) throw new AssertionError("Missing editor");
+        VoxitectScreen.class.getDeclaredMethods();
         System.out.println("REMOTE_LINK PASS " + client.player.getUUID());
         if (!story.equals("link")) {
             var key = new KeyEvent(InputConstants.KEY_Y, 'y', 0, false);
