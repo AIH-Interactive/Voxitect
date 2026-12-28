@@ -12,7 +12,6 @@ import net.minecraft.client.input.CharacterEvent;
 import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
-import top.aihmc.voxitect.world.WorldAccess;
 
 import java.util.HashSet;
 import java.util.Set;
@@ -21,54 +20,63 @@ public final class VoxitectScreen extends Screen implements EditorView {
     private final ImGuiRenderer renderer;
     private final DraftPanel architecture = new DraftPanel();
     private final ImGuiIO io;
-    private final WorldAccess world;
-    private final WorldPanel panel = new WorldPanel();
-    private final EditorState editor;
-    private final Viewport viewport = new Viewport();
+    private final EditorSession session;
+    private final EditorPanel panel;
     private final Set<Integer> heldKeys = new HashSet<>();
     private boolean textInput;
     private boolean focused;
     private boolean popup;
 
-    public VoxitectScreen(ImGuiRenderer renderer, WorldAccess world) {
+    public VoxitectScreen(ImGuiRenderer renderer, EditorSession session) {
         super(Component.literal("Voxitect"));
         this.renderer = renderer;
         this.io = renderer.io();
-        this.world = world;
-        this.editor = new EditorState(world, new WorkspaceFiles(world.workspace()));
+        this.session = session;
+        this.panel = new EditorPanel(session);
+    }
+
+    public static VoxitectScreen remote(ImGuiRenderer renderer, RemoteEditor editor) {
+        return new VoxitectScreen(renderer, new RemoteSession(editor));
+    }
+
+    public boolean owns(RemoteEditor editor) {
+        return editor != null && session.remote() == editor;
+    }
+
+    public boolean isRemote() {
+        return session.remote() != null;
+    }
+
+    EditorSession session() {
+        return session;
     }
 
     @Override
     public boolean hideSelf() {
-        return editor.hideSelf;
+        return session.hideSelf();
     }
 
     @Override
     public EditorCamera camera() {
-        return editor.camera;
+        return session.camera;
     }
 
     @Override
     public Layer layer() {
-        if (editor.tool == EditorState.Tool.FLUID || editor.conflicts.total() != 0) {
-            return null;
-        }
-        return editor.file.active() ? editor.file.layer() : editor.candidates.layer(minecraft, editor);
+        return session.layer(minecraft);
     }
 
     @Override
     public void added() {
-        editor.refresh();
-        editor.scene.load();
-        editor.shelf.load();
+        session.added();
     }
 
     @Override
     public void tick() {
-        if (!world.isCurrent() || editor.exitRequested && !editor.busy()) {
+        if (!session.active() || session.exitRequested && !session.busy()) {
             onClose();
         } else {
-            editor.reviewPreview();
+            session.tick();
         }
     }
 
@@ -99,20 +107,13 @@ public final class VoxitectScreen extends Screen implements EditorView {
             io.addFocusEvent(focused);
         }
         renderer.frame(graphics, width, height, scale(), () -> {
-            editor.library.beginFrame(minecraft);
-            panel.draw(editor, renderer);
-            if (editor.tool == EditorState.Tool.LIBRARY) {
-                editor.library.endFrame(minecraft);
-                editor.file.resumePreview();
-            }
-            architecture.draw(editor.camera, editor.designBounds(), renderer,
-                    editor.busy() || editor.hasDraft() || editor.previewHistory() || editor.file.active(),
-                    true, true, null, editor.build.material, editor::construct, editor.preview != null,
-                    editor.conflicts.total());
+            session.beforeFrame(minecraft);
+            panel.draw(renderer);
+            session.afterFrame(minecraft);
+            if (!session.modalLibrary()) session.drawDesign(architecture, renderer);
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
-            if (!panel.shortcuts.visible()) viewport.frame(minecraft, editor, io);
-            SceneOverlay.draw(editor, renderer);
-            GizmoOverlay.draw(editor.gizmo);
+            if (!panel.shortcuts.visible()) session.viewport.frame(minecraft, io);
+            session.overlay(renderer);
         });
         boolean wantsText = focused && io.getWantTextInput();
         if (textInput != wantsText) {
@@ -177,48 +178,46 @@ public final class VoxitectScreen extends Screen implements EditorView {
         }
         if (!textInput && !popup) {
             Action action = EditorKeybindings.match(event.key(), event.modifiers());
-            if (action == Action.UNDO || action == Action.REDO) {
-                if (!editor.busy() && !editor.hasDraft() && editor.camera.design.drawing()) {
-                    editor.camera.design.step(action == Action.REDO);
-                } else {
-                    editor.history(action == Action.REDO);
+            if (session.modalLibrary()) {
+                if (event.isEscape()) {
+                    if (!session.busy()) session.cancel();
+                    return true;
                 }
+                return key(event, true);
+            }
+            if (action == Action.UNDO || action == Action.REDO) {
+                session.step(action == Action.REDO);
                 return true;
             }
             if (action == Action.DESELECT) {
-                editor.deselect();
+                session.deselect();
                 return true;
             }
-            if (action == Action.PIN && editor.tool == EditorState.Tool.NOTE
-                    && !editor.busy() && editor.hover != null) {
-                editor.scene.mode(SceneNotes.Kind.PIN);
-                editor.scene.point(editor.hover, true);
-                return true;
-            }
+            if (action == Action.PIN && session.pin()) return true;
             if (action == Action.DESIGN) {
-                editor.camera.design.open = !editor.camera.design.open;
+                session.camera.design.open = !session.camera.design.open;
                 return true;
             }
             if (action == Action.OVERHEAD) {
-                editor.overhead();
+                session.overhead();
                 return true;
             }
             if (action == Action.RESET_CAMERA) {
-                editor.resetCamera();
+                session.resetCamera();
                 return true;
             }
             if (event.isEscape()) {
-                if (!editor.busy() && !editor.hasDraft() && editor.camera.design.escape()) return true;
-                if (!editor.busy() && !editor.cancel()) {
+                if (!session.busy() && !session.hasDraft() && session.camera.design.escape()) return true;
+                if (!session.busy() && !session.cancel()) {
                     onClose();
                 }
                 return true;
             }
             if (event.isConfirmation()) {
-                if (!editor.busy() && !editor.hasDraft() && editor.camera.design.drawing()) {
-                    architecture.preview(editor.camera.design, editor::construct);
+                if (!session.busy() && !session.hasDraft() && session.camera.design.drawing()) {
+                    architecture.preview(session.camera.design, session::construct);
                 } else {
-                    editor.confirm();
+                    session.confirm();
                 }
                 return true;
             }
@@ -243,7 +242,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
     @Override
     public void removed() {
         FloorSlice.install(null);
-        editor.close();
+        session.close();
         renderer.releaseInput();
     }
 }

@@ -24,7 +24,7 @@ public final class ScatterProbe {
 
     public static void start(Minecraft client) {
         var editor = EditorProbe.state(client);
-        check(editor.tool == EditorState.Tool.SCATTER, editor.tool);
+        check(editor.tool == EditorTool.SCATTER, editor.tool);
         editor.overhead();
         var draft = editor.scatter;
         for (var model : ScatterCheck.models) {
