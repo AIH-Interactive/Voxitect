@@ -14,8 +14,7 @@ import top.aihmc.voxitect.world.EditContext;
 
 final class WorldPanel {
     final KeybindingPanel shortcuts = new KeybindingPanel();
-    private static final String TOOLBAR_ID = "##voxitect_toolbar";
-    private static final String RAIL_ID = "##voxitect_tool_rail";
+    private final EditorChrome chrome = new EditorChrome();
     private static final String INSPECTOR_ID = "属性检查器##voxitect_inspector";
     private static final String CONFIRM_ID = "##voxitect_confirm_bar";
     private static final String STATUS_ID = "##voxitect_status_bar";
@@ -29,13 +28,6 @@ final class WorldPanel {
                     | ImGuiWindowFlags.NoSavedSettings
                     | ImGuiWindowFlags.NoScrollbar
                     | ImGuiWindowFlags.NoScrollWithMouse;
-
-    private static final int RAIL_FLAGS =
-            ImGuiWindowFlags.NoTitleBar
-                    | ImGuiWindowFlags.NoResize
-                    | ImGuiWindowFlags.NoMove
-                    | ImGuiWindowFlags.NoCollapse
-                    | ImGuiWindowFlags.NoSavedSettings;
 
     private static final int INSPECTOR_FLAGS =
             ImGuiWindowFlags.NoTitleBar
@@ -57,8 +49,6 @@ final class WorldPanel {
                     | ImGuiWindowFlags.NoSavedSettings
                     | ImGuiWindowFlags.AlwaysAutoResize;
 
-    private static final float TOOLBAR_H = 40f;
-    private static final float RAIL_W = 48f;
     private static final float STATUS_H = 26f;
 
     private final PanelWidgets widgets = new PanelWidgets();
@@ -114,16 +104,16 @@ final class WorldPanel {
             float topY = vpY + menuH;
             drawToolbar(editor, renderer, vpX, topY, vpW, compact);
 
-            float bodyY = topY + TOOLBAR_H;
-            float bodyH = Math.max(80f, vpH - menuH - TOOLBAR_H - STATUS_H);
+            float bodyY = topY + EditorChrome.TOOLBAR_H;
+            float bodyH = Math.max(80f, vpH - menuH - EditorChrome.TOOLBAR_H - STATUS_H);
             drawToolRail(editor, renderer, vpX, bodyY, bodyH);
 
-            float rightW = computeInspectorWidth(vpW, compact);
+            float rightW = EditorChrome.inspectorWidth(vpW, compact, compactInspector);
             if (inspectorVisible && !editor.camera.design.open) {
                 drawInspector(editor, renderer, vpX + vpW - rightW, bodyY, rightW, bodyH, compact);
             }
 
-            float centerLeft = vpX + RAIL_W;
+            float centerLeft = vpX + EditorChrome.RAIL_W;
             float centerRight = vpX + vpW - (inspectorVisible ? rightW : 0f);
             if (editor.tool == EditorState.Tool.LIBRARY && !editor.file.active()) {
                 libraryPanel.drawBrowser(editor, renderer, centerLeft, bodyY, centerRight - centerLeft, bodyH, compact);
@@ -142,12 +132,6 @@ final class WorldPanel {
         } finally {
             PanelWidgets.popBaseTheme();
         }
-    }
-
-    private float computeInspectorWidth(float vpW, boolean compact) {
-        float preferred = compact ? 236f : (compactInspector || vpW <= 1366f ? 260f : 288f);
-        float maxAllowed = Math.max(200f, vpW - RAIL_W - 120f);
-        return Math.min(preferred, maxAllowed);
     }
 
     private void syncCoordinates(EditorState editor) {
@@ -321,108 +305,27 @@ final class WorldPanel {
     }
 
     private void drawToolbar(EditorState editor, ImGuiRenderer renderer, float x, float y, float w, boolean compact) {
-        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
-        ImGui.setNextWindowSize(w, TOOLBAR_H, ImGuiCond.Always);
-        ImGui.pushStyleColor(ImGuiCol.WindowBg, PanelWidgets.COL_CHROME);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 8f, 4f);
-        try {
-            if (ImGui.begin(TOOLBAR_ID, CHROME_FLAGS)) {
-                boolean busy = editor.busy();
-                ImGui.alignTextToFramePadding();
-                PanelWidgets.textColored(PanelWidgets.COL_ACCENT_TEXT, "Voxitect");
-                if (!compact) {
-                    ImGui.sameLine(0f, 8f);
-                    PanelWidgets.textColored(PanelWidgets.COL_TEXT_SECONDARY, "当前工具: " + editor.tool.label);
-                }
-
-                boolean previewHistory = editor.previewHistory();
-                boolean canUndo = editor.canHistory(false);
-                boolean canRedo = editor.canHistory(true);
-                ImGui.sameLine(0f, compact ? 8f : 16f);
-                if (widgets.iconButton("##tb_undo", renderer.icon("undo"), false, canUndo,
-                        previewHistory
-                                ? (canUndo ? "预览撤销 (" + Action.UNDO.key() + ")" : "暂无可撤销预览")
-                                : (canUndo ? "撤销一笔 (WorldEdit, " + Action.UNDO.key() + ")" : "忙碌或存在草稿/预览时不可撤销"))) {
-                    editor.history(false);
-                }
-                ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_redo", renderer.icon("redo"), false, canRedo,
-                        previewHistory
-                                ? (canRedo ? "预览重做 (" + Action.REDO.key() + ")" : "暂无可重做预览")
-                                : (canRedo ? "重做一笔 (WorldEdit, " + Action.REDO.key() + ")" : "忙碌或存在草稿/预览时不可重做"))) {
-                    editor.history(true);
-                }
-                ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_refresh", renderer.icon("refresh"), false, !busy,
-                        busy ? "正在读取世界..." : "刷新世界与选区信息")) {
-                    editor.refresh();
-                }
-                ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_guides", renderer.icon("grid"), editor.showGuides, true,
-                        editor.showGuides ? "隐藏方块辅助线" : "显示方块辅助线")) {
-                    editor.showGuides = !editor.showGuides;
-                }
-                ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_stats", renderer.icon("stats"), false, canAnalyzeSelection(editor),
-                        "分析当前选区方块分布")) {
-                    analyzeSelection(editor);
-                }
-                ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_inspector", renderer.icon("expand"), inspectorVisible, true,
-                        inspectorVisible ? "收起属性检查器" : "展开属性检查器")) {
-                    inspectorVisible = !inspectorVisible;
-                }
-                ImGui.sameLine(0f, 4f);
-                if (widgets.iconButton("##tb_help", renderer.icon("info"), helpOpen, true, "快捷键一览")) {
-                    helpOpen = !helpOpen;
-                }
-
-                if (ImGui.getItemRectMaxX() - x + 76f <= w - 48f) {
-                    ImGui.sameLine(0f, 4f);
-                    if (widgets.iconButton("##tb_overhead", renderer.icon("frame"), false, true, "俯视 " + Action.OVERHEAD.key())) {
-                        editor.overhead();
-                    }
-                    ImGui.sameLine(0f, 4f);
-                    if (widgets.iconButton("##tb_reset_cam", renderer.icon("home"), false, true, "复位 " + Action.RESET_CAMERA.key())) {
-                        editor.resetCamera();
-                    }
-                }
-
-                float exitX = Math.max(ImGui.getCursorPosX() + 8f, w - 40f);
-                ImGui.sameLine(exitX);
-                if (widgets.iconButton("##tb_exit", renderer.icon("cancel"), false, !busy, "返回游戏视口 (Esc)")) {
-                    editor.exitRequested = true;
-                }
-            }
-        } finally {
-            ImGui.end();
-            ImGui.popStyleVar(2);
-            ImGui.popStyleColor();
-        }
+        var session = new EditorChrome.Session(editor.tool.label, editor.busy(),
+                new EditorChrome.Command(editor.canHistory(false), () -> editor.history(false)),
+                new EditorChrome.Command(editor.canHistory(true), () -> editor.history(true)),
+                editor::refresh, editor.showGuides, () -> editor.showGuides = !editor.showGuides,
+                new EditorChrome.Command(canAnalyzeSelection(editor), () -> analyzeSelection(editor)),
+                inspectorVisible, () -> inspectorVisible = !inspectorVisible,
+                helpOpen, () -> helpOpen = !helpOpen, editor::overhead, editor::resetCamera,
+                () -> editor.exitRequested = true);
+        chrome.drawToolbar(session, renderer, x, y, w, compact);
     }
 
     private void drawToolRail(EditorState editor, ImGuiRenderer renderer, float x, float y, float h) {
-        ImGui.setNextWindowPos(x, y, ImGuiCond.Always);
-        ImGui.setNextWindowSize(RAIL_W, h, ImGuiCond.Always);
-        ImGui.pushStyleColor(ImGuiCol.WindowBg, PanelWidgets.COL_CHROME);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowRounding, 0f);
-        ImGui.pushStyleVar(ImGuiStyleVar.WindowPadding, 8f, 8f);
-        try {
-            if (ImGui.begin(RAIL_ID, RAIL_FLAGS)) {
-                boolean busy = editor.busy();
-                for (EditorState.Tool tool : EditorState.Tool.values()) {
-                    if (widgets.iconButton("##tool_" + tool.name(), renderer.icon(tool.icon),
-                            editor.tool == tool, !busy, toolTooltip(tool))) {
-                        editor.select(tool);
-                    }
+        chrome.drawToolRail(x, y, h, () -> {
+            boolean busy = editor.busy();
+            for (EditorState.Tool tool : EditorState.Tool.values()) {
+                if (widgets.iconButton("##tool_" + tool.name(), renderer.icon(tool.icon),
+                        editor.tool == tool, !busy, toolTooltip(tool))) {
+                    editor.select(tool);
                 }
             }
-        } finally {
-            ImGui.end();
-            ImGui.popStyleVar(2);
-            ImGui.popStyleColor();
-        }
+        });
     }
 
     private void drawInspector(

@@ -4,8 +4,6 @@ import imgui.ImGui;
 import imgui.flag.ImGuiStyleVar;
 import imgui.type.ImInt;
 import imgui.type.ImString;
-import java.util.ArrayList;
-import java.util.List;
 import java.util.Objects;
 import top.aihmc.voxitect.protocol.Tool;
 
@@ -21,60 +19,52 @@ final class RemoteToolPanel {
 
     RemoteToolPanel() {}
 
-    boolean drawSelector(RemoteEditor editor, boolean compact) {
+    private final EditorWidgets widgets = new EditorWidgets();
+
+    boolean drawGroups(RemoteEditor editor, ImGuiRenderer renderer) {
         RemoteTools tools = editor.tools;
-        List<Tool.Group> groups = allowedGroups(tools);
-        if (groups.isEmpty()) {
-            return false;
-        }
-        if (!tools.allowed(tools.tool)) {
-            Tool fallback = firstTool(tools, groups.getFirst());
-            if (fallback != null) {
-                tools.choose(fallback);
+        boolean changed = false;
+        for (Tool.Group group : Tool.Group.values()) {
+            if (firstTool(tools, group) == null) continue;
+            Tool target = firstChoosableTool(tools, group);
+            String icon = switch (group) {
+                case SELECT -> "select";
+                case DRAW -> "build";
+                case BRUSH -> "brush";
+                case TERRAIN -> "terrain";
+                case PATH -> "path";
+                case CLIPBOARD -> "copy";
+                case ADVANCED -> "paint";
+            };
+            boolean selected = group == tools.tool.group && tools.allowed(tools.tool);
+            if (widgets.iconButton("##tool_" + group.name(), renderer.icon(icon),
+                    selected && !editor.library.visible, !editor.busy && (selected || target != null), group.label)) {
+                if (!selected && target != null) tools.choose(target);
+                changed = true;
             }
         }
+        return changed;
+    }
 
-        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, "工具");
+    boolean drawSelector(RemoteEditor editor) {
+        RemoteTools tools = editor.tools;
+        if (!tools.allowed(tools.tool)) {
+            for (Tool.Group group : Tool.Group.values()) {
+                Tool fallback = firstChoosableTool(tools, group);
+                if (fallback != null) {
+                    tools.choose(fallback);
+                    break;
+                }
+            }
+            if (!tools.allowed(tools.tool)) return false;
+        }
+        RemotePanel.textColored(RemotePanel.COL_TEXT_SECONDARY, tools.tool.group.label);
         boolean disabled = editor.busy;
         if (disabled) {
             ImGui.beginDisabled(true);
         }
         try {
-            float availW = ImGui.getContentRegionAvailX();
-            boolean split = availW >= 184f;
-            float groupW = split ? Math.max(76f, availW * 0.42f - 2f) : availW;
-            float toolW = split ? Math.max(88f, availW - groupW - 4f) : availW;
-
-            ImGui.setNextItemWidth(groupW);
-            if (ImGui.beginCombo("##rm_group", tools.tool.group.label)) {
-                try {
-                    for (Tool.Group group : groups) {
-                        boolean selected = group == tools.tool.group;
-                        Tool target = firstChoosableTool(tools, group);
-                        boolean canPick = selected || target != null;
-                        if (!canPick) {
-                            ImGui.beginDisabled(true);
-                        }
-                        try {
-                            if (ImGui.selectable(group.label, selected) && !selected && target != null) {
-                                tools.choose(target);
-                            }
-                        } finally {
-                            if (!canPick) {
-                                ImGui.endDisabled();
-                            }
-                        }
-                    }
-                } finally {
-                    ImGui.endCombo();
-                }
-            }
-
-            if (split) {
-                ImGui.sameLine(0f, 4f);
-            }
-
-            ImGui.setNextItemWidth(toolW);
+            ImGui.setNextItemWidth(ImGui.getContentRegionAvailX());
             if (ImGui.beginCombo("##rm_tool", tools.tool.label)) {
                 try {
                     for (Tool candidate : Tool.values()) {
@@ -446,16 +436,6 @@ final class RemoteToolPanel {
             return Math.clamp(sliderBuf[0], min, max);
         }
         return value;
-    }
-
-    private static List<Tool.Group> allowedGroups(RemoteTools tools) {
-        List<Tool.Group> result = new ArrayList<>();
-        for (Tool.Group group : Tool.Group.values()) {
-            if (firstTool(tools, group) != null) {
-                result.add(group);
-            }
-        }
-        return result;
     }
 
     private static Tool firstTool(RemoteTools tools, Tool.Group group) {
