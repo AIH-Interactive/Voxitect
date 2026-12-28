@@ -106,7 +106,7 @@ final class DraftPanel {
         ImGui.setNextWindowSize(width, Math.max(150, h - top - 30), ImGuiCond.Appearing);
         ImGui.setNextWindowSizeConstraints(208, 150, Math.max(208, w), Math.max(150, h));
         open.set(true);
-        PanelWidgets.pushBaseTheme(true);
+        EditorWidgets.pushBaseTheme(true);
         boolean body = ImGui.begin("建筑设计  ·  " + Action.DESIGN.key() + "###voxitectDesign", open,
                 ImGuiWindowFlags.NoSavedSettings | ImGuiWindowFlags.NoCollapse);
         try {
@@ -140,7 +140,7 @@ final class DraftPanel {
             }
         } finally {
             ImGui.end();
-            PanelWidgets.popBaseTheme();
+            EditorWidgets.popBaseTheme();
             design.open = open.get();
         }
     }
