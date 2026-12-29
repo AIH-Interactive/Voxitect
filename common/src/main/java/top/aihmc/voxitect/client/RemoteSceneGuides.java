@@ -52,6 +52,14 @@ final class RemoteSceneGuides {
                     : scene.text.isBlank() ? scene.mode().label : scene.text;
             label(scene.points.get(0), text, scene.color, scene.mode() == RemoteScene.Kind.IMAGE ? scene.image : "");
         }
+        int selected = editor.tools.activePoint();
+        if (selected >= 0) {
+            for (int i = 0; i < editor.tools.points.size(); i++) {
+                if (i == selected || editor.tools.points.size() <= 32) {
+                    label(editor.tools.points.get(i), "#" + (i + 1), i == selected ? 0xFFFFFFFF : 0xFFFFD78A, "");
+                }
+            }
+        }
         if (editor.reference != null) label(editor.reference, "参考点", 0xFFFFD78A, "");
     }
 
