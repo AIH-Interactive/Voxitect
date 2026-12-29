@@ -247,6 +247,19 @@ final class RemoteLibrary {
         status = model.format() + " · " + model.size().replace(",", " × ");
     }
 
+    private boolean addScatter;
+    private boolean roadProfile;
+
+    void addToScatter() {
+        addScatter = true;
+        load(Tool.STAMP);
+    }
+
+    void useRoad() {
+        roadProfile = true;
+        load(Tool.PASTE);
+    }
+
     void load(Tool tool) {
         if (!ready() || selected == null || !canLoad() || !tool.readsClipboard() || !editor.tools.allowed(tool)) return;
         afterLoad = tool;
@@ -282,6 +295,32 @@ final class RemoteLibrary {
         }
         if (scope.equals("local")) return !destination.equals("server");
         return !destination.equals("local") && scope.equals(target) && canDelete();
+    }
+
+    private Save pendingCopy;
+    boolean selectionOrigin;
+
+    boolean canCopySelection() {
+        return editor.extended && editor.box != null && editor.allowed("clipboard.copy")
+                && editor.allowed("schematic.save") && !editor.hasDraft();
+    }
+
+    boolean hasReference() {
+        return editor.reference != null;
+    }
+
+    void saveSelection(String destination, String target, String path, boolean overwrite) {
+        if (!ready() || !canCopySelection() || !canSave(destination, false)) return;
+        if (overwrite && !canOverwrite(destination, target, path)) return;
+        try {
+            path = BlueprintFiles.name(path.strip());
+        } catch (IllegalArgumentException invalid) {
+            status = invalid.getMessage();
+            return;
+        }
+        pendingCopy = new Save(destination, target, path, null, overwrite ? selected : null, "");
+        editor.send(Op.COPY, selectionOrigin && hasReference()
+                ? Map.of("origin", editor.reference.toString()) : Map.of());
     }
 
     void save(String destination, String target, String path, boolean fromSelection, boolean overwrite) {
@@ -397,6 +436,8 @@ final class RemoteLibrary {
         }
         saving = null;
         transfer = null;
+        addScatter = false;
+        roadProfile = false;
         afterLoad = null;
         requested = null;
         token = null;
@@ -492,6 +533,14 @@ final class RemoteLibrary {
     }
 
     void receive(Message response, Op last) {
+        if (last == Op.COPY && pendingCopy != null) {
+            var action = pendingCopy;
+            pendingCopy = null;
+            if (response.op() == Op.STATE && response.get("status", "").startsWith("已复制")) {
+                save(action.destination(), action.scope(), action.path(), false, action.replace() != null);
+            } else status = editor.status;
+            return;
+        }
         if (last == null || !switch (last) {
             case SAVE, LOAD, LIST, MODEL, DELETE, CHUNK, ACK, FINISH, ABORT, BEGIN -> true;
             default -> false;
@@ -523,7 +572,15 @@ final class RemoteLibrary {
                 transfer = null;
                 token = null;
                 if (afterLoad != null) {
-                    editor.tools.choose(afterLoad);
+                    editor.palette.activate(roadProfile ? Tool.ROAD : afterLoad);
+                    if (roadProfile) {
+                        editor.tools.settings.set("profile", "true");
+                        roadProfile = false;
+                    }
+                    if (addScatter) {
+                        addScatter = false;
+                        editor.send(Op.COPY, Map.of("scatter", "add"));
+                    }
                     editor.tools.reset();
                     afterLoad = null;
                     visible = false;

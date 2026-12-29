@@ -69,8 +69,10 @@ final class RemoteToolPanel {
         if (editor.tools.standardBox()) {
             return editor.allowed("region.set") || editor.allowed("region.replace");
         }
+        if (editor.extended && t == Tool.ROAD) return true;
         return switch (t) {
-            case FILTER, DRAW, LINE, WALLS, PAINT, NOISE, GRADIENT, FLOOD, SCULPT, PATH, SCATTER, EXPRESSION -> true;
+            case FILTER, DRAW, LINE, WALLS, PAINT, NOISE, GRADIENT, FLOOD, SCULPT, PATH, SCATTER, EXPRESSION,
+                    BALL, BUILD_CYLINDER, FACES, ROCK, CRACK, STRIP, PIPE, TUBE_BOX, PATCH, FAN, MESH, LATHE, SUPER, TEXT -> true;
             default -> false;
         };
     }
@@ -113,7 +115,7 @@ final class RemoteToolPanel {
         }
         boolean enabled = !editor.busy && (!editor.hasDraft() || editor.steps > 0 && t.stroke());
 
-        boolean hasAny = t.group == Tool.Group.SELECT
+        boolean hasAny = editor.extended || t.group == Tool.Group.SELECT
                 || t.group == Tool.Group.ADVANCED
                 || hasAbove(t)
                 || hasRadius(t)
@@ -190,8 +192,8 @@ final class RemoteToolPanel {
                         "变量: x y z / dx dy dz / d r noise");
             }
 
-            if (hasRadius(t)) {
-                int maxRadius = t == Tool.EXPRESSION ? 31 : 32;
+            if (hasRadius(t) || editor.extended && t.pathEditor() && t != Tool.TEXT) {
+                int maxRadius = t == Tool.EXPRESSION || editor.extended && !t.pathEditor() ? 31 : 32;
                 tools.radius = slider("##rm_radius", tools.radius, 0, maxRadius, "半径 %d", availW);
             }
 
@@ -222,14 +224,15 @@ final class RemoteToolPanel {
             }
 
             if (hasHeight(t)) {
-                tools.height = slider("##rm_height", tools.height, -12, 12, "高度 %d", availW);
+                tools.height = slider("##rm_height", tools.height, editor.extended ? -64 : -12, editor.extended ? 64 : 12, "高度 %d", availW);
             }
 
-            if (hasChance(t)) {
+            if (hasChance(t) || editor.extended && (t == Tool.DRAW || t == Tool.ERASE || t == Tool.LINE || t == Tool.SCULPT || t == Tool.PATH)) {
                 tools.chance = slider("##rm_chance", tools.chance, 0, 100, "概率 %d%%", availW);
             }
 
-            if (hasSeed(t)) {
+            if (hasSeed(t) || editor.extended && (t.group == Tool.Group.BRUSH || t.group == Tool.Group.TERRAIN
+                    || t == Tool.DRAW || t == Tool.ERASE || t == Tool.LINE || t == Tool.PATH)) {
                 seedBuf.set(tools.seed);
                 ImGui.pushStyleVar(ImGuiStyleVar.FrameBorderSize, 1f);
                 try {
@@ -245,7 +248,7 @@ final class RemoteToolPanel {
                 }
             }
 
-            if (t == Tool.STACK) {
+            if (t == Tool.STACK && !editor.extended) {
                 tools.count = slider("##rm_count", tools.count, 1, 32, "堆叠 %d 次", availW);
             }
 
@@ -254,7 +257,7 @@ final class RemoteToolPanel {
                     tools.freehand = !tools.freehand;
                     tools.reset();
                 }
-                if (!tools.freehand && supportsBezier(t)) {
+                if (!tools.freehand && supportsBezier(t) && (!editor.extended || !t.pathEditor())) {
                     if (availW >= 184f) {
                         ImGui.sameLine(0f, 8f);
                     }
@@ -264,6 +267,7 @@ final class RemoteToolPanel {
                 }
             }
 
+            if (editor.extended) tools.settings.draw(editor);
             if (hasRotateMirror(t)) {
                 if (editor.allowed("clipboard.rotate")) {
                     tools.turns = slider("##rm_turns", tools.turns, 0, 3, "旋转 %d×90°", availW);
@@ -421,7 +425,7 @@ final class RemoteToolPanel {
     private static boolean hasRadius(Tool t) {
         return (t.group == Tool.Group.BRUSH && t != Tool.FLOOD)
                 || t.group == Tool.Group.TERRAIN
-                || t == Tool.DRAW || t == Tool.ERASE || t == Tool.LINE
+                || t == Tool.DRAW || t == Tool.ERASE || t == Tool.LINE || t == Tool.BALL || t == Tool.BUILD_CYLINDER
                 || t == Tool.PATH || t == Tool.SCATTER || t == Tool.EXPRESSION;
     }
 
@@ -446,14 +450,15 @@ final class RemoteToolPanel {
     }
 
     private static boolean hasRotateMirror(Tool t) {
-        return t == Tool.PASTE || t == Tool.STAMP || t == Tool.MOVE;
+        return t == Tool.PASTE || t == Tool.STAMP || t == Tool.MOVE || t == Tool.CLONE;
     }
 
     private static boolean hasSkipAir(Tool t) {
-        return t.readsClipboard() || t == Tool.MOVE;
+        return t.readsClipboard() || t == Tool.MOVE || t == Tool.CLONE || t == Tool.MIRROR || t == Tool.ARRAY || t == Tool.STACK;
     }
 
     private static boolean supportsWithin(Tool t) {
+        if (t == Tool.FACES || t == Tool.MIRROR || t == Tool.ARRAY || t.pathEditor()) return false;
         return t == Tool.WAND
                 || (t.group != Tool.Group.SELECT
                         && t.group != Tool.Group.ADVANCED

@@ -125,7 +125,8 @@ final class RemoteLink {
                 var loader = FabricLoader.getInstance();
                 var root = loader.isModLoaded("worldedit") ? FabricEngine.blueprintRoot()
                         : loader.getConfigDir().resolve("voxitect/blueprints");
-                editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send, root);
+                editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send, root,
+                        client.getCurrentServer() == null ? "local" : client.getCurrentServer().ip);
                 deadline = 0;
                 show.accept(client, editor);
                 if (editor != null) editor.start();

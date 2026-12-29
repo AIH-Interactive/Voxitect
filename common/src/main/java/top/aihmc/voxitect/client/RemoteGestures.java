@@ -96,6 +96,7 @@ final class RemoteGestures extends EditorViewport {
             if (!editor.busy && !editor.hasDraft() && editor.hover != null) editor.camera.design.point(editor.hover);
             return false;
         }
+        if (editor.scene.press(editor.hover)) return editor.scene.editing();
         if (editor.palette.selected() == EditorTool.SHIFT) {
             if (editor.busy || editor.hasDraft() || editor.hover == null || editor.box == null
                     || editor.composite || !editor.allowed("selection.shift")) return false;
@@ -112,6 +113,10 @@ final class RemoteGestures extends EditorViewport {
     void move(Minecraft client, ViewRay sight) {
         Cell point = editor.hover;
         if (point == null) return;
+        if (editor.scene.editing()) {
+            if (editor.scene.mode() == RemoteScene.Kind.DRAW) editor.scene.point(point, false);
+            return;
+        }
         if (shiftBase != null) {
             int x = point.x() - pressCell.x();
             int y = point.y() - pressCell.y();
@@ -147,6 +152,7 @@ final class RemoteGestures extends EditorViewport {
 
     @Override
     void guides(Minecraft client, ImGuiIO io) {
+        editor.scene.guides.frame(client.gameRenderer.mainCamera(), editor, io.getDisplaySizeX(), io.getDisplaySizeY());
         if (editor.showGuides) drawGuides(editor);
     }
 

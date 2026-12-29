@@ -2,6 +2,15 @@
 
 Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多人游戏、OpenGL 和 Vulkan。编辑时隐藏手臂和快捷栏，方块操作与服务端 WorldEdit 或 FAWE 共享撤销记录。
 
+## 联机编辑工具
+
+扩展工具需要本版客户端配合新版模组服务端或 Bridge 0.1.3。使用旧服务端时，客户端按握手能力显示可用操作。客户端可不安装 WorldEdit。建造、笔刷、路径、剪贴板及蓝图散布由服务端计算并在确认时复核，权限不足的操作不会因同组其他工具可用而开放。
+
+- 在「路径与建模」选择公路，调整半径、曲线、标线和支撑。可从蓝图库加载单层、奇数宽度的路面截面。文字建造使用客户端字体，服务端仅接收有界字形。
+- 蓝图散布可从蓝图库或当前剪贴板添加来源，设置权重与间距，从选区生成清单后逐项调整。群系粘贴需要完整覆盖 4×4×4 单元和相应权限。远程库文件传输仍只支持纯方块 Sponge。
+- 参考点、测量和场景标注保存在客户端或当前视图，标注按服务器与维度分开。草稿架属于当前连接，最多 8 份，恢复需保持原选区，沿用原有预览时限。里程碑仅在本次会话有效。
+- 远程材质支持方块状态及逗号分隔的加权列表，遮罩支持方块列表、反选、相邻方块和高度条件。编辑仍受已加载区块、距离、引擎和服务端上限约束。
+
 ## 安装
 
 **客户端使用 Minecraft 26.4.1、Java 25、Fabric Loader 0.20.1 或更高兼容版本**。把 `voxitect-0.1.0-universal.jar` 和对应的 [Fabric API](https://modrinth.com/mod/fabric-api) 放进 `mods/`。已内置 ImGui 绑定、对应平台的原生库和中文字体。
@@ -11,7 +20,7 @@ Voxitect 是 Minecraft Java 版的可视化世界编辑器，支持单机和多�
 | 单机 | 在客户端加装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit)。缺少它时按 **Y** 会在聊天框提示安装，编辑器保持关闭 |
 | 加入多人服 | 客户端可不装 WorldEdit。服务器需按下方方式之一接入 |
 | Fabric 专用服 | 服务端 `mods/` 放同一个通用包、Fabric API、WorldEdit Fabric。专用服不加载 Voxitect 原生库 |
-| Spigot 或 Paper | 服务端 `plugins/` 放 `voxitect-bridge-0.1.0.jar` 和匹配该服的 **WorldEdit 或 FastAsyncWorldEdit 二选一** |
+| Spigot 或 Paper | 服务端 `plugins/` 放 `voxitect-bridge-0.1.3.jar` 和匹配该服的 **WorldEdit 或 FastAsyncWorldEdit 二选一** |
 
 Fabric 实测使用 API `0.170.1+26.4.1` 和 WE `7.4.7-beta-01+113916974`。插件服以 1.20.1 到 26.4.1 为目标范围。新版客户端进入旧服还需服主提供协议转换。安装前请查[服主指南与逐版本实测结果](MULTIPLAYER.md)。
 

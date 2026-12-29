@@ -95,12 +95,19 @@ final class Shapes {
                 session.require("analysis.distr");
                 var seed = gesture.first();
                 var original = world.getBlock(Engine.vector(seed));
-                return connected(seed, p -> {
+                boolean exact = !gesture.flag(Tool.FEATURE) || gesture.flag("exact");
+                var cells = Cells.connected(Engine.vector(seed), gesture.number("gap", 0, 0, 3),
+                        gesture.number("limit", 16384, 1, Cells.MAX_CONNECTED), gesture.flag("horizontal"), vector -> {
+                    var p = Engine.cell(vector);
                     if (p.y() < world.getMinY() || p.y() > world.getMaxY()) return false;
                     if (gesture.flag("within") && !session.requireSelection().contains(p)) return false;
                     engine.peer.check(p);
-                    return world.getBlock(Engine.vector(p)).equals(original);
-                }, 16384);
+                    var candidate = world.getBlock(vector);
+                    return exact ? candidate.equals(original) : candidate.getBlockType().equals(original.getBlockType());
+                });
+                var points = new LinkedHashSet<Cell>();
+                cells.members().forEach(p -> points.add(Engine.cell(p)));
+                return points;
             }
             case FILTER -> {
                 session.require("analysis.distr");
@@ -139,6 +146,14 @@ final class Shapes {
                     java.util.Map.of("a", gesture.first().toString(), "b", gesture.last().toString())));
         }
         var incoming = points(engine, session, gesture);
+        if (gesture.flag("filterEnabled")) {
+            session.require("analysis.distr");
+            var predicate = BlockFilter.compile(engine, request, p -> {
+                engine.peer.check(Engine.cell(p));
+                return engine.peer.actor().getWorld().getFullBlock(p);
+            });
+            incoming.removeIf(point -> !predicate.test(Engine.vector(point)));
+        }
         var selected = mode.equals("replace") ? Selection.exact(incoming) : session.requireSelection().combine(incoming, mode);
         selected.visit(engine.peer::check);
         var world = engine.peer.actor().getWorld();

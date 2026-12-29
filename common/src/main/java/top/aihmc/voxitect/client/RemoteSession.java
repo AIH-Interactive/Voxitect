@@ -18,6 +18,14 @@ final class RemoteSession extends EditorSession {
         this.editor = editor;
     }
 
+    @Override
+    boolean pin() {
+        if (tool() != EditorTool.NOTE || busy() || editor.hover == null || hasDraft()) return false;
+        editor.scene.mode(RemoteScene.Kind.PIN);
+        editor.scene.point(editor.hover, true);
+        return true;
+    }
+
     @Override RemoteEditor remote() { return editor; }
     @Override boolean active() { return editor.active(); }
     @Override boolean busy() { return editor.busy; }
@@ -46,6 +54,7 @@ final class RemoteSession extends EditorSession {
 
     @Override
     void overlay(ImGuiRenderer renderer) {
+        RemoteSceneOverlay.draw(editor, renderer);
         var gizmo = editor.gizmo;
         boolean dragging = gizmo.active != null;
         var focus = dragging ? gizmo.active : gizmo.hot;
@@ -97,18 +106,20 @@ final class RemoteSession extends EditorSession {
 
     @Override
     boolean canConfirm() {
+        if (editor.scene.editing()) return !busy() && editor.scene.ready();
         return editor.canConfirm() || !hasDraft() && editor.palette.operationActive()
                 && !editor.tools.standardBox() && editor.tools.canSubmit();
     }
 
     @Override
     void confirm() {
-        if (canConfirm()) editor.confirm();
+        if (editor.scene.editing() && canConfirm()) editor.scene.confirm();
+        else if (canConfirm()) editor.confirm();
     }
 
     @Override
     boolean canCancel() {
-        return modalLibrary() || hasDraft() || editor.anchor != null || !editor.tools.points.isEmpty();
+        return editor.scene.pending() || modalLibrary() || hasDraft() || editor.anchor != null || !editor.tools.points.isEmpty();
     }
 
     @Override
@@ -116,6 +127,8 @@ final class RemoteSession extends EditorSession {
         if (busy()) return true;
         if (modalLibrary()) {
             editor.library.visible = false;
+        } else if (editor.scene.pending()) {
+            editor.scene.clear();
         } else if (hasDraft()) {
             editor.cancel();
         } else if (!editor.tools.points.isEmpty() || editor.anchor != null) {

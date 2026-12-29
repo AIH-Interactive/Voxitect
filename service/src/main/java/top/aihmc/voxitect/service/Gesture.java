@@ -11,6 +11,7 @@ record Gesture(Tool tool, List<Cell> points, Message message) {
     static Gesture read(Engine engine, Session session, Message request) {
         var tool = Tool.parse(request.require("tool"));
         session.require(tool.permission);
+        if (tool.needsPaste()) session.require("clipboard.paste");
         var points = PathPoints.decode(request.data());
         if (points.size() < tool.minimum) {
             throw new IllegalArgumentException(tool.label + "至少需要 " + tool.minimum + " 个点");
@@ -23,6 +24,18 @@ record Gesture(Tool tool, List<Cell> points, Message message) {
         int value = Integer.parseInt(message.get(key, Integer.toString(fallback)));
         if (value < low || value > high) throw new IllegalArgumentException("参数 " + key + " 超出范围");
         return value;
+    }
+
+    String value(String key, String fallback) {
+        return message.get(key, fallback);
+    }
+
+    com.sk89q.worldedit.math.BlockVector3 vector(String key, String fallback) {
+        return Engine.vector(Cell.parse(value(key, fallback)));
+    }
+
+    List<com.sk89q.worldedit.math.BlockVector3> vectors() {
+        return points.stream().map(Engine::vector).toList();
     }
 
     boolean flag(String key) {

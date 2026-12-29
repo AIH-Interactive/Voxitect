@@ -14,6 +14,13 @@ import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Message.Op;
 
 final class RemoteInspector {
+    private final RemoteScenePanel scenePanel = new RemoteScenePanel();
+    private final ImInt dx = new ImInt();
+    private final ImInt dy = new ImInt();
+    private final ImInt dz = new ImInt();
+    private final ImInt width = new ImInt();
+    private final ImInt height = new ImInt();
+    private final ImInt length = new ImInt();
     private final RemoteToolPanel toolPanel = new RemoteToolPanel();
     final RemoteLibraryPanel libraryPanel = new RemoteLibraryPanel();
     final RemoteHistoryPanel historyPanel = new RemoteHistoryPanel();
@@ -44,6 +51,9 @@ final class RemoteInspector {
         }
         if (!cornerActive && !Objects.equals(editor.box, lastSyncedBox)) {
             if (editor.box != null) {
+                width.set(editor.box.width());
+                height.set(editor.box.height());
+                length.set(editor.box.length());
                 minX.set(editor.box.min().x());
                 minY.set(editor.box.min().y());
                 minZ.set(editor.box.min().z());
@@ -66,7 +76,24 @@ final class RemoteInspector {
         }
         var category = editor.palette.selected();
         sectionHeader(category.label);
-        if (category == EditorTool.MATERIAL) {
+        if (editor.extended && editor.hasDraft() && editor.changes > 0
+                && actionButton("暂存至草稿架", ImGui.getContentRegionAvailX(), !editor.busy)) {
+            editor.send(Op.STATUS, Map.of("shelf", "save"));
+        }
+        if (category == EditorTool.INSPECT) {
+            textWrappedColored(COL_TEXT_SECONDARY, "左键设置参考点，Alt 取样");
+            if (editor.hover != null) keyValueRow("指向", formatCell(editor.hover), COL_TEXT_PRIMARY);
+            if (editor.reference != null) {
+                keyValueRow("参考点", formatCell(editor.reference), COL_ACCENT_TEXT);
+                if (ImGui.button("清除参考点")) editor.reference = null;
+            }
+        } else if (category == EditorTool.RULER || category == EditorTool.NOTE) {
+            scenePanel.draw(editor, renderer, compact);
+            if (editor.scene.ready() && accentButton("确认 · " + editor.scene.action(),
+                    ImGui.getContentRegionAvailX(), !editor.busy)) editor.scene.confirm();
+        } else if (category == EditorTool.DRAFTS) {
+            drawShelf(editor);
+        } else if (category == EditorTool.MATERIAL) {
             drawEditSection(editor, renderer, true, editor.allowed("region.replace"), compact, true);
         } else if (editor.palette.operationActive()) {
             toolPanel.drawSelector(editor);
@@ -85,6 +112,23 @@ final class RemoteInspector {
         }
         ImGui.separator();
         drawInspectorSections(editor, compact);
+    }
+
+    private void drawShelf(RemoteEditor editor) {
+        textWrappedColored(COL_TEXT_SECONDARY, "当前会话 · 恢复时需原选区，确认仍受 120 秒预览时限约束");
+        if (editor.shelf.isEmpty()) textColored(COL_TEXT_MUTED, "暂无草稿");
+        for (var row : editor.shelf.split(",")) {
+            var parts = row.split(":");
+            if (parts.length != 3) continue;
+            textColored(COL_TEXT_PRIMARY, "#" + parts[0] + " · " + parts[1] + " · " + parts[2] + " 格");
+            if (actionButton("恢复预览##" + parts[0], 105f, !editor.busy && !editor.hasDraft())) {
+                editor.send(Op.STATUS, Map.of("shelf", "restore", "id", parts[0]));
+            }
+            ImGui.sameLine();
+            if (actionButton("丢弃##" + parts[0], 76f, !editor.busy)) {
+                editor.send(Op.STATUS, Map.of("shelf", "discard", "id", parts[0]));
+            }
+        }
     }
 
     private void drawEditSection(
@@ -134,6 +178,19 @@ final class RemoteInspector {
         boolean canReplace = editor.allowed("region.replace");
         boolean canRun = !editor.busy && editor.box != null && editor.materialsReady && !editor.hasDraft();
         float availW = ImGui.getContentRegionAvailX();
+        if (editor.extended) {
+            if (canReplace) editor.materialOptions.toggle("preserve", "替换时保留原方块属性");
+            editor.materialOptions.filter();
+        }
+        if (canSet && actionButton("清空区域预览", availW, canRun)) {
+            var previous = editor.block;
+            editor.block = "minecraft:air";
+            try {
+                editor.fill(false);
+            } finally {
+                editor.block = previous;
+            }
+        }
         if (canSet && canReplace) {
             float halfW = Math.max(60f, (availW - 4f) * 0.5f);
             if (accentButton("填充预览##rm_fill", halfW, canRun)) {
@@ -212,6 +269,33 @@ final class RemoteInspector {
             textColored(COL_TEXT_MUTED, "未选中区域 (左键点击或拖选)");
         }
 
+        if (editor.box != null && !editor.composite) {
+            boolean ready = !editor.busy && !editor.hasDraft();
+            var box = editor.box;
+            try {
+                if (editor.allowed("selection.shift")) {
+                    textColored(COL_TEXT_SECONDARY, "平移量 X / Y / Z");
+                    vec3Row("offset", dx, dy, dz, ready, new boolean[1]);
+                    if (actionButton("平移选框", ImGui.getContentRegionAvailX(), ready)) {
+                        var next = box.offset(dx.get(), dy.get(), dz.get());
+                        editor.select(next.min(), next.max(), "shift");
+                    }
+                }
+                if (editor.allowed("selection.expand") || editor.allowed("selection.contract")) {
+                    textColored(COL_TEXT_SECONDARY, "尺寸 X / Y / Z");
+                    vec3Row("size", width, height, length, ready, new boolean[1]);
+                    boolean positive = width.get() > 0 && height.get() > 0 && length.get() > 0;
+                    boolean expand = width.get() > box.width() || height.get() > box.height() || length.get() > box.length();
+                    boolean shrink = width.get() < box.width() || height.get() < box.height() || length.get() < box.length();
+                    if (actionButton("应用尺寸", ImGui.getContentRegionAvailX(), ready && positive
+                            && (!expand || editor.allowed("selection.expand")) && (!shrink || editor.allowed("selection.contract")))) {
+                        editor.select(box.min(), box.min().offset(width.get() - 1, height.get() - 1, length.get() - 1), "resize");
+                    }
+                }
+            } catch (IllegalArgumentException invalid) {
+                editor.status = invalid.getMessage();
+            }
+        }
         if (editor.allowed("selection.pos")) {
             boolean canEdit = !editor.busy && !editor.hasDraft();
             boolean[] activeOut = {false};
@@ -258,6 +342,10 @@ final class RemoteInspector {
         textColored(COL_TEXT_SECONDARY, "统计与分布");
         float availW = ImGui.getContentRegionAvailX();
         boolean canAnalyze = !editor.busy && editor.box != null;
+        if (editor.extended && ImGui.checkbox("按精确状态统计", editor.analyzeStates)) {
+            editor.analyzeStates = !editor.analyzeStates;
+            if (canAnalyze) editor.analyze();
+        }
         if (actionButton("统计方块分布##rm_distr", availW, canAnalyze)) {
             editor.analyze();
         }
@@ -265,7 +353,15 @@ final class RemoteInspector {
             float listH = Math.min(140f, Math.max(60f, ImGui.getContentRegionAvailY() - 96f));
             if (ImGui.beginChild("##rm_distr_list", 0f, listH, true)) {
                 try {
-                    textWrappedColored(COL_TEXT_PRIMARY, editor.distribution.trim());
+                    for (var row : editor.distribution.trim().split("\n")) {
+                        int end = row.lastIndexOf(" × ");
+                        if (end > 0 && editor.allowed("region.replace")) {
+                            if (ImGui.selectable(row, false)) {
+                                editor.from = row.substring(0, end);
+                                editor.palette.select(EditorTool.MATERIAL);
+                            }
+                        } else textWrappedColored(COL_TEXT_PRIMARY, row);
+                    }
                 } finally {
                     ImGui.endChild();
                 }

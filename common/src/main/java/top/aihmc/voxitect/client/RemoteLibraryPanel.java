@@ -369,6 +369,10 @@ final class RemoteLibraryPanel {
                         lib.load(t);
                     }
                 }
+                if (editor.extended && editor.tools.allowed(Tool.STAMP)
+                        && EditorWidgets.actionButton("加入散布来源", availW, ready)) lib.addToScatter();
+                if (editor.extended && editor.tools.allowed(Tool.PASTE) && editor.tools.allowed(Tool.ROAD)
+                        && EditorWidgets.actionButton("用作公路截面", availW, ready)) lib.useRoad();
             }
         }
 
@@ -505,6 +509,14 @@ final class RemoteLibraryPanel {
                 boolean canSubmit = ready && !fullPath.isEmpty() && lib.canSave(saveDest, saveFromSelection);
                 if (EditorWidgets.accentButton("保存蓝图##rm_sv_go", availW, canSubmit)) {
                     lib.save(saveDest, saveTarget, fullPath, saveFromSelection, canOverwrite && confirmOverwrite);
+                }
+                if (lib.canCopySelection() && lib.canSave(saveDest, false)) {
+                    if (lib.hasReference() && ImGui.checkbox("使用参考点为原点", lib.selectionOrigin)) {
+                        lib.selectionOrigin = !lib.selectionOrigin;
+                    }
+                    if (EditorWidgets.actionButton("复制世界选区并另存", availW, ready && !fullPath.isEmpty())) {
+                        lib.saveSelection(saveDest, saveTarget, fullPath, canOverwrite && confirmOverwrite);
+                    }
                 }
             } finally {
                 if (!ready) {
