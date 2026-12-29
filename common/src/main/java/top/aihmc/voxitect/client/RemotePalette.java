@@ -8,6 +8,7 @@ final class RemotePalette {
     private static final Tool[] OPERATIONS = Tool.values();
     private final RemoteEditor editor;
     private EditorTool mode;
+    private EditorTool afterSave;
 
     RemotePalette(RemoteEditor editor) {
         this.editor = editor;
@@ -77,8 +78,22 @@ final class RemotePalette {
         }
     }
 
+    private boolean needsShelf(EditorTool category) {
+        return editor.extended && editor.hasDraft() && editor.changes > 0 && category != selected()
+                && category != EditorTool.DRAFTS && first(category, true) == null;
+    }
+
+    void saved(boolean success) {
+        var target = afterSave;
+        afterSave = null;
+        if (target == null || !success || editor.hasDraft()) return;
+        editor.tools.reset();
+        select(target);
+    }
+
     boolean canSelect(EditorTool category) {
         if (!editor.active() || editor.busy || !visible(category)) return false;
+        if (needsShelf(category)) return true;
         if (category == EditorTool.LIBRARY) return editor.library.ready();
         if (category == EditorTool.DRAFTS) return true;
         if (category == EditorTool.HISTORY) return editor.timeline.ready();
@@ -88,6 +103,11 @@ final class RemotePalette {
 
     void select(EditorTool category) {
         if (!canSelect(category)) return;
+        if (needsShelf(category)) {
+            afterSave = category;
+            editor.send(top.aihmc.voxitect.protocol.Message.Op.STATUS, java.util.Map.of("shelf", "save"));
+            return;
+        }
         if (category == EditorTool.LIBRARY) {
             if (editor.library.visible) editor.library.visible = false;
             else editor.library.open(editor.library.canBrowse(editor.library.scope) ? editor.library.scope : "local");
