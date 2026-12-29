@@ -2,6 +2,10 @@
 package top.aihmc.voxitect.service;
 
 import com.sk89q.worldedit.EditSession;
+import com.sk89q.worldedit.entity.Entity;
+import com.sk89q.worldedit.math.BlockVector3;
+import com.sk89q.worldedit.util.Location;
+import com.sk89q.worldedit.world.biome.BiomeType;
 import com.sk89q.worldedit.LocalSession;
 import com.sk89q.worldedit.MaxChangedBlocksException;
 import com.sk89q.worldedit.extension.platform.Actor;
@@ -28,6 +32,11 @@ final class Draft {
     final Set<String> permissions;
     final Map<Cell, BaseBlock> before = new LinkedHashMap<>();
     final Map<Cell, BaseBlock> after = new LinkedHashMap<>();
+    private final Map<Cell, BiomeType> originalBiomes = new LinkedHashMap<>();
+    private final Map<Cell, BiomeType> biomes = new LinkedHashMap<>();
+    private final List<PasteProjection.Spawn> spawns = new ArrayList<>();
+    private record Removal(Entity entity, Location location) {}
+    private final List<Removal> removals = new ArrayList<>();
     String detail = "";
     final Conflicts.Counter skipped = new Conflicts.Counter();
     private Conflicts.Scan<Cell, BaseBlock> scan;
@@ -43,7 +52,7 @@ final class Draft {
 
     Draft(Engine engine, String tool, Set<String> permissions) {
         this.tool = tool;
-        this.permissions = Set.copyOf(permissions);
+        this.permissions = new java.util.LinkedHashSet<>(permissions);
         mask = engine.local.getMask();
         limit = checkLimits(engine);
     }
@@ -82,18 +91,66 @@ final class Draft {
         }
         session.require(action);
         var selection = session.requireSelection();
-        var target = engine.parse(request.require("block"));
-        var filter = action.equals("region.replace") ? engine.parse(request.require("from")) : null;
-        boolean exact = request.get("from", "").contains("[");
+        var target = BlockFilter.pattern(engine, request.require("block"));
+        boolean replace = action.equals("region.replace");
+        if (replace && request.require("from").isBlank()) throw new IllegalArgumentException("请选择替换来源");
+        var filter = BlockFilter.matches(engine, replace ? request.require("from") : "");
+        boolean preserve = replace && Boolean.parseBoolean(request.get("preserve", "false"));
         var draft = new Draft(engine, action, Set.of(action));
+        var mask = BlockFilter.compile(engine, request, p -> draft.read(engine, Engine.cell(p)));
         selection.visit(point -> {
             var old = draft.read(engine, point);
-            if (filter == null || (exact ? old.toImmutableState().equals(filter)
-                    : old.getBlockType().equals(filter.getBlockType()))) {
-                draft.put(engine, point, target);
+            var vector = Engine.vector(point);
+            if (filter.test(old) && mask.test(vector)) {
+                var value = target.applyBlock(vector).toImmutableState();
+                draft.put(engine, point, preserve ? BlockPlan.preserve(old, value) : value);
             }
         });
         return draft;
+    }
+
+    int size() {
+        return after.size() + biomes.size() + spawns.size() + removals.size();
+    }
+
+    void observeBiome(Engine engine, BlockVector3 p) {
+        var cell = Engine.cell(p);
+        read(engine, cell);
+        originalBiomes.computeIfAbsent(cell, ignored -> engine.peer.actor().getWorld().getBiome(p));
+    }
+
+    void biome(Engine engine, BlockVector3 p, BiomeType type) {
+        observeBiome(engine, p);
+        var cell = Engine.cell(p);
+        if (type.equals(originalBiomes.get(cell))) return;
+        BiomeCell.allMatch(BiomeCell.origin(p), at -> {
+            var point = Engine.cell(at);
+            read(engine, point);
+            if (!allows(point)) throw new IllegalArgumentException("群系单元受遮罩保护");
+            return true;
+        });
+        biomes.put(cell, type);
+        checkSize();
+    }
+
+    void spawn(Engine engine, PasteProjection.Spawn entity) {
+        var point = Engine.cell(entity.position().toBlockPoint());
+        read(engine, point);
+        if (!allows(point)) throw new IllegalArgumentException("实体落点受遮罩保护");
+        spawns.add(entity);
+        checkSize();
+    }
+
+    void remove(Engine engine, Entity entity) {
+        var point = Engine.cell(entity.getLocation().toVector().toBlockPoint());
+        read(engine, point);
+        if (!allows(point)) throw new IllegalArgumentException("源实体受遮罩保护");
+        removals.add(new Removal(entity, entity.getLocation()));
+        checkSize();
+    }
+
+    private void checkSize() {
+        if (size() > limit) throw new IllegalArgumentException("超过引擎本次修改上限 " + limit + " 格");
     }
 
     void underlay(Map<Cell, BaseBlock> previous) {
@@ -136,7 +193,7 @@ final class Draft {
         } else {
             if (!allows(point)) return;
             after.put(point, block);
-            if (after.size() > limit) throw new IllegalArgumentException("超过引擎本次修改上限 " + limit + " 格");
+            checkSize();
         }
         samples = null;
     }
@@ -145,6 +202,7 @@ final class Draft {
         if (samples == null) {
             var blocks = new LinkedHashMap<Cell, String>();
             after.forEach((cell, block) -> blocks.put(cell, block.toImmutableState().getAsString()));
+            biomes.keySet().forEach(p -> blocks.putIfAbsent(p, before.get(p).toImmutableState().getAsString()));
             samples = Samples.encode(blocks);
         }
         return samples;
@@ -181,8 +239,28 @@ final class Draft {
         permissions.forEach(session::require);
         if (validateSource != null) validateSource.run();
         if (System.nanoTime() - created > LIFETIME) throw new IllegalStateException("预览已过期，请重新预览");
-        if (after.size() > checkLimits(engine)) throw new IllegalStateException("修改上限已变更");
+        if (size() > checkLimits(engine)) throw new IllegalStateException("修改上限已变更");
         if (engine.local.getMask() != mask) throw new IllegalStateException("WorldEdit 遮罩已变更");
+        for (var entry : originalBiomes.entrySet()) {
+            var p = Engine.vector(entry.getKey());
+            if (!entry.getValue().equals(engine.peer.actor().getWorld().getBiome(p))) {
+                throw new IllegalStateException("群系已发生变化，请重新预览");
+            }
+        }
+        for (var p : biomes.keySet()) {
+            if (!BiomeCell.allMatch(BiomeCell.origin(Engine.vector(p)), at -> allows(Engine.cell(at)))) {
+                throw new IllegalStateException("群系单元遮罩已变化");
+            }
+        }
+        for (var removal : removals) {
+            if (removal.entity().getState() == null || !removal.entity().getLocation().toVector().equals(removal.location().toVector())
+                    || !allows(Engine.cell(removal.location().toVector().toBlockPoint()))) {
+                throw new IllegalStateException("源实体或遮罩已改变，请重新预览");
+            }
+        }
+        for (var spawn : spawns) {
+            if (!allows(Engine.cell(spawn.position().toBlockPoint()))) throw new IllegalStateException("实体遮罩已变化");
+        }
         var changed = new Conflicts.Counter();
         for (var entry : before.entrySet()) {
             var point = entry.getKey();
@@ -215,7 +293,7 @@ final class Draft {
         if (changed.total() != 0) {
             return session.state(Op.ERROR, "方块已变化 · " + changed.total() + " 格，请重新预览", changed);
         }
-        if (after.isEmpty()) return session.state(Op.RESULT, "没有需要修改的方块" + report());
+        if (size() == 0) return session.state(Op.RESULT, "没有需要修改的方块" + report());
         var queue = engine.peer.jobs().fastEdit();
         if (queue != null) session.host.checkCapacity();
         engine.prepareHistory();
@@ -248,11 +326,12 @@ final class Draft {
         }
     }
 
-    private record WriteResult(List<Reversals.Change> changes, String reason) {}
+    private record WriteResult(List<Reversals.Change> changes, int extras, String reason) {}
 
     private WriteResult write(EditSession edit) {
         var changes = new ArrayList<Reversals.Change>();
         String reason = "";
+        int extras = 0;
         try (edit) {
             for (var entry : after.entrySet()) {
                 var point = entry.getKey();
@@ -266,10 +345,19 @@ final class Draft {
                     changes.add(new Reversals.Change(point, old, entry.getValue()));
                 }
             }
+            for (var entry : biomes.entrySet()) {
+                if (edit.setBiome(Engine.vector(entry.getKey()), entry.getValue())) extras++;
+            }
+            for (var spawn : spawns) {
+                if (edit.createEntity(new Location(edit, spawn.position(), spawn.direction()), spawn.state()) == null) {
+                    throw new IllegalStateException("实体写入失败");
+                }
+                extras++;
+            }
         } catch (MaxChangedBlocksException reached) {
             reason = " · 已达到引擎上限";
         }
-        return new WriteResult(changes, reason);
+        return new WriteResult(changes, extras, reason);
     }
 
     private static void remember(Engine engine, EditSession edit) {
@@ -281,11 +369,19 @@ final class Draft {
     }
 
     private Message complete(Engine engine, Session session, EditSession edit, WriteResult result) {
-        int written = result.changes().size();
-        session.history.saved.add(session, this, edit, result.changes(), engine.peer.jobs().fastEdit() != null);
+        int written = result.changes().size() + result.extras();
+        if (written == size() - removals.size() && result.reason().isEmpty()) {
+            for (var removal : removals) {
+                if (removal.entity().getLocation().toVector().equals(removal.location().toVector())
+                        && removal.entity().remove()) written++;
+            }
+        }
+        if (biomes.isEmpty() && spawns.isEmpty() && removals.isEmpty()) {
+            session.history.saved.add(session, this, edit, result.changes(), engine.peer.jobs().fastEdit() != null);
+        }
         if (copyAfterWrite != null && written > 0) engine.local.setClipboard(copyAfterWrite);
         String reason = result.reason();
-        if (written != after.size() && reason.isEmpty()) reason = " · 其余方块未通过引擎检查";
-        return session.state(Op.RESULT, "已写入 " + written + " / " + after.size() + " 格" + reason + report());
+        if (written != size() && reason.isEmpty()) reason = " · 其余方块未通过引擎检查";
+        return session.state(Op.RESULT, "已写入 " + written + " / " + size() + " 格" + reason + report());
     }
 }

@@ -33,6 +33,17 @@ final class RemoteHistory {
         if (editor.allowed(row.position() < page.cursor() ? "undo" : "redo")) act(row, "seek");
     }
 
+    void mark(HistoryPage.Row row, String title) {
+        if (!editor.extended || !ready() || page == null || !page.rows().contains(row)) return;
+        boolean marked = row.label().startsWith("★ ");
+        if (title.contains("|") || title.length() > 32) {
+            error = "名称最多 32 个字符，不能包含 |";
+            return;
+        }
+        editor.send(Op.HISTORY, Map.of("action", marked ? "unmark" : "mark", "title", title,
+                "version", Long.toString(page.version()), "position", Integer.toString(row.position())));
+    }
+
     void reverse(HistoryPage.Row row) {
         if (row.reverse() && editor.allowed("history.reverse")) act(row, "reverse");
     }

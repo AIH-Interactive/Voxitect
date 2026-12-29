@@ -15,6 +15,7 @@ final class RemoteTools {
     private final RemoteEditor editor;
     private final List<Cell> redo = new ArrayList<>();
     final List<Cell> points = new ArrayList<>();
+    final RemoteSettings settings = new RemoteSettings();
     Tool tool = Tool.BOX;
     String combine = "replace";
     boolean freehand;
@@ -46,7 +47,9 @@ final class RemoteTools {
     }
 
     boolean allowed(Tool choice) {
-        return editor.allowed(choice.permission)
+        return (!choice.extended() || editor.extended) && editor.allowed(choice.permission)
+                && (!choice.needsPaste() || editor.allowed("clipboard.paste"))
+                && (choice != Tool.MIRROR || editor.allowed("clipboard.flip") || editor.allowed("clipboard.rotate"))
                 && (choice != Tool.WAND && choice != Tool.FILTER || editor.allowed("analysis.distr"));
     }
 
@@ -63,8 +66,16 @@ final class RemoteTools {
         editor.gizmo.cancel();
         editor.camera.design.begin(Drafting.Mode.NONE);
         tool = choice;
+        settings.clear();
+        if (choice == Tool.ROAD && editor.extended && editor.block.equals("minecraft:stone")) {
+            editor.block = "minecraft:gray_concrete";
+        }
+        height = 1;
+        count = choice == Tool.HOLLOW ? 1 : 2;
         chance = choice == Tool.SCATTER || choice == Tool.STAMP ? 35 : 100;
         radius = choice.group == Tool.Group.BRUSH || choice.group == Tool.Group.TERRAIN ? 2 : 0;
+        if (choice.pathEditor() && editor.extended) radius = 4;
+        if (choice == Tool.BALL || choice == Tool.BUILD_CYLINDER) radius = 3;
         if (choice == Tool.EXPRESSION) {
             radius = 3;
             if (editor.from.equals("minecraft:air")) editor.from = "minecraft:black_concrete";
@@ -82,12 +93,14 @@ final class RemoteTools {
     }
 
     boolean collectStroke() {
-        return tool.stroke() || tool == Tool.TRACE || tool == Tool.LASSO
+        return tool == Tool.BIOME || tool.stroke() || tool == Tool.TRACE || tool == Tool.LASSO
                 || tool.group == Tool.Group.PATH && freehand;
     }
 
     void reset() {
         drawing = false;
+        settings.resetPoints();
+        editor.scatter.clear();
         redo.clear();
         points.clear();
     }
@@ -118,6 +131,7 @@ final class RemoteTools {
         }
         if (collectStroke() || tool.minimum == 1 || tool == Tool.BOX && points.size() >= 2) reset();
         drawing = true;
+        settings.hit(face);
         point(p, face);
         return true;
     }
@@ -125,6 +139,9 @@ final class RemoteTools {
     void point(Cell p, Cell face) {
         if (!drawing || p == null) return;
         if (onFace && face != null) p = p.offset(face.x(), face.y(), face.z());
+        if (tool.pathEditor() && settings.enabled("lockHeight") && !points.isEmpty()) {
+            p = new Cell(p.x(), points.get(0).y(), p.z());
+        }
         if (points.size() >= PathPoints.LIMIT) {
             editor.status = "控制点已达上限，请分段绘制";
             return;
@@ -179,7 +196,14 @@ final class RemoteTools {
             fields.put("renew", Boolean.toString(renew));
             fields.put("supported", Boolean.toString(supported));
         }
-        byte[] data = PathPoints.encode(points);
-        editor.send(tool.group == Tool.Group.SELECT ? Op.SELECT : Op.PREVIEW, fields, data);
+        try {
+            if (editor.extended) {
+                settings.describe(this, fields);
+                if (tool == Tool.STAMP) editor.scatter.describe(fields, points);
+            }
+            editor.send(tool.group == Tool.Group.SELECT ? Op.SELECT : Op.PREVIEW, fields, PathPoints.encode(points));
+        } catch (IllegalArgumentException invalid) {
+            editor.status = invalid.getMessage();
+        }
     }
 }
