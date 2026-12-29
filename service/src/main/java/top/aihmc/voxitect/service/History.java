@@ -14,6 +14,7 @@ final class History {
     private HistoryStack stack;
     private HistoryPage page;
     private long version;
+    private final java.util.Map<Object, String> milestones = new java.util.WeakHashMap<>();
 
     History(Reversals saved) {
         this.saved = saved;
@@ -37,6 +38,20 @@ final class History {
                 .orElseThrow(() -> new IllegalArgumentException("历史位置超出当前列表"));
         var snapshot = stack;
         snapshot.verify(HistoryStack.read(engine), snapshot.cursor());
+        if (action.equals("mark") || action.equals("unmark")) {
+            if (target <= 0 || !snapshot.available(target - 1, engine.peer.actor().getWorld())) {
+                throw new IllegalArgumentException("不能标记此记录");
+            }
+            var entry = snapshot.entries()[target - 1];
+            if (action.equals("mark")) {
+                String title = request.get("title", "").strip();
+                if (title.length() > 32 || title.contains("|") || title.chars().anyMatch(Character::isISOControl)) {
+                    throw new IllegalArgumentException("里程碑名称最多 32 字");
+                }
+                milestones.put(entry, title.isEmpty() ? "里程碑" : title);
+            } else milestones.remove(entry);
+            return list(engine, session, "里程碑已更新");
+        }
         if (action.equals("reverse") && row.reverse()) {
             var record = saved.lookup(snapshot.entries()[target - 1]);
             if (record == null) throw new IllegalStateException("本次会话没有可核对的写入记录");
@@ -88,6 +103,7 @@ final class History {
             }
             var savedEdit = saved.lookup(entry);
             String label = savedEdit == null ? "引擎记录 · 仅定位" : label(savedEdit.tool());
+            if (milestones.containsKey(entry)) label = "★ " + milestones.get(entry) + " · " + label;
             int count = savedEdit == null ? -1 : savedEdit.changes().size();
             boolean reverse = pos <= cursor && savedEdit != null && savedEdit.authorized(session);
             rows.add(new HistoryPage.Row(pos, label, count, seek, reverse));
@@ -99,6 +115,8 @@ final class History {
 
     private static String label(String tool) {
         return switch (tool) {
+            case top.aihmc.voxitect.protocol.Construction.WALL -> "路径墙体";
+            case top.aihmc.voxitect.protocol.Construction.PRISM -> "轮廓拉伸";
             case "region.set" -> "填充";
             case "region.replace" -> "替换";
             case "history.reverse" -> "独立恢复";

@@ -17,11 +17,14 @@ final class RemotePalette {
         return switch (operation) {
             case BOX -> EditorTool.SELECT;
             case CYLINDER, ELLIPSOID, POLYGON, LASSO, CONVEX, WAND, TRACE, FILTER -> EditorTool.SHAPE;
-            case DRAW, ERASE, LINE, WALLS, HOLLOW, STACK -> EditorTool.BUILD;
-            case PAINT, NOISE, GRADIENT, FLOOD, RAISE, LEVEL, SLOPE, SMOOTH, SCULPT -> EditorTool.BRUSH;
-            case PATH, ROAD, SWEEP -> EditorTool.PATH;
+            case DRAW, ERASE, LINE, WALLS, HOLLOW, STACK, BALL, BUILD_CYLINDER, FACES, ARRAY,
+                    EXTRUDE, SMEAR, CONNECTED_ERASE, MIRROR -> EditorTool.BUILD;
+            case PAINT, NOISE, GRADIENT, FLOOD, RAISE, LEVEL, SLOPE, SMOOTH, SCULPT,
+                    BIOME, ROCK, WELD, MELT, SMOOTH_3D, DISTORT, ROUGH, BLEND, CRACK -> EditorTool.BRUSH;
+            case PATH, ROAD, SWEEP, STRIP, PIPE, TUBE_BOX, PATCH, FAN, MESH, LATHE, SUPER, TEXT,
+                    ROTATE_ARRAY, TWIST -> EditorTool.PATH;
             case SCATTER, STAMP -> EditorTool.SCATTER;
-            case CUT, MOVE, PASTE -> EditorTool.CLIPBOARD;
+            case CUT, MOVE, PASTE, CLONE -> EditorTool.CLIPBOARD;
             case EXPRESSION -> EditorTool.EXPRESSION;
             case FLUID -> EditorTool.FLUID;
         };
@@ -37,7 +40,8 @@ final class RemotePalette {
 
     boolean visible(EditorTool category) {
         return switch (category) {
-            case HAND, LIBRARY -> true;
+            case HAND, LIBRARY, INSPECT, RULER, NOTE -> true;
+            case DRAFTS -> editor.extended;
             case SHIFT -> editor.allowed("selection.shift") || editor.allowed("selection.expand")
                     || editor.allowed("selection.contract");
             case MATERIAL -> editor.allowed("region.set") || editor.allowed("region.replace");
@@ -57,6 +61,11 @@ final class RemotePalette {
         return !editor.library.visible && mode == null && editor.tools.allowed(editor.tools.tool);
     }
 
+    void activate(Tool tool) {
+        mode = null;
+        editor.tools.choose(tool);
+    }
+
     void sync() {
         if (mode != null && !visible(mode)) mode = null;
         if (mode != null || editor.library.visible || editor.tools.allowed(editor.tools.tool)) return;
@@ -71,6 +80,7 @@ final class RemotePalette {
     boolean canSelect(EditorTool category) {
         if (!editor.active() || editor.busy || !visible(category)) return false;
         if (category == EditorTool.LIBRARY) return editor.library.ready();
+        if (category == EditorTool.DRAFTS) return true;
         if (category == EditorTool.HISTORY) return editor.timeline.ready();
         if (category == selected()) return true;
         return !editor.hasDraft() || first(category, true) != null;
@@ -84,6 +94,7 @@ final class RemotePalette {
             return;
         }
         editor.library.visible = false;
+        editor.timeline.page = null;
         if (category == EditorTool.HISTORY) {
             editor.timeline.refresh();
             return;
@@ -91,6 +102,7 @@ final class RemotePalette {
         if (category == selected() && (mode != null || operationActive())) return;
         Tool target = first(category, true);
         mode = target == null ? category : null;
+        editor.scene.clear();
         editor.tools.reset();
         editor.gizmo.cancel();
         editor.anchor = null;

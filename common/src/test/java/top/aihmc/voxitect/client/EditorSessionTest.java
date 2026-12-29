@@ -23,6 +23,53 @@ class EditorSessionTest {
         return new RemoteEditor(state, () -> true, sent::add, Path.of("blueprints"));
     }
 
+    private RemoteEditor extended(String grants) {
+        var state = Message.of(Op.STATE, 2, 25, 1, Map.of(
+                "server", "Paper", "engine", "FastAsyncWorldEdit", "world", "overworld", "grants", grants,
+                "a", "1,2,3", "b", "2,3,4", "volume", "8", Tool.FEATURE, "1"));
+        return new RemoteEditor(state, () -> true, sent::add, Path.of("blueprints"));
+    }
+
+    @Test
+    void extendedPaletteNeedsBothCapabilityAndIndividualPermissions() {
+        assertFalse(editor("use,region.set").tools.allowed(Tool.BALL));
+        var editor = extended("use,region.set,clipboard.copy,region.faces");
+        assertTrue(editor.tools.allowed(Tool.BALL));
+        assertTrue(editor.tools.allowed(Tool.FACES));
+        assertFalse(editor.tools.allowed(Tool.BIOME));
+        assertFalse(editor.tools.allowed(Tool.CLONE));
+        assertFalse(editor.tools.allowed(Tool.TWIST));
+        assertTrue(editor.palette.visible(EditorTool.DRAFTS));
+        assertTrue(editor.palette.visible(EditorTool.NOTE));
+        assertTrue(editor.palette.visible(EditorTool.RULER));
+        assertTrue(editor.palette.visible(EditorTool.INSPECT));
+        for (var tool : Tool.values()) assertNotNull(RemotePalette.category(tool));
+    }
+
+    @Test
+    void roadAndBrushSendTheirOwnParametersWithoutLocalEngine() {
+        var editor = extended("use,region.set");
+        editor.tools.choose(Tool.ROAD);
+        editor.tools.settings.set("stripe", "minecraft:gold_block");
+        editor.tools.radius = 7;
+        editor.tools.points.add(new Cell(1, 3, 5));
+        editor.tools.points.add(new Cell(3, 3, 5));
+        editor.tools.submit();
+        var road = Message.decode(sent.get(0).encode());
+        assertEquals(Op.PREVIEW, road.op());
+        assertEquals("true", road.require(Tool.FEATURE));
+        assertEquals("7", road.require("radius"));
+        assertEquals("minecraft:gold_block", road.require("stripe"));
+        editor.receive(Message.of(Op.ERROR, road.request(), 25, 1, Map.of("status", "rejected")));
+        editor.tools.choose(Tool.GRADIENT);
+        editor.tools.seed = 123;
+        editor.tools.points.add(new Cell(1, 3, 5));
+        editor.tools.points.add(new Cell(3, 3, 5));
+        editor.tools.submit();
+        assertEquals("123", sent.get(1).require("seed"));
+        assertFalse(sent.get(1).fields().containsKey("stripe"));
+    }
+
     @Test
     void commonEntryAndRemoteSignaturesResolveWithoutLocalBindings() {
         if (Boolean.getBoolean("voxitect.test.noWorldEdit")) {

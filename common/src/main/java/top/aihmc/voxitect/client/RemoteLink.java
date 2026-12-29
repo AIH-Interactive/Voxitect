@@ -121,7 +121,8 @@ final class RemoteLink {
                 }
                 long expected = session;
                 var root = platform.blueprintRoot();
-                editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send, root);
+                editor = new RemoteEditor(message, () -> session == expected && editor != null, this::send, root,
+                        client.getCurrentServer() == null ? "local" : client.getCurrentServer().ip);
                 deadline = 0;
                 platform.show(client, editor);
                 if (editor != null) editor.start();
