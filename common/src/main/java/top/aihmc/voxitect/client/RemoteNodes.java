@@ -24,6 +24,15 @@ final class RemoteNodes {
     private final ImString position = new ImString(64);
     private int last = -1;
 
+    int selected(int count) {
+        return Math.min(active[0], count - 1);
+    }
+
+    void select(int index) {
+        active[0] = index;
+        last = -1;
+    }
+
     void clear() {
         changes.clear();
         last = -1;

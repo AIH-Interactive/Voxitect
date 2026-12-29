@@ -15,7 +15,7 @@ final class RemoteSettings {
     private final Map<String, String> values = new HashMap<>();
     private final Map<String, ImString> inputs = new HashMap<>();
     private final int[] slider = new int[1];
-    private final RemoteNodes nodes = new RemoteNodes();
+    final RemoteNodes nodes = new RemoteNodes();
     private int face;
     private static final String[] AXES = {"命中面", "+X", "−X", "+Y", "−Y", "+Z", "−Z"};
     private static final String[] SIDES = {"0,1,0", "1,0,0", "-1,0,0", "0,1,0", "0,-1,0", "0,0,1", "0,0,-1"};
