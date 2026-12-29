@@ -82,7 +82,7 @@ final class RemoteGestures extends EditorViewport {
                 io.getDisplaySizeX(),
                 io.getDisplaySizeY(),
                 new GizmoProjection.Point(x, y),
-                canStart,
+                canStart && !io.getKeyAlt(),
                 ImGui.isMouseClicked(0),
                 ImGui.isMouseDown(0));
     }
@@ -233,7 +233,7 @@ final class RemoteGestures extends EditorViewport {
                     last = null;
                     continue;
                 }
-                if (last != null) {
+                if (last != null && editor.tools.tool != Tool.STAMP) {
                     Gizmos.line(center(last), center(p), 0xFFFFD78A, 2).setAlwaysOnTop();
                 }
                 Gizmos.point(center(p), 0xFFFFD78A, 6).setAlwaysOnTop();

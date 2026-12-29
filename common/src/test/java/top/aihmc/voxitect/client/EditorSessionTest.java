@@ -31,6 +31,30 @@ class EditorSessionTest {
     }
 
     @Test
+    void switchingToolsWaitsForShelfAndKeepsRejectedPreview() {
+        var editor = extended("use,region.set,selection.pos");
+        editor.tools.choose(Tool.ROAD);
+        editor.tools.points.add(new Cell(1, 3, 5));
+        editor.tools.points.add(new Cell(2, 3, 5));
+        editor.tools.selectPoint(1);
+        assertEquals(1, editor.tools.activePoint());
+        editor.preview = "ROAD";
+        editor.changes = 24;
+        assertEquals(-1, editor.tools.activePoint());
+        editor.palette.select(EditorTool.SELECT);
+        assertEquals("save", sent.get(0).require("shelf"));
+        editor.receive(Message.of(Op.ERROR, 3, 25, 1, Map.of("status", "full")));
+        assertEquals(EditorTool.PATH, editor.palette.selected());
+        assertTrue(editor.hasDraft());
+        assertEquals(2, editor.tools.points.size());
+        editor.palette.select(EditorTool.SELECT);
+        editor.receive(Message.of(Op.STATE, 4, 25, 2, Map.of("snapshot", "true", "shelf", "1:ROAD:24")));
+        assertEquals(EditorTool.SELECT, editor.palette.selected());
+        assertEquals("1:ROAD:24", editor.shelf);
+        assertTrue(editor.tools.points.isEmpty());
+    }
+
+    @Test
     void extendedPaletteNeedsBothCapabilityAndIndividualPermissions() {
         assertFalse(editor("use,region.set").tools.allowed(Tool.BALL));
         var editor = extended("use,region.set,clipboard.copy,region.faces");
