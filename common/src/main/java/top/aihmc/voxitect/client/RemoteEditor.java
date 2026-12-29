@@ -309,6 +309,7 @@ public final class RemoteEditor {
         if (response.op() == Op.COPY) scatter.receive(this, response);
         timeline.receive(response, lastOp);
         library.receive(response, lastOp);
+        if (lastOp == Op.STATUS) palette.saved(response.op() == Op.STATE);
         switch (response.op()) {
             case MATERIALS -> catalog(response);
             case ANALYZE -> distribution = response.require("distribution");

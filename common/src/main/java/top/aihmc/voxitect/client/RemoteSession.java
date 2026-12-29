@@ -42,6 +42,7 @@ final class RemoteSession extends EditorSession {
     @Override
     String tooltip(EditorTool tool) {
         return switch (tool) {
+            case DRAFTS -> "草稿架: 切换到不兼容的工具时自动暂存，仅限本次连接及预览有效期内";
             case SHIFT -> editor.allowed("selection.shift") ? tool.tooltip() : "调整选框范围";
             case SHAPE, BUILD, BRUSH, MATERIAL, PATH, SCATTER, CLIPBOARD, HISTORY -> tool.label;
             default -> tool.tooltip();

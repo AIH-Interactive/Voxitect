@@ -15,10 +15,14 @@ final class RemoteGizmo extends GizmoProjection {
     private Point start;
     private Axis axis;
     private Cell.Bounds base;
+    private Cell pointBase;
+    private int pointIndex = -1;
 
     void cancel() {
         active = hot = null;
         base = null;
+        pointBase = null;
+        pointIndex = -1;
         layout = null;
     }
 
@@ -41,6 +45,11 @@ final class RemoteGizmo extends GizmoProjection {
 
     boolean update(RemoteEditor editor, Camera camera, float width, float height, Point mouse,
                    boolean canStart, boolean pressed, boolean down) {
+        int index = editor.tools.activePoint();
+        if (index >= 0 && !editor.busy) {
+            return updatePoint(editor, camera, width, height, index, mouse, canStart, pressed, down);
+        }
+        if (pointBase != null) cancel();
         boolean move = editor.allowed("selection.shift");
         boolean resize = editor.allowed("selection.expand") || editor.allowed("selection.contract");
         boolean selection = editor.palette.selected() == EditorTool.SHIFT
@@ -81,6 +90,52 @@ final class RemoteGizmo extends GizmoProjection {
             editor.dragging = null;
             cancel();
         }
+        return true;
+    }
+
+    private boolean updatePoint(RemoteEditor editor, Camera camera, float width, float height, int index,
+                                Point mouse, boolean canStart, boolean pressed, boolean down) {
+        var tools = editor.tools;
+        if (active != null && pointIndex != index) cancel();
+        var point = tools.points.get(index);
+        var pivot = new Vec3(point.x() + 0.5, point.y() + 0.5, point.z() + 0.5);
+        var projection = camera.getViewRotationProjectionMatrix(new Matrix4f());
+        var origin = camera.position();
+        layout = layout(projection, origin, width, height, pivot, null, false, null);
+        hot = layout == null || !canStart ? null : layout.pick(mouse);
+        if (active == null && canStart && pressed) {
+            if (hot == null) {
+                int hit = -1;
+                float distance = 10f;
+                for (int i = 0; i < tools.points.size(); i++) {
+                    var screen = RemoteSceneGuides.projectPoint(projection, origin, width, height, tools.points.get(i));
+                    if (screen == null) continue;
+                    float delta = screen.minus(mouse).length();
+                    if (delta < distance) {
+                        hit = i;
+                        distance = delta;
+                    }
+                }
+                if (hit < 0) return false;
+                tools.selectPoint(hit);
+                return true;
+            }
+            active = hot;
+            pointBase = point;
+            pointIndex = index;
+            start = mouse;
+            axis = layout.axes().get(active.axis);
+        }
+        if (active == null) return false;
+        int amount = Math.max(-256, Math.min(256, axis.motion(mouse.minus(start))));
+        try {
+            var next = pointBase.offset(active.axis == 0 ? amount : 0, active.axis == 1 ? amount : 0,
+                    active.axis == 2 ? amount : 0);
+            tools.points.set(index, next);
+        } catch (IllegalArgumentException outside) {
+            editor.status = outside.getMessage();
+        }
+        if (!down) cancel();
         return true;
     }
 }

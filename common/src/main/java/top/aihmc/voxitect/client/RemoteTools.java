@@ -87,6 +87,19 @@ final class RemoteTools {
         editor.status = choice.label;
     }
 
+    int activePoint() {
+        if (!editor.extended || !editor.palette.operationActive() || editor.hasDraft() || drawing || points.isEmpty()) {
+            return -1;
+        }
+        if (tool == Tool.STAMP) return editor.scatter.selected(points.size());
+        return tool.pathEditor() ? settings.nodes.selected(points.size()) : -1;
+    }
+
+    void selectPoint(int index) {
+        if (tool == Tool.STAMP) editor.scatter.select(index);
+        else settings.nodes.select(index);
+    }
+
     boolean standardBox() {
         return tool == Tool.BOX && combine.equals("replace");
     }
@@ -147,6 +160,7 @@ final class RemoteTools {
         }
         if (points.isEmpty() || !p.equals(points.getLast())) {
             points.add(p);
+            if (tool.pathEditor()) settings.nodes.select(points.size() - 1);
             redo.clear();
         }
     }

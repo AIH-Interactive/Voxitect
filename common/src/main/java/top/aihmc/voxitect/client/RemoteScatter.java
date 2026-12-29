@@ -49,6 +49,14 @@ final class RemoteScatter {
         }
     }
 
+    int selected(int count) {
+        return variants.size() == count ? Math.min(index[0], count - 1) : -1;
+    }
+
+    void select(int candidate) {
+        index[0] = candidate;
+    }
+
     void clear() {
         variants.clear();
         index[0] = 0;
