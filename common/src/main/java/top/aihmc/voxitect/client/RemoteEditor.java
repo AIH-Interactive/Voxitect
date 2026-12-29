@@ -21,6 +21,12 @@ import java.util.function.Consumer;
 public final class RemoteEditor {
     final EditorCamera camera = new EditorCamera();
     final RemoteGizmo gizmo = new RemoteGizmo();
+    final RemoteScatter scatter = new RemoteScatter();
+    final RemoteSettings materialOptions = new RemoteSettings();
+    final RemoteScene scene;
+    Cell reference;
+    boolean analyzeStates;
+    String shelf = "";
     final RemoteTools tools = new RemoteTools(this);
     final RemotePalette palette = new RemotePalette(this);
     boolean showGuides = true;
@@ -51,6 +57,7 @@ public final class RemoteEditor {
     int masked;
     Map<Cell, String> samples = Map.of();
     private boolean sampleFilter;
+    final boolean extended;
     final boolean construction;
     final String server;
     final String dimension;
@@ -66,6 +73,11 @@ public final class RemoteEditor {
     boolean busy;
 
     public RemoteEditor(Message state, BooleanSupplier current, Consumer<Message> sender, java.nio.file.Path localRoot) {
+        this(state, current, sender, localRoot, state.require("server"));
+    }
+
+    public RemoteEditor(Message state, BooleanSupplier current, Consumer<Message> sender,
+                        java.nio.file.Path localRoot, String address) {
         this.current = current;
         this.localRoot = localRoot;
         this.sender = sender;
@@ -74,6 +86,11 @@ public final class RemoteEditor {
         server = state.require("server");
         dimension = state.require("world");
         engine = state.require("engine");
+        var key = java.util.UUID.nameUUIDFromBytes((address + "/" + server + "/" + dimension)
+                .getBytes(java.nio.charset.StandardCharsets.UTF_8));
+        scene = new RemoteScene(this, new WorkspaceFiles(localRoot.toAbsolutePath().resolveSibling("remote").resolve(key.toString())));
+        scene.load();
+        extended = state.get(Tool.FEATURE, "").equals("1");
         construction = state.get(Construction.FEATURE, "").equals("1");
         permissions = permissions(state);
         library = new RemoteLibrary(this, state, localRoot);
@@ -107,6 +124,7 @@ public final class RemoteEditor {
 
     public void start() {
         if (allowed("region.set") || allowed("region.replace") || allowed("region.line") || allowed("region.walls")
+                || allowed("region.faces") || allowed("biome.set")
                 || allowed("selection.pos") && allowed("analysis.distr")) {
             send(Op.MATERIALS, Map.of("start", "0"));
         }
@@ -134,7 +152,7 @@ public final class RemoteEditor {
     }
 
     void analyze() {
-        if (allowed("analysis.distr") && box != null) send(Op.ANALYZE, Map.of());
+        if (allowed("analysis.distr") && box != null) send(Op.ANALYZE, Map.of("states", Boolean.toString(analyzeStates)));
     }
 
     void sample(Cell point, boolean filter) {
@@ -146,11 +164,16 @@ public final class RemoteEditor {
     void fill(boolean replace) {
         String action = replace ? "region.replace" : "region.set";
         if (!allowed(action) || box == null || !materialsReady) return;
-        send(Op.PREVIEW, Map.of("tool", action, "block", block, "from", from));
+        var fields = new java.util.HashMap<>(Map.of("tool", action, "block", block, "from", from));
+        if (extended) materialOptions.describe(null, fields);
+        send(Op.PREVIEW, fields);
     }
 
     void copy() {
-        if (allowed("clipboard.copy") && box != null && !hasDraft()) send(Op.COPY, Map.of());
+        if (!allowed("clipboard.copy") || box == null || hasDraft()) return;
+        var fields = new java.util.HashMap<String, String>();
+        if (extended && palette.selected() == EditorTool.CLIPBOARD) tools.settings.describe(null, fields);
+        send(Op.COPY, fields);
     }
 
     boolean canConfirm() {
@@ -241,6 +264,7 @@ public final class RemoteEditor {
         box = a.isEmpty() ? null : Cell.parse(a).to(Cell.parse(state.require("b")));
         volume = Long.parseLong(state.get("volume", "0"));
         composite = Boolean.parseBoolean(state.get("composite", "false"));
+        shelf = state.get("shelf", "");
         preview = state.get("tool", "");
         conflicts = Conflicts.read(state);
         skipped = Integer.parseInt(state.get("skipped", "0"));
@@ -283,7 +307,14 @@ public final class RemoteEditor {
 
     void send(Op op, Map<String, String> values, byte[] data) {
         if (!active() || busy) return;
-        var request = new Message(op, ++sequence, session, revision, values, data);
+        var request = new Message(op, sequence + 1, session, revision, values, data);
+        try {
+            request.encode();
+        } catch (IllegalArgumentException invalid) {
+            status = invalid.getMessage();
+            return;
+        }
+        sequence++;
         lastOp = op;
         busy = true;
         sender.accept(request);
@@ -318,6 +349,7 @@ public final class RemoteEditor {
                 pointStep = null;
             }
         }
+        if (response.op() == Op.COPY) scatter.receive(this, response);
         timeline.receive(response, lastOp);
         library.receive(response, lastOp);
         switch (response.op()) {

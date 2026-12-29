@@ -13,7 +13,7 @@ Minecraft Java 1.21.1 使用 Java 21 和原版 OpenGL。按加载器选一个包
 
 单机、局域网宿主和模组专用服另装 [WorldEdit 7.3.8](https://modrinth.com/plugin/worldedit/version/WTAFvuRx)。单机缺少 WE 时按 **Y** 会在聊天框提示安装，编辑器保持关闭。模组专用服缺少 WE 时中止启动。专用服不加载客户端界面或原生库。进入已接入的多人服时，客户端可以不装 WE。
 
-插件服在 `plugins/` 安装 `voxitect-bridge-0.1.0.jar` 和匹配的 WorldEdit 或 FastAsyncWorldEdit，启用其中一种。Voxitect 不限制引擎版本，推荐选择已验证的组合。
+插件服在 `plugins/` 安装 `voxitect-bridge-0.1.3.jar` 和匹配的 WorldEdit 或 FastAsyncWorldEdit，启用其中一种。Voxitect 不限制引擎版本，推荐选择已验证的组合。
 
 | 同版直连 | WorldEdit | FastAsyncWorldEdit |
 | --- | --- | --- |
