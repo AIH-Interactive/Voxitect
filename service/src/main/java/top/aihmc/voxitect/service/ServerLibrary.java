@@ -240,6 +240,10 @@ final class ServerLibrary {
     void checkClipboard(ClipboardHolder holder) {
         var binding = session.host.clipboards.get(player);
         if (binding == null || binding.holder().get() != holder) return;
+        checkBinding(binding);
+    }
+
+    void checkBinding(Binding binding) {
         if (!session.world.equals(binding.world())) throw new IllegalStateException("请在当前世界重新加载蓝图");
         session.require("schematic.load");
         limits.checkBytes(binding.bytes());

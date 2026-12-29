@@ -30,10 +30,14 @@ final class Session {
     boolean liveReview;
     Selection selection;
     Draft draft;
-    final Strokes strokes = new Strokes();
+    Strokes strokes = new Strokes();
+    private record SavedDraft(Draft draft, Strokes strokes, Selection selection) {}
+    private final Map<Integer, SavedDraft> shelf = new java.util.LinkedHashMap<>();
+    private int nextDraft;
     ServerLibrary library;
     boolean libraryChanged;
     final History history;
+    final Scatter scatter = new Scatter();
 
     Session(Endpoint host, Peer peer, String server, Set<String> grants) {
         this.host = host;
@@ -63,6 +67,7 @@ final class Session {
         fields.put("maxY", Integer.toString(peer.actor().getWorld().getMaxY()));
         fields.put("frame", Integer.toString(Message.LIMIT));
         fields.put(Construction.FEATURE, "1");
+        fields.put(Tool.FEATURE, "1");
         fields.put("grants", String.join(",", grants));
         library.describe(fields);
         fields.put("status", status);
@@ -117,12 +122,14 @@ final class Session {
         if (liveReview && markers.total() > 0) markers.describe(fields);
         fields.put("status", status);
         fields.put("snapshot", "true");
+        fields.put("shelf", shelf.entrySet().stream().map(e -> e.getKey() + ":" + e.getValue().draft.tool
+                + ":" + e.getValue().draft.size()).collect(java.util.stream.Collectors.joining(",")));
         if (selection != null) selection.describe(fields);
         if (draft == null) return selectionState(op, fields);
         fields.put("cursor", Integer.toString(strokes.cursor()));
         fields.put("steps", Integer.toString(strokes.size()));
         fields.put("tool", draft.tool);
-        fields.put("changes", Integer.toString(draft.after.size()));
+        fields.put("changes", Integer.toString(draft.size()));
         if (liveReview && draft.tool.equals("history.reverse")) {
             fields.put("skipped", Integer.toString(draft.skipped.snapshot().total()));
             fields.put("masked", Integer.toString(draft.masked));
@@ -140,14 +147,43 @@ final class Session {
                 "start", Integer.toString(start), "total", Integer.toString(registry.size())));
     }
 
-    private Message analyze(Engine engine) {
+    private Message shelf(Message request) {
+        String action = request.require("shelf");
+        if (action.equals("save")) {
+            if (draft == null || draft.size() == 0) throw new IllegalStateException("当前没有可暂存的预览");
+            int reads = shelf.values().stream().mapToInt(e -> e.draft.before.size()).sum();
+            if (shelf.size() >= 8 || reads + draft.before.size() > Selection.MAX_CELLS) {
+                throw new IllegalStateException("草稿架已满，请先恢复或丢弃旧草稿");
+            }
+            shelf.put(++nextDraft, new SavedDraft(draft, strokes, selection));
+            strokes = new Strokes();
+            draft = null;
+        } else {
+            int key = Integer.parseInt(request.require("id"));
+            var saved = shelf.get(key);
+            if (saved == null) throw new IllegalArgumentException("草稿不存在");
+            if (action.equals("restore")) {
+                if (draft != null) throw new IllegalStateException("请先处理当前预览");
+                if (!Objects.equals(selection, saved.selection)) throw new IllegalStateException("请先恢复原选区");
+                saved.draft.permissions.forEach(this::require);
+                draft = saved.draft;
+                strokes = saved.strokes;
+            } else if (!action.equals("discard")) throw new IllegalArgumentException("未知草稿操作");
+            shelf.remove(key);
+        }
+        revision++;
+        return state(Op.STATE, "草稿架已更新 · " + shelf.size() + " 笔");
+    }
+
+    private Message analyze(Engine engine, Message request) {
         require("analysis.distr");
+        boolean states = Boolean.parseBoolean(request.get("states", "false"));
         var totals = new TreeMap<String, Integer>();
         var selected = requireSelection();
         selected.visit(p -> {
             engine.peer.check(p);
             var block = engine.peer.actor().getWorld().getBlock(Engine.vector(p));
-            totals.merge(block.getBlockType().getId(), 1, Integer::sum);
+            totals.merge(states ? block.getAsString() : block.getBlockType().getId(), 1, Integer::sum);
         });
         var lines = new StringBuilder();
         totals.entrySet().stream().sorted(Map.Entry.<String, Integer>comparingByValue().reversed()).limit(32)
@@ -194,7 +230,7 @@ final class Session {
                 invalidateDraft();
                 yield state(Op.STATE, "已取消选择");
             }
-            case ANALYZE -> analyze(engine);
+            case ANALYZE -> analyze(engine, request);
             case SAMPLE -> {
                 if (!grants.contains("region.set") && !grants.contains("region.replace")) require("analysis.distr");
                 var point = Cell.parse(request.require("p"));
@@ -204,14 +240,23 @@ final class Session {
             }
             case COPY -> {
                 if (draft != null) throw new IllegalStateException("请先处理当前预览");
-                Clipboards.copy(engine, this);
+                if (request.fields().containsKey("scatter")) yield scatter.handle(engine, this, request);
+                if (request.fields().containsKey("inspect")) {
+                    if (!grants.contains("clipboard.copy")) require("clipboard.paste");
+                    var holder = Clipboards.current(engine);
+                    library.checkClipboard(holder);
+                    var clip = holder.getClipboard();
+                    yield reply(Op.COPY, "剪贴板 " + clip.getDimensions() + " · 原点 " + clip.getOrigin()
+                            + " · 实体 " + clip.getEntities().size() + (clip.hasBiomes() ? " · 含群系" : ""));
+                }
+                Clipboards.copy(engine, this, request);
                 revision++;
                 yield state(Op.STATE, "已复制 " + selection.size() + " 格至 WorldEdit 剪贴板");
             }
             case PREVIEW -> {
                 draft = preview(engine, request);
                 revision++;
-                yield state(Op.STATE, "预览 " + draft.after.size() + " 格 · Enter 确认" + draft.detail);
+                yield state(Op.STATE, "预览 " + draft.size() + " 格 · Enter 确认" + draft.detail);
             }
             case STEP -> {
                 draft = strokes.move(engine, Boolean.parseBoolean(request.get("redo", "false")));
@@ -238,7 +283,7 @@ final class Session {
                 revision++;
                 yield state(Op.RESULT, engine.history(redo));
             }
-            case STATUS -> state(Op.STATE, "已刷新");
+            case STATUS -> request.fields().containsKey("shelf") ? shelf(request) : state(Op.STATE, "已刷新");
             default -> reply(Op.ERROR, "服务端不支持此操作");
         };
     }
@@ -262,6 +307,22 @@ final class Session {
         }
         var gesture = Gesture.read(engine, this, request);
         if (draft != null && !gesture.tool().stroke()) throw new IllegalStateException("请先处理当前笔迹");
+        var action = gesture.tool();
+        if (action == Tool.STAMP && gesture.flag("layout")) return scatter.preview(engine, this, gesture);
+        if (action.extended() || gesture.flag(Tool.FEATURE)) {
+            if (action == Tool.STACK && gesture.points().isEmpty()) throw new IllegalArgumentException("请指定堆叠方向");
+            if (action.group == Tool.Group.DRAW || action.group == Tool.Group.BRUSH
+                    || action.group == Tool.Group.TERRAIN || action.pathEditor()) {
+                var plan = new BlockPlan(engine, this, gesture);
+                Draft result = switch (action.group) {
+                    case DRAW -> BuildOps.preview(plan, gesture);
+                    case BRUSH, TERRAIN -> BrushOps.preview(plan, gesture);
+                    case PATH -> PathOps.preview(plan, gesture);
+                    default -> throw new IllegalArgumentException("此工具不支持预览");
+                };
+                return action.stroke() ? strokes.append(engine, result) : result;
+            }
+        }
         if (gesture.tool().group == Tool.Group.CLIPBOARD || gesture.tool().readsClipboard()
                 || gesture.tool() == Tool.STACK) {
             return Clipboards.prepare(engine, this, gesture);
