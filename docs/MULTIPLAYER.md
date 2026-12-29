@@ -1,5 +1,14 @@
 # Voxitect 多人服安装与实测范围
 
+## 联机编辑工具
+
+扩展工具需要本版客户端配合新版模组服务端或 Bridge 0.1.3。使用旧服务端时，客户端按握手能力显示可用操作。客户端可不安装 WorldEdit。建造、笔刷、路径、剪贴板及蓝图散布由服务端计算并在确认时复核，权限不足的操作不会因同组其他工具可用而开放。
+
+- 在「路径与建模」选择公路，调整半径、曲线、标线和支撑。可从蓝图库加载单层、奇数宽度的路面截面。文字建造使用客户端字体，服务端仅接收有界字形。
+- 蓝图散布可从蓝图库或当前剪贴板添加来源，设置权重与间距，从选区生成清单后逐项调整。群系粘贴需要完整覆盖 4×4×4 单元和相应权限。远程库文件传输仍只支持纯方块 Sponge。
+- 参考点、测量和场景标注保存在客户端或当前视图，标注按服务器与维度分开。草稿架属于当前连接，最多 8 份，恢复需保持原选区，沿用原有预览时限。里程碑仅在本次会话有效。
+- 远程材质支持方块状态及逗号分隔的加权列表，遮罩支持方块列表、反选、相邻方块和高度条件。编辑仍受已加载区块、距离、引擎和服务端上限约束。
+
 ## 安装
 
 客户端使用 Minecraft Java 26.2、Java 25、Fabric Loader 0.20.1 或更高兼容版本。在 `mods/` 安装 `voxitect-26.2-fabric-0.1.0-universal.jar` 和 [Fabric API](https://modrinth.com/mod/fabric-api)。进服编辑可以不装 WorldEdit。单机仍需安装 [WorldEdit Fabric](https://modrinth.com/plugin/worldedit/version/6YnCYPwc)。
@@ -7,7 +16,7 @@
 | 服务端 | 安装位置 | 所需文件 |
 | --- | --- | --- |
 | Fabric 26.2 | `mods/` | 同一个 universal 包、Fabric API、WorldEdit Fabric。实测 Loader 0.20.1、API 0.161.2+26.2、WE 7.4.5、Java 25 |
-| Spigot | `plugins/` | `voxitect-bridge-0.1.0.jar` 和对应版本的 WorldEdit Bukkit 或 FAWE Bukkit |
+| Spigot | `plugins/` | `voxitect-bridge-0.1.3.jar` 和对应版本的 WorldEdit Bukkit 或 FAWE Bukkit |
 | Paper | `plugins/` | 同一个 Bridge 包和对应版本的 WorldEdit Bukkit 或 FAWE。分发行包时选 FAWE Paper |
 
 专用服必须安装 WorldEdit，缺失时 Voxitect 会中止专用服启动。Bridge 必须且只能启用 WorldEdit 或 FAWE 其中一个，缺失、未启用或两个独立引擎并存时会禁用 Bridge。Voxitect 不设引擎版本上下限，请使用能在当前游戏、加载器和 Java 环境运行的版本。

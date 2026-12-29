@@ -18,6 +18,7 @@ final class RemoteHistoryPanel {
                     | ImGuiWindowFlags.NoSavedSettings
                     | ImGuiWindowFlags.NoResize;
 
+    private final imgui.type.ImString title = new imgui.type.ImString(136);
     private final ImBoolean open = new ImBoolean(true);
 
     RemoteHistoryPanel() {}
@@ -73,6 +74,10 @@ final class RemoteHistoryPanel {
             editor.timeline.page = null;
         }
 
+        if (editor.extended) {
+            ImGui.setNextItemWidth(availW);
+            ImGui.inputTextWithHint("##milestone_name", "里程碑名称 · 当前会话", title);
+        }
         EditorWidgets.textWrappedColored(
                 EditorWidgets.COL_TEXT_SECONDARY,
                 "定位会连续撤销或重做。独立恢复需预览确认。");
@@ -93,6 +98,12 @@ final class RemoteHistoryPanel {
                     boolean showSeek = row.seek()
                             && editor.allowed(row.position() < page.cursor() ? "undo" : "redo");
                     boolean showReverse = row.reverse() && canReversePerm;
+                    int previous = row.position() - page.rows().get(0).position() - 1;
+                    var before = previous >= 0 ? page.rows().get(previous) : null;
+                    boolean showBefore = before != null && before.seek()
+                            && editor.allowed(before.position() < page.cursor() ? "undo" : "redo");
+                    boolean showMark = editor.extended && before != null
+                            && !row.label().startsWith("其他世界") && !row.label().startsWith("磁盘记录");
 
                     ImGui.pushID(row.position());
                     try {
@@ -100,11 +111,11 @@ final class RemoteHistoryPanel {
                             ImGui.pushStyleColor(ImGuiCol.ChildBg, EditorWidgets.COL_ACCENT_SOFT);
                         }
                         try {
-                            float rowH = compact ? 38f : 40f;
+                            float rowH = showMark || showBefore ? 70f : 40f;
                             if (ImGui.beginChild("##row", 0f, rowH, false, ImGuiWindowFlags.NoScrollbar)) {
                                 try {
                                     float availW = ImGui.getContentRegionAvailX();
-                                    float buttonsW = (showSeek ? btnW : 0f)
+                                    float buttonsW = showMark || showBefore ? 0f : (showSeek ? btnW : 0f)
                                             + (showReverse ? revW : 0f)
                                             + (showSeek && showReverse ? 4f : 0f);
                                     float textMaxW = Math.max(80f, availW - buttonsW - 8f);
@@ -119,7 +130,7 @@ final class RemoteHistoryPanel {
                                             : "";
                                     String line = "#" + row.position() + " [" + tag + "] " + label + changes;
 
-                                    ImGui.setCursorPosY(ImGui.getCursorPosY() + (rowH - ImGui.getTextLineHeight()) * 0.5f);
+                                    ImGui.setCursorPosY(ImGui.getCursorPosY() + (36f - ImGui.getTextLineHeight()) * 0.5f);
                                     ImGui.pushTextWrapPos(ImGui.getCursorPosX() + textMaxW);
                                     try {
                                         EditorWidgets.textColored(isCurrent ? EditorWidgets.COL_TEXT_PRIMARY : tagCol, line);
@@ -127,11 +138,25 @@ final class RemoteHistoryPanel {
                                         ImGui.popTextWrapPos();
                                     }
 
+                                    if (showMark || showBefore) {
+                                        ImGui.setCursorPosY(35f);
+                                        if (showMark) {
+                                            String action = row.label().startsWith("★ ") ? "取消标记" : "标记";
+                                            if (EditorWidgets.actionButton(action, revW, ready)) editor.timeline.mark(row, title.get());
+                                            if (showBefore || showSeek || showReverse) ImGui.sameLine(0f, 4f);
+                                        }
+                                        if (showBefore) {
+                                            if (EditorWidgets.actionButton("之前", btnW, ready)) editor.timeline.seek(before);
+                                            if (showSeek || showReverse) ImGui.sameLine(0f, 4f);
+                                        }
+                                    }
                                     if (showSeek || showReverse) {
-                                        ImGui.sameLine(availW - buttonsW);
-                                        ImGui.setCursorPosY((rowH - 32f) * 0.5f);
+                                        if (!showMark && !showBefore) {
+                                            ImGui.sameLine(availW - buttonsW);
+                                            ImGui.setCursorPosY((rowH - 32f) * 0.5f);
+                                        }
                                         if (showSeek) {
-                                            if (EditorWidgets.actionButton("定位##seek", btnW, ready)) {
+                                            if (EditorWidgets.actionButton(before == null ? "定位##seek" : "之后##seek", btnW, ready)) {
                                                 editor.timeline.seek(row);
                                             }
                                             if (showReverse) {
