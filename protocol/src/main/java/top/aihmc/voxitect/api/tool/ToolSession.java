@@ -14,6 +14,10 @@ public interface ToolSession {
 
     default void input(String property, String value) {}
 
+    default void pick(SelectionSnapshot.Point block, SelectionSnapshot.Point face) {}
+
+    default void moveHandle(int index, SelectionSnapshot.Point point) {}
+
     default void preview(ToolPreview preview) {}
 
     Map<String, String> submit();

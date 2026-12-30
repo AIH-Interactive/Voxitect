@@ -313,7 +313,7 @@ final class EditorPanel {
                 var snapshot = editor.snapshot();
                 editor.viewport.cancelGesture();
                 palette.select(spec.id());
-                palette.capture(snapshot);
+                palette.capture(snapshot, editor.camera);
                 inspectorVisible = true;
             }
         }

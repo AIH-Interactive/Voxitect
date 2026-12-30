@@ -26,6 +26,8 @@ final class ToolPalette {
     ToolRegistry.Entry selected;
     ToolSession draft;
     SelectionSnapshot source;
+    ToolViewport viewport;
+    String hint = "";
 
     static ToolPalette local() {
         return new ToolPalette(ToolRegistry.HOST, new ToolContext(Mode.LOCAL, Set.of("use")), "");
@@ -48,8 +50,9 @@ final class ToolPalette {
         selected = entry;
     }
 
-    void capture(SelectionSnapshot snapshot) {
+    void capture(SelectionSnapshot snapshot, EditorCamera camera) {
         source = snapshot;
+        viewport = new ToolViewport(camera, this);
         if (selected.spec().capabilities().contains(Capability.SELECTION)) draft.selection(snapshot);
     }
 
@@ -58,6 +61,8 @@ final class ToolPalette {
         draft.cancel();
         fields.clear();
         source = null;
+        viewport = null;
+        hint = "";
         draft = null;
         selected = null;
         return true;
@@ -66,6 +71,7 @@ final class ToolPalette {
     void inspector() {
         var spec = selected.spec();
         EditorWidgets.sectionHeader(spec.category() + " · " + spec.label());
+        if (!hint.isBlank()) ImGui.textWrapped(hint);
         ImGui.pushID(spec.id());
         try {
             for (var field : draft.properties()) {

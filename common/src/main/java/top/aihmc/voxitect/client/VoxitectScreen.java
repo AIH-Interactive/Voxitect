@@ -62,7 +62,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
 
     @Override
     public Layer layer() {
-        return session.layer(minecraft);
+        return session.extensions.selected == null ? session.layer(minecraft) : null;
     }
 
     @Override
@@ -112,6 +112,8 @@ public final class VoxitectScreen extends Screen implements EditorView {
             if (session.extensions.selected == null) {
                 if (!panel.shortcuts.visible()) session.viewport.frame(minecraft, io);
                 session.overlay(renderer);
+            } else if (!panel.shortcuts.visible()) {
+                session.extensions.viewport.frame(minecraft, io);
             }
         });
         textInput = focused && io.getWantTextInput();
