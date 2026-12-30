@@ -37,6 +37,7 @@ final class EditorState {
     private CompletableFuture<?> pending;
     EditContext.Info info;
     Selections.Snapshot selection;
+    long selectionRevision;
     Selections.Distribution stats;
     Edits.Preview preview;
     Conflicts conflicts = Conflicts.NONE;
@@ -127,6 +128,7 @@ final class EditorState {
     }
 
     void sync(Selections.Snapshot snapshot) {
+        if (!snapshot.equals(selection)) selectionRevision++;
         selection = snapshot;
         info = snapshot.info();
         stats = null;

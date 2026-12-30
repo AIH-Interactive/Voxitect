@@ -8,6 +8,8 @@ import java.util.Map;
 public interface ToolSession {
     record Property(String key, String label, String value) {}
 
+    default void selection(SelectionSnapshot snapshot) {}
+
     default List<Property> properties() { return List.of(); }
 
     default void input(String property, String value) {}

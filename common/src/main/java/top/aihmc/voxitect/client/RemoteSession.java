@@ -3,9 +3,12 @@ package top.aihmc.voxitect.client;
 
 import imgui.ImGui;
 import net.minecraft.client.Minecraft;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot.Point;
 import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.protocol.Message.Op;
 
+import java.util.List;
 import java.util.Map;
 
 /** Binds authenticated server operations to the common editor without loading local engine types. */
@@ -24,6 +27,15 @@ final class RemoteSession extends EditorSession {
         editor.scene.mode(RemoteScene.Kind.PIN);
         editor.scene.point(editor.hover, true);
         return true;
+    }
+
+    @Override
+    SelectionSnapshot snapshot() {
+        var box = editor.box;
+        List<Point> corners = box != null ? List.of(point(box.min()), point(box.max()))
+                : editor.anchor == null ? List.of() : List.of(point(editor.anchor));
+        return snapshot(editor.dimension, editor.revision, editor.composite, corners,
+                editor.tools.points.stream().map(EditorSession::point).toList());
     }
 
     @Override RemoteEditor remote() { return editor; }

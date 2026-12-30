@@ -1,9 +1,14 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import com.sk89q.worldedit.math.BlockVector3;
 import net.minecraft.client.Minecraft;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot.Point;
 import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.world.WorldAccess;
+
+import java.util.List;
 
 /** Loaded only by the integrated-world entry after checking for WorldEdit. */
 public final class LocalSession extends EditorSession {
@@ -77,6 +82,27 @@ public final class LocalSession extends EditorSession {
         editor.scene.mode(SceneNotes.Kind.PIN);
         editor.scene.point(editor.hover, true);
         return true;
+    }
+
+    @Override boolean selectionReady() { return editor.selection != null; }
+
+    private static Point point(BlockVector3 block) {
+        return new Point(block.getX(), block.getY(), block.getZ());
+    }
+
+    @Override
+    SelectionSnapshot snapshot() {
+        var selection = editor.selection;
+        if (selection == null) throw new IllegalStateException("尚未读取世界选区");
+        var box = selection.bounds();
+        List<Point> corners = box != null ? List.of(point(box.first()), point(box.second()))
+                : selection.partial() == null ? List.of() : List.of(point(selection.partial()));
+        var controls = switch (editor.tool) {
+            case PATH -> editor.path.nodes.stream().map(node -> point(node.position())).toList();
+            case SHAPE -> editor.shape.points.stream().map(LocalSession::point).toList();
+            default -> camera.design.points.stream().map(EditorSession::point).toList();
+        };
+        return snapshot(editor.info.dimension(), editor.selectionRevision, !selection.cuboid(), corners, controls);
     }
 
     @Override boolean active() { return world.isCurrent(); }

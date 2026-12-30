@@ -298,7 +298,8 @@ final class EditorPanel {
             var spec = entry.spec();
             String label = spec.category() + " · " + spec.label();
             String reason = entry.disabledReason(palette.context);
-            if (editor.busy() || editor.hasDraft() || editor.modalLibrary() || editor.camera.design.drawing()) {
+            if (!editor.selectionReady() || editor.busy() || editor.hasDraft() || editor.modalLibrary()
+                    || editor.camera.design.drawing()) {
                 reason = "请先完成或取消当前操作";
             }
             boolean enabled = reason.isEmpty();
@@ -307,10 +308,12 @@ final class EditorPanel {
                     ? ImGui.menuItem(label + "##" + spec.id(), reason, active, enabled)
                     : widgets.iconButton("##ext_" + spec.id(), renderer.icon("note"), active, enabled,
                             enabled ? label : label + " · " + reason);
-            if (clicked && enabled) {
+            if (clicked && enabled && !active) {
                 editor.camera.design.open = false;
+                var snapshot = editor.snapshot();
                 editor.viewport.cancelGesture();
                 palette.select(spec.id());
+                palette.capture(snapshot);
                 inspectorVisible = true;
             }
         }

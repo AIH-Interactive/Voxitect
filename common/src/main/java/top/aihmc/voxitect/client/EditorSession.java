@@ -2,7 +2,13 @@
 package top.aihmc.voxitect.client;
 
 import net.minecraft.client.Minecraft;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot.Kind;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot.Point;
+import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Construction;
+
+import java.util.List;
 
 /** One editor binding. The common screen must link without an installed WorldEdit. */
 public abstract class EditorSession {
@@ -18,6 +24,25 @@ public abstract class EditorSession {
     }
 
     abstract boolean active();
+    abstract SelectionSnapshot snapshot();
+    boolean selectionReady() { return true; }
+
+    static Point point(Cell cell) {
+        return new Point(cell.x(), cell.y(), cell.z());
+    }
+
+    final SelectionSnapshot snapshot(String dimension, long revision, boolean composite,
+                                     List<Point> corners, List<Point> controls) {
+        var pose = camera.current();
+        var kind = switch (corners.size()) {
+            case 0 -> Kind.NONE;
+            case 1 -> Kind.PARTIAL;
+            default -> composite ? Kind.COMPOSITE : Kind.CUBOID;
+        };
+        return new SelectionSnapshot(dimension, revision, kind, corners, controls,
+                pose == null ? 0 : pose.yaw(), pose == null ? 0 : pose.pitch());
+    }
+
     abstract boolean busy();
     abstract boolean hasDraft();
     abstract boolean hideSelf();

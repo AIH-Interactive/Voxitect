@@ -3,7 +3,9 @@ package top.aihmc.voxitect.client;
 
 import imgui.ImGui;
 import imgui.type.ImString;
+import top.aihmc.voxitect.api.tool.SelectionSnapshot;
 import top.aihmc.voxitect.api.tool.ToolContext;
+import top.aihmc.voxitect.api.tool.ToolSpec.Capability;
 import top.aihmc.voxitect.api.tool.ToolRegistry;
 import top.aihmc.voxitect.api.tool.ToolSession;
 import top.aihmc.voxitect.api.tool.ToolSpec.Mode;
@@ -23,6 +25,7 @@ final class ToolPalette {
     private final Map<String, ImString> fields = new HashMap<>();
     ToolRegistry.Entry selected;
     ToolSession draft;
+    SelectionSnapshot source;
 
     static ToolPalette local() {
         return new ToolPalette(ToolRegistry.HOST, new ToolContext(Mode.LOCAL, Set.of("use")), "");
@@ -45,10 +48,16 @@ final class ToolPalette {
         selected = entry;
     }
 
+    void capture(SelectionSnapshot snapshot) {
+        source = snapshot;
+        if (selected.spec().capabilities().contains(Capability.SELECTION)) draft.selection(snapshot);
+    }
+
     boolean cancel() {
         if (draft == null) return false;
         draft.cancel();
         fields.clear();
+        source = null;
         draft = null;
         selected = null;
         return true;
