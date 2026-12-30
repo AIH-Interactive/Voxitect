@@ -13,6 +13,7 @@ import net.minecraftforge.event.server.ServerStartedEvent;
 import net.minecraftforge.event.server.ServerStoppedEvent;
 import net.minecraftforge.fml.ModList;
 import net.minecraftforge.fml.common.Mod;
+import net.minecraftforge.fml.event.lifecycle.FMLCommonSetupEvent;
 import net.minecraftforge.fml.javafmlmod.FMLJavaModLoadingContext;
 import net.minecraftforge.fml.loading.FMLEnvironment;
 import net.minecraftforge.fml.loading.FMLPaths;
@@ -22,10 +23,12 @@ import net.minecraftforge.network.NetworkRegistry;
 import net.minecraftforge.network.event.EventNetworkChannel;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import top.aihmc.voxitect.api.tool.ToolRegistry;
 import top.aihmc.voxitect.platform.BridgePayload;
 import top.aihmc.voxitect.protocol.Message;
 
 import java.util.Map;
+import java.util.stream.Collectors;
 
 @Mod("voxitect")
 public final class VoxitectMod {
@@ -39,6 +42,7 @@ public final class VoxitectMod {
         if (!installed && FMLEnvironment.dist == Dist.DEDICATED_SERVER) {
             throw new IllegalStateException("Voxitect requires WorldEdit on a dedicated server. Install WorldEdit in mods/.");
         }
+        context.getModEventBus().addListener(this::setupTools);
         CHANNEL.addListener(this::receive);
         var bus = MinecraftForge.EVENT_BUS;
         bus.addListener(this::commands);
@@ -51,6 +55,11 @@ public final class VoxitectMod {
         if (FMLEnvironment.dist == Dist.CLIENT) {
             new VoxitectClient(context.getModEventBus());
         }
+    }
+
+    private void setupTools(FMLCommonSetupEvent event) {
+        event.enqueueWork(() -> ToolRegistry.HOST.freeze(ModList.get().getMods().stream()
+                .map(mod -> mod.getModId()).collect(Collectors.toSet())));
     }
 
     private void commands(RegisterCommandsEvent event) {
