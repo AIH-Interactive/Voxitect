@@ -14,7 +14,7 @@ final class RemoteSession extends EditorSession {
     private final RemoteInspector inspector = new RemoteInspector();
 
     RemoteSession(RemoteEditor editor) {
-        super(editor.camera, new RemoteGestures(editor));
+        super(editor.camera, new RemoteGestures(editor), editor.extensions);
         this.editor = editor;
     }
 

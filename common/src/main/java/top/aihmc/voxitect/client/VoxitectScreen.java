@@ -107,10 +107,12 @@ public final class VoxitectScreen extends Screen implements EditorView {
             session.beforeFrame(minecraft);
             panel.draw(renderer);
             session.afterFrame(minecraft);
-            if (!session.modalLibrary()) session.drawDesign(architecture, renderer);
+            if (!session.modalLibrary() && session.extensions.selected == null) session.drawDesign(architecture, renderer);
             popup = ImGui.isPopupOpen("", ImGuiPopupFlags.AnyPopup);
-            if (!panel.shortcuts.visible()) session.viewport.frame(minecraft, io);
-            session.overlay(renderer);
+            if (session.extensions.selected == null) {
+                if (!panel.shortcuts.visible()) session.viewport.frame(minecraft, io);
+                session.overlay(renderer);
+            }
         });
         textInput = focused && io.getWantTextInput();
     }
@@ -169,6 +171,10 @@ public final class VoxitectScreen extends Screen implements EditorView {
         }
         if (!textInput && !popup) {
             Action action = EditorKeybindings.match(code, modifiers);
+            if (session.extensions.selected != null && action != Action.OVERHEAD && action != Action.RESET_CAMERA) {
+                if (code == InputConstants.KEY_ESCAPE) session.extensions.cancel();
+                return true;
+            }
             if (session.modalLibrary()) {
                 if (code == InputConstants.KEY_ESCAPE) {
                     if (!session.busy()) session.cancel();
@@ -233,6 +239,7 @@ public final class VoxitectScreen extends Screen implements EditorView {
     @Override
     public void removed() {
         FloorSlice.install(null);
+        session.extensions.cancel();
         session.close();
         renderer.releaseInput();
     }

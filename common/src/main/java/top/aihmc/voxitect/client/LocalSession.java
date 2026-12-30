@@ -16,7 +16,7 @@ public final class LocalSession extends EditorSession {
     }
 
     private LocalSession(WorldAccess world, EditorState editor) {
-        super(editor.camera, new Viewport(editor));
+        super(editor.camera, new Viewport(editor), ToolPalette.local());
         this.editor = editor;
         this.world = world;
     }

@@ -99,7 +99,9 @@ final class EditorPanel {
 
             float centerLeft = vpX + EditorChrome.RAIL_W;
             float centerRight = vpX + vpW - (showInspector ? rightW : 0f);
-            editor.center(renderer, centerLeft, bodyY, centerRight - centerLeft, bodyH, compact);
+            if (editor.extensions.selected == null) {
+                editor.center(renderer, centerLeft, bodyY, centerRight - centerLeft, bodyH, compact);
+            }
             if (editor.hasDraft()) {
                 drawConfirmBar(renderer, centerLeft, centerRight, vpY + vpH - STATUS_H - 8f, compact);
             }
@@ -135,7 +137,7 @@ final class EditorPanel {
                         ImGui.endMenu();
                     }
                 }
-                if (ImGui.beginMenu("编辑")) {
+                if (editor.extensions.selected == null && ImGui.beginMenu("编辑")) {
                     try {
                         if (!editor.modalLibrary()) {
                             historyItem(false);
@@ -150,7 +152,7 @@ final class EditorPanel {
                         ImGui.endMenu();
                     }
                 }
-                if (!editor.modalLibrary() && ImGui.beginMenu("选择")) {
+                if (editor.extensions.selected == null && !editor.modalLibrary() && ImGui.beginMenu("选择")) {
                     try {
                         if (ImGui.menuItem("取消选择", Action.DESELECT.key(), false, editor.canDeselect())) {
                             editor.deselect();
@@ -170,7 +172,8 @@ final class EditorPanel {
                 }
                 if (ImGui.beginMenu("视图")) {
                     try {
-                        if (ImGui.menuItem("建筑设计", Action.DESIGN.key(), editor.camera.design.open, true)) {
+                        if (ImGui.menuItem("建筑设计", Action.DESIGN.key(), editor.camera.design.open,
+                                editor.extensions.selected == null)) {
                             editor.camera.design.open = !editor.camera.design.open;
                         }
                         if (ImGui.menuItem("俯视", Action.OVERHEAD.key(), false, true)) {
@@ -198,6 +201,7 @@ final class EditorPanel {
                 if (ImGui.beginMenu("工具")) {
                     try {
                         for (EditorTool tool : EditorTool.values()) toolItem(tool);
+                        extensionItems(null);
                     } finally {
                         ImGui.endMenu();
                     }
@@ -248,20 +252,24 @@ final class EditorPanel {
     }
 
     private void toolItem(EditorTool tool) {
-        if (editor.visible(tool) && ImGui.menuItem(tool.label, "", editor.tool() == tool, editor.canSelect(tool))) {
+        if (editor.visible(tool) && ImGui.menuItem(tool.label, "",
+                editor.extensions.selected == null && editor.tool() == tool, editor.canSelect(tool))) {
             activate(tool);
         }
     }
 
     private void activate(EditorTool tool) {
         if (!editor.canSelect(tool)) return;
+        editor.extensions.cancel();
         editor.select(tool);
         inspectorVisible = true;
     }
 
     private void drawToolbar(ImGuiRenderer renderer, float x, float y, float w, boolean compact) {
-        boolean library = editor.modalLibrary();
-        var session = new EditorChrome.Session(editor.tool().label, editor.busy(),
+        var active = editor.extensions.selected;
+        boolean library = editor.modalLibrary() || active != null;
+        String label = active == null ? editor.tool().label : active.spec().label();
+        var session = new EditorChrome.Session(label, editor.busy(),
                 library ? null : editor.history(false), library ? null : editor.history(true),
                 editor::refresh, editor.guides(), editor::toggleGuides, library ? null : editor.analysis(),
                 inspectorVisible, () -> inspectorVisible = !inspectorVisible,
@@ -271,14 +279,42 @@ final class EditorPanel {
 
     private void drawToolRail(ImGuiRenderer renderer, float x, float y, float h) {
         chrome.drawToolRail(x, y, h, () -> {
+            extensionItems(renderer);
             for (EditorTool tool : EditorTool.values()) {
                 if (!editor.visible(tool)) continue;
                 if (widgets.iconButton("##tool_" + tool.name(), renderer.icon(tool.icon),
-                        editor.tool() == tool, editor.canSelect(tool), editor.tooltip(tool))) {
+                        editor.extensions.selected == null && editor.tool() == tool, editor.canSelect(tool), editor.tooltip(tool))) {
                     activate(tool);
                 }
             }
         });
+    }
+
+    private void extensionItems(ImGuiRenderer renderer) {
+        var palette = editor.extensions;
+        if (palette.entries.isEmpty()) return;
+        if (renderer == null) ImGui.separator();
+        for (var entry : palette.entries) {
+            var spec = entry.spec();
+            String label = spec.category() + " · " + spec.label();
+            String reason = entry.disabledReason(palette.context);
+            if (editor.busy() || editor.hasDraft() || editor.modalLibrary() || editor.camera.design.drawing()) {
+                reason = "请先完成或取消当前操作";
+            }
+            boolean enabled = reason.isEmpty();
+            boolean active = entry == palette.selected;
+            boolean clicked = renderer == null
+                    ? ImGui.menuItem(label + "##" + spec.id(), reason, active, enabled)
+                    : widgets.iconButton("##ext_" + spec.id(), renderer.icon("note"), active, enabled,
+                            enabled ? label : label + " · " + reason);
+            if (clicked && enabled) {
+                editor.camera.design.open = false;
+                editor.viewport.cancelGesture();
+                palette.select(spec.id());
+                inspectorVisible = true;
+            }
+        }
+        if (renderer != null) ImGui.separator();
     }
 
     private void drawInspector(
@@ -291,7 +327,8 @@ final class EditorPanel {
             if (ImGui.begin(INSPECTOR_ID, INSPECTOR_FLAGS)) {
                 drawInspectorHeader();
                 ImGui.separator();
-                editor.inspector(renderer, compact);
+                if (editor.extensions.selected != null) editor.extensions.inspector();
+                else editor.inspector(renderer, compact);
                 ImGui.separator();
                 drawOptionsSection();
             }

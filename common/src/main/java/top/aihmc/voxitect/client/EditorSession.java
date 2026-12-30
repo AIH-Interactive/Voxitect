@@ -8,11 +8,13 @@ import top.aihmc.voxitect.protocol.Construction;
 public abstract class EditorSession {
     final EditorCamera camera;
     final EditorViewport viewport;
+    final ToolPalette extensions;
     boolean exitRequested;
 
-    EditorSession(EditorCamera camera, EditorViewport viewport) {
+    EditorSession(EditorCamera camera, EditorViewport viewport, ToolPalette extensions) {
         this.camera = camera;
         this.viewport = viewport;
+        this.extensions = extensions;
     }
 
     abstract boolean active();

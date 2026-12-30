@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.service;
 
+import top.aihmc.voxitect.api.tool.ToolContext;
+import top.aihmc.voxitect.api.tool.ToolRegistry;
+import top.aihmc.voxitect.api.tool.ToolSpec;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.protocol.Conflicts;
@@ -68,6 +71,8 @@ final class Session {
         fields.put("frame", Integer.toString(Message.LIMIT));
         fields.put(Construction.FEATURE, "1");
         fields.put(Tool.FEATURE, "1");
+        String tools = ToolRegistry.HOST.offer(new ToolContext(ToolSpec.Mode.REMOTE, grants));
+        if (!tools.isEmpty()) fields.put(ToolRegistry.FEATURE, tools);
         fields.put("grants", String.join(",", grants));
         library.describe(fields);
         fields.put("status", status);

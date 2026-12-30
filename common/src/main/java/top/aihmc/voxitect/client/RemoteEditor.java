@@ -1,6 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 package top.aihmc.voxitect.client;
 
+import top.aihmc.voxitect.api.tool.ToolContext;
+import top.aihmc.voxitect.api.tool.ToolRegistry;
+import top.aihmc.voxitect.api.tool.ToolSpec;
 import top.aihmc.voxitect.protocol.Cell;
 import top.aihmc.voxitect.protocol.Construction;
 import top.aihmc.voxitect.protocol.Conflicts;
@@ -59,6 +62,7 @@ public final class RemoteEditor {
     private boolean sampleFilter;
     final boolean extended;
     final boolean construction;
+    final ToolPalette extensions;
     final String server;
     final String dimension;
     final String engine;
@@ -93,6 +97,8 @@ public final class RemoteEditor {
         extended = state.get(Tool.FEATURE, "").equals("1");
         construction = state.get(Construction.FEATURE, "").equals("1");
         permissions = permissions(state);
+        extensions = new ToolPalette(ToolRegistry.HOST, new ToolContext(ToolSpec.Mode.REMOTE, permissions),
+                state.get(ToolRegistry.FEATURE, ""));
         library = new RemoteLibrary(this, state, localRoot);
         revision = state.revision();
         snapshot(state);
