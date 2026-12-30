@@ -71,8 +71,10 @@ final class Session {
         fields.put("frame", Integer.toString(Message.LIMIT));
         fields.put(Construction.FEATURE, "1");
         fields.put(Tool.FEATURE, "1");
-        String tools = ToolRegistry.HOST.offer(new ToolContext(ToolSpec.Mode.REMOTE, grants));
-        if (!tools.isEmpty()) fields.put(ToolRegistry.FEATURE, tools);
+        if (host.tools != null && peer.permission().test("tools.edit")) {
+            String tools = ToolRegistry.HOST.offer(new ToolContext(ToolSpec.Mode.REMOTE, grants));
+            if (!tools.isEmpty()) fields.put(ToolRegistry.FEATURE, tools);
+        }
         fields.put("grants", String.join(",", grants));
         library.describe(fields);
         fields.put("status", status);
@@ -222,6 +224,12 @@ final class Session {
             return state(Op.STATE, "WorldEdit 选区已变更，已刷新");
         }
         return switch (request.op()) {
+            case TOOL -> {
+                if (host.tools == null) throw new IllegalStateException("服务端未启用扩展工具");
+                if (draft != null) throw new IllegalStateException("请先处理当前预览");
+                host.checkIdle(world, null);
+                yield host.tools.handle(engine, request, ToolSpec.Mode.REMOTE);
+            }
             case SELECT -> {
                 if (draft != null) throw new IllegalStateException("请先处理当前预览");
                 selection = request.fields().containsKey("tool")

@@ -25,6 +25,8 @@ public final class ToolRegistry {
             if (!spec.modes().contains(context.mode())) return "不支持当前编辑端";
             if (!missing.isEmpty()) return "缺少模组 " + missing;
             if (!context.grants().contains("use")) return "没有编辑权限";
+            if (context.mode() == ToolSpec.Mode.REMOTE && spec.capabilities().contains(ToolSpec.Capability.LAYERS)
+                    && !context.grants().contains("selection.pos")) return "缺少 worldedit.selection.pos";
             return tool.available(context) ? "" : "当前环境不可用";
         }
     }

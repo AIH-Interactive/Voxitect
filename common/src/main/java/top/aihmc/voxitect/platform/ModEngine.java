@@ -7,10 +7,13 @@ import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.commands.Commands;
 import net.minecraft.core.BlockPos;
 import net.minecraft.network.chat.Component;
+import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.level.storage.LevelResource;
 import top.aihmc.voxitect.protocol.Message;
 import top.aihmc.voxitect.service.Endpoint;
 import top.aihmc.voxitect.service.Peer;
+import top.aihmc.voxitect.service.ToolService;
 
 import java.nio.file.Path;
 import java.util.Map;
@@ -20,6 +23,7 @@ public abstract class ModEngine {
     private final String platform;
     private final String engine;
     private Endpoint endpoint;
+    private ToolService tools;
 
     protected ModEngine(String platform, String version) {
         this.platform = platform;
@@ -32,12 +36,19 @@ public abstract class ModEngine {
 
     protected abstract void send(ServerPlayer player, Message message);
 
-    public final void start(Path config) {
-        endpoint = new Endpoint(config.resolve("voxitect"));
+    public final void start(Path config, MinecraftServer server) {
+        tools = new ToolService(server.getWorldPath(LevelResource.ROOT).resolve("voxitect/tools"), id -> {
+            if (!server.isSameThread()) throw new IllegalStateException("图层历史只允许在逻辑服线程执行");
+            var player = server.getPlayerList().getPlayer(id);
+            if (player == null) throw new IllegalStateException("操作人不在线");
+            return peer(player);
+        });
+        endpoint = new Endpoint(config.resolve("voxitect"), tools);
     }
 
     public final void stop() {
         endpoint = null;
+        tools = null;
     }
 
     public final Message offer() {
@@ -58,6 +69,10 @@ public abstract class ModEngine {
         if (endpoint == null) {
             send(player, Message.of(Message.Op.ERROR, request.request(), 0, 0,
                     Map.of("status", "服务器配置不可用，请检查 Voxitect 的 blueprints.properties")));
+        } else if (!player.server.isDedicatedServer() && !player.server.isPublished()) {
+            if (request.op() == Message.Op.TOOL && player.connection.connection.isMemoryConnection()) {
+                send(player, tools.local(peer(player), request));
+            }
         } else {
             send(player, endpoint.request(peer(player), request));
         }

@@ -99,6 +99,7 @@ public final class RemoteEditor {
         permissions = permissions(state);
         extensions = new ToolPalette(ToolRegistry.HOST, new ToolContext(ToolSpec.Mode.REMOTE, permissions),
                 state.get(ToolRegistry.FEATURE, ""));
+        extensions.sender = message -> send(Op.TOOL, message.fields());
         library = new RemoteLibrary(this, state, localRoot);
         revision = state.revision();
         snapshot(state);
@@ -355,6 +356,7 @@ public final class RemoteEditor {
                 pointStep = null;
             }
         }
+        if (lastOp == Op.TOOL) extensions.receive(response);
         if (response.op() == Op.COPY) scatter.receive(this, response);
         timeline.receive(response, lastOp);
         library.receive(response, lastOp);

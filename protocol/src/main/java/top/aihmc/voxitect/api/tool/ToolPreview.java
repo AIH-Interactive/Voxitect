@@ -6,6 +6,7 @@ import top.aihmc.voxitect.api.tool.SelectionSnapshot.Point;
 
 /** A frame-scoped sink. Colors are ARGB. Zero fill alpha requests a wireframe. */
 public interface ToolPreview {
+    boolean confirmed();
     void hint(String text);
     void line(Point start, Point end, int color);
     void box(Bounds bounds, int outline, int fill);

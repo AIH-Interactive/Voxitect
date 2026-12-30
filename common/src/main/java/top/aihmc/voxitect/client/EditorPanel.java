@@ -330,7 +330,7 @@ final class EditorPanel {
             if (ImGui.begin(INSPECTOR_ID, INSPECTOR_FLAGS)) {
                 drawInspectorHeader();
                 ImGui.separator();
-                if (editor.extensions.selected != null) editor.extensions.inspector();
+                if (editor.extensions.selected != null) editor.extensions.inspector(editor);
                 else editor.inspector(renderer, compact);
                 ImGui.separator();
                 drawOptionsSection();

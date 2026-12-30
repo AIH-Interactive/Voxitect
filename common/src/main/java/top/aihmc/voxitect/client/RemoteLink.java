@@ -83,6 +83,11 @@ final class RemoteLink {
     }
 
     private void receive(Minecraft client, Message message) {
+        if (message.session() == 0 && (message.op() == Op.TOOL || message.op() == Op.ERROR)
+                && client.screen instanceof VoxitectScreen screen && !screen.isRemote()) {
+            screen.session().extensions.receive(message);
+            return;
+        }
         if (message.op() == Op.OFFER) {
             if (instance != null && !instance.equals(message.get("instance", ""))) {
                 fail(client, "后端已切换，请重新打开编辑器");

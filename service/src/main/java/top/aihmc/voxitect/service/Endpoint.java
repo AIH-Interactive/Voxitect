@@ -23,9 +23,15 @@ public final class Endpoint {
     final Map<UUID, Reversals> reversals = new HashMap<>();
     final Map<UUID, ServerLibrary.Binding> clipboards = new HashMap<>();
     private final Path directory;
+    final ToolService tools;
     LibraryConfig config;
 
     public Endpoint(Path directory) {
+        this(directory, null);
+    }
+
+    public Endpoint(Path directory, ToolService tools) {
+        this.tools = tools;
         this.directory = directory;
         try {
             config = LibraryConfig.open(directory);

@@ -3,6 +3,7 @@ package top.aihmc.voxitect.api.tool;
 
 import java.util.List;
 import java.util.Map;
+import java.util.Optional;
 
 /** Only the host dispatches input. Submitting describes a proposed change and never writes the world. */
 public interface ToolSession {
@@ -19,6 +20,11 @@ public interface ToolSession {
     default void moveHandle(int index, SelectionSnapshot.Point point) {}
 
     default void preview(ToolPreview preview) {}
+
+    default List<SelectionSnapshot.Point> points() { return List.of(); }
+
+    /** Acknowledged, authoritative value. Empty indicates a new or undone object. */
+    default void load(Optional<ToolObject> value) {}
 
     Map<String, String> submit();
 

@@ -72,7 +72,7 @@ public abstract class EditorClient {
             client.gui.getChat().addMessage(Component.translatable("voxitect.requires_worldedit"));
             return;
         }
-        if (initRenderer(client)) LocalEditor.open(client, renderer, localWorld(client));
+        if (initRenderer(client)) LocalEditor.open(client, renderer, localWorld(client), this);
     }
 
     private boolean initRenderer(Minecraft client) {
@@ -98,8 +98,10 @@ public abstract class EditorClient {
             return we.getWorkingDirectoryPath(we.getConfiguration().saveDir);
         }
 
-        static void open(Minecraft client, ImGuiRenderer renderer, WorldAccess world) {
-            client.setScreen(new VoxitectScreen(renderer, new LocalSession(world)));
+        static void open(Minecraft client, ImGuiRenderer renderer, WorldAccess world, EditorClient platform) {
+            var session = new LocalSession(world);
+            session.extensions.sender = message -> platform.send(new BridgePayload(message.encode()));
+            client.setScreen(new VoxitectScreen(renderer, session));
         }
     }
 }

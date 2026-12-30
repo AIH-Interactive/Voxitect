@@ -18,7 +18,7 @@ final class Permissions {
     static {
         for (String node : List.of("use", "blueprint.list", "blueprint.read", "blueprint.save", "blueprint.delete",
                 "blueprint.upload", "blueprint.download", "blueprint.publish", "brush.expression",
-                "fluid.simulate", "history.reverse", "admin", "reload")) {
+                "fluid.simulate", "history.reverse", "tools.edit", "admin", "reload")) {
             NODES.put(node, new PermissionNode<>("voxitect", node, PermissionTypes.BOOLEAN,
                     (player, id, context) -> Access.PUBLIC.contains(node)
                             || player != null && player.server.getPlayerList().isOp(player.getGameProfile())));

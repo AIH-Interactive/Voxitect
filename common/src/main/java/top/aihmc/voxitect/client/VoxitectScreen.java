@@ -174,7 +174,13 @@ public final class VoxitectScreen extends Screen implements EditorView {
         if (!textInput && !popup) {
             Action action = EditorKeybindings.match(code, modifiers);
             if (session.extensions.selected != null && action != Action.OVERHEAD && action != Action.RESET_CAMERA) {
+                if (session.busy()) return true;
                 if (code == InputConstants.KEY_ESCAPE) session.extensions.cancel();
+                else if (action == Action.UNDO || action == Action.REDO) {
+                    session.extensions.request(action == Action.UNDO ? "undo" : "redo", session);
+                } else if (code == InputConstants.KEY_RETURN || code == InputConstants.KEY_NUMPADENTER) {
+                    session.extensions.request("save", session);
+                }
                 return true;
             }
             if (session.modalLibrary()) {

@@ -67,7 +67,7 @@ public final class VoxitectMod {
     }
 
     private void start(ServerStartedEvent event) {
-        if (installed) ForgeEngine.INSTANCE.start(FMLPaths.CONFIGDIR.get());
+        if (installed) ForgeEngine.INSTANCE.start(FMLPaths.CONFIGDIR.get(), event.getServer());
         LOGGER.info("Voxitect server={} WorldEdit={}", event.getServer().isDedicatedServer() ? "dedicated" : "integrated",
                 ModList.get().getModContainerById("worldedit")
                         .map(mod -> mod.getModInfo().getVersion().toString()).orElse("absent"));
@@ -112,7 +112,6 @@ public final class VoxitectMod {
     }
 
     private void handle(ServerPlayer player, BridgePayload payload) {
-        if (!player.server.isDedicatedServer() && !player.server.isPublished()) return;
         Message request;
         try {
             request = Message.decode(payload.data());

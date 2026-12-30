@@ -24,7 +24,7 @@ public record Message(Op op, long request, long session, long revision, Map<Stri
         SELECT(10), CLEAR(11), ANALYZE(12), MATERIALS(13), SAMPLE(14),
         PREVIEW(20), CONFIRM(21), CANCEL(22), STEP(23), UNDO(24), REDO(25), STATUS(26), RESULT(27), QUEUED(28),
         COPY(30), HISTORY(31), LIST(40), MODEL(41), SAVE(42), LOAD(43), DELETE(44),
-        BEGIN(50), CHUNK(51), ACK(52), FINISH(53), ABORT(54);
+        BEGIN(50), CHUNK(51), ACK(52), FINISH(53), ABORT(54), TOOL(55);
 
         private final int code;
 

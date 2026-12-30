@@ -51,7 +51,10 @@ final class ToolViewport extends EditorViewport implements ToolPreview {
 
     @Override
     boolean press(ViewRay sight, ImGuiIO io) {
-        if (hit != null) palette.draft.pick(EditorSession.point(hit.block()), EditorSession.point(hit.face()));
+        if (hit != null && !palette.pending()) {
+            palette.changed();
+            palette.draft.pick(EditorSession.point(hit.block()), EditorSession.point(hit.face()));
+        }
         return false;
     }
 
@@ -65,7 +68,7 @@ final class ToolViewport extends EditorViewport implements ToolPreview {
         height = io.getDisplaySizeY();
         palette.hint = "";
         palette.draft.preview(this);
-        if (handles.isEmpty()) {
+        if (handles.isEmpty() || palette.pending()) {
             drag = null;
             return false;
         }
@@ -90,6 +93,7 @@ final class ToolViewport extends EditorViewport implements ToolPreview {
         if (point.y() >= client.level.getMinBuildHeight() && point.y() < client.level.getMaxBuildHeight()
                 && Math.abs((long) point.x()) < 30_000_000 && Math.abs((long) point.z()) < 30_000_000
                 && !point.equals(current.block())) {
+            palette.changed();
             palette.draft.moveHandle(drag.handle.index(), point);
         }
         if (!ImGui.isMouseDown(0)) drag = null;
@@ -104,6 +108,7 @@ final class ToolViewport extends EditorViewport implements ToolPreview {
         return RemoteSceneGuides.projectPoint(matrix, eye, width, height, new Cell(p.x(), p.y(), p.z()));
     }
 
+    @Override public boolean confirmed() { return palette.document != null && palette.document.confirmed; }
     @Override public void hint(String text) { palette.hint = text; }
 
     @Override

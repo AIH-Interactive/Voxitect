@@ -106,7 +106,7 @@ public final class LocalSession extends EditorSession {
     }
 
     @Override boolean active() { return world.isCurrent(); }
-    @Override boolean busy() { return editor.busy(); }
+    @Override boolean busy() { return editor.busy() || extensions.pending(); }
     @Override boolean hasDraft() { return editor.hasDraft(); }
     @Override boolean hideSelf() { return editor.hideSelf; }
     @Override void toggleSelf() { editor.hideSelf = !editor.hideSelf; }
