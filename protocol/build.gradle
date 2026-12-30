@@ -1,0 +1,18 @@
+// The compile-only SDK contains no protocol implementation, loader bindings or UI.
+configurations {
+    toolApi {
+        canBeConsumed = true
+        canBeResolved = false
+    }
+}
+
+def toolApiJar = tasks.register('toolApiJar', Jar) {
+    archiveBaseName = 'voxitect-tool-api'
+    archiveVersion = '1.0.0'
+    from(sourceSets.main.output) { include 'top/aihmc/voxitect/api/tool/**' }
+    from rootProject.file('LICENSE')
+}
+
+artifacts {
+    toolApi toolApiJar
+}

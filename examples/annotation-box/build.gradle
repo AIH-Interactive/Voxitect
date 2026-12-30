@@ -1,0 +1,23 @@
+base.archivesName = 'voxitect-annotation-box-1.20.1-forge'
+
+repositories {
+    maven {
+        url = 'https://maven.minecraftforge.net/'
+        content { includeGroup 'net.minecraftforge' }
+    }
+}
+
+dependencies {
+    compileOnly("net.minecraftforge:javafmllanguage:${minecraft_version}-${forge_version}") { transitive = false }
+    compileOnly project(path: ':protocol', configuration: 'toolApi')
+    testImplementation project(path: ':protocol', configuration: 'toolApi')
+}
+
+processResources {
+    inputs.property 'version', project.version
+    filesMatching('META-INF/mods.toml') { expand(version: project.version) }
+}
+
+jar {
+    from rootProject.file('LICENSE')
+}

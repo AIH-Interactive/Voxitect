@@ -1,0 +1,23 @@
+modLoader="javafml"
+loaderVersion="[47,48)"
+license="GPL-3.0-or-later"
+
+[[mods]]
+modId="vxnotes"
+version="${version}"
+displayName="Voxitect · 标注盒"
+authors="AI Hobbyist MC"
+description="Standalone annotation tool for Voxitect Tool API 1."
+
+[[dependencies.vxnotes]]
+modId="minecraft"
+mandatory=true
+versionRange="[1.20.1]"
+side="BOTH"
+
+[[dependencies.vxnotes]]
+modId="voxitect"
+mandatory=true
+versionRange="[0.1.0,)"
+ordering="AFTER"
+side="BOTH"

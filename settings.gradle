@@ -7,3 +7,5 @@ pluginManagement {
 }
 rootProject.name = 'voxitect'
 include 'protocol', 'service', 'forge', 'bridge'
+include 'annotation-box'
+project(':annotation-box').projectDir = file('examples/annotation-box')
